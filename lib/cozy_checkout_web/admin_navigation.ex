@@ -16,6 +16,7 @@ defmodule CozyCheckoutWeb.AdminNavigation do
     [
       {"Přehled", "/admin", "hero-squares-2x2"},
       {"Seznam rezervací", "/admin/bookings", "hero-clipboard-document-list"},
+      {"Obsazenost pokojů", "/admin/bookings/occupancy", "hero-table-cells"},
       {"Kalendář", "/admin/bookings/calendar", "hero-calendar-days"},
       {"Stravování", "/admin/meal-planner", "hero-clipboard-document-list"},
       {"Doklady", "/admin/incoming-documents", "hero-document-text"},

@@ -112,6 +112,11 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         </div>
 
         <div class="mb-4">
+          <.input
+            field={@form[:whole_property]}
+            type="checkbox"
+            label="Celý objekt — všechny pokoje bez rozdělení"
+          />
           <details id="booking-room-picker" phx-hook="ReservationDisclosure">
             <summary class="cursor-pointer py-3 text-sm font-semibold">
               {if @selected_room_ids == [],

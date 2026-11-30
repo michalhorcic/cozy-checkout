@@ -44,3 +44,26 @@ je jiná funkce.
 Kalendář je serverově vykreslovaný přes LiveView bez externí kalendářové knihovny.
 Ruční kontrola zahrnuje přelom měsíce, překrývající se pobyty, den odjezdu,
 rozbalení dne a přechod mezi kalendářem, seznamem a časovou osou.
+
+## Obsazenost jednotlivých pokojů
+
+V administraci otevřete **Obsazenost pokojů** (`/admin/bookings/occupancy`).
+Řádky představují pokoje, sloupce obsazené noci. Výchozí přehled ukazuje 14 dní;
+šipky posouvají období, Dnes vrací aktuální datum. Odjezd již pokoj neblokuje.
+Dokončené pobyty zůstávají viditelné při procházení historie, zrušené nikoliv.
+
+Vedle přehledu jsou rezervace **K přiřazení**, včetně rozpracovaných.
+Vyberte rezervaci, zaškrtněte dostupné pokoje a zvolte **Dokončit přiřazení**.
+**Uložit rozpracované** zachová dosavadní výběr a ponechá rezervaci v seznamu.
+Přiřazení platí pro celý pobyt; stěhování během pobytu tato verze neeviduje.
+Počet lůžek je orientační. Změna termínu nebo počtu osob označí rozdělení ke kontrole.
+
+Volba **Celý objekt** v editoru rezervace nebo přiřazení blokuje všechny pokoje,
+včetně později přidaných, bez vytváření jednotlivých přiřazení. Vyžaduje datum
+odjezdu, nikoliv konečný počet osob. Překryv s jinou rezervací, i nepřiřazenou,
+není povolen. Storno blokaci uvolní. Běžné nepřiřazené rezervace se zobrazují jako
+upozornění; systém neodhaduje jejich potřebný počet pokojů a prázdná buňka není
+zárukou volné kapacity. Existující přiřazení se migrací označí za dokončená.
+
+Dostupnost se načítá hromadně. Kontrola a zápis používají společný transakční
+zámek pro rezervace i přiřazení, aby souběžní správci nevytvořili kolizi.

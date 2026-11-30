@@ -25,6 +25,8 @@ defmodule CozyCheckout.Bookings.Booking do
     field :allocation_completed_at, :utc_datetime
     field :billing_pricing_template, :map
     has_many :billing_accounts, CozyCheckout.Billing.Account
+    field :whole_property, :boolean, default: false
+    field :room_assignment_complete, :boolean, default: false
     field :room_number, :string
     field :check_in_date, :date
     field :check_out_date, :date
@@ -62,6 +64,8 @@ defmodule CozyCheckout.Bookings.Booking do
       :children,
       :unclassified_guests,
       :room_number,
+      :whole_property,
+      :room_assignment_complete,
       :check_in_date,
       :check_out_date,
       :status,
@@ -84,8 +88,21 @@ defmodule CozyCheckout.Bookings.Booking do
     |> validate_inclusion(:status, ["upcoming", "active", "completed", "cancelled"])
     |> validate_date_range()
     |> validate_meal_details()
+    |> review_room_assignment()
     |> foreign_key_constraint(:guest_id)
     |> unique_constraint([:guest_id, :check_in_date])
+  end
+
+  defp review_room_assignment(cs) do
+    changed =
+      Enum.any?(
+        [:check_in_date, :check_out_date, :adults, :children, :infants, :unclassified_guests],
+        &Map.has_key?(cs.changes, &1)
+      )
+
+    if cs.data.id && changed && not Map.has_key?(cs.changes, :room_assignment_complete),
+      do: put_change(cs, :room_assignment_complete, false),
+      else: cs
   end
 
   @doc "Whether this booking has complete, valid catering instructions."

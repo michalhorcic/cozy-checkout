@@ -216,6 +216,8 @@ defmodule CozyCheckoutWeb.BookingLive.TimelineComponent do
   defp date(nil), do: "bez data odjezdu"
   defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
 
+  defp rooms(%{whole_property: true}), do: "Celý objekt"
+
   defp rooms(booking) do
     numbers = booking.rooms |> Enum.map(& &1.room_number) |> Enum.sort()
 
