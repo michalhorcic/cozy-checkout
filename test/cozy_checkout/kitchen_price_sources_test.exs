@@ -67,7 +67,8 @@ defmodule CozyCheckout.KitchenPriceSourcesTest do
       KitchenCosts.create_manual_price(%{
         ingredient_id: ingredient.id,
         valid_from: Date.add(date, -100),
-        unit_price: "20"
+        unit_price: "20",
+        note: "Datovaný odhad pro ověření cenového fallbacku"
       })
 
     assert KitchenCosts.price_for(ingredient.id, Date.add(date, -101)).source == "missing"

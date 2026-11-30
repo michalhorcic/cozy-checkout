@@ -228,16 +228,39 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
 
   test "dictionary writes are opt-in and stale versions roll back all observations" do
     ingredient = ingredient_fixture(%{base_unit: "l"})
+    previous_ingredient = ingredient_fixture(%{base_unit: "l"})
     doc = price_import_fixture()
     attrs = price_draft([price_line(ingredient, %{"remember" => true})])
-    {:ok, mapping} = KitchenCosts.set_mapping("Test obchod", "Smetana", ingredient.id, nil)
+
+    {:ok, mapping} =
+      KitchenCosts.set_mapping("Test obchod", "Smetana", previous_ingredient.id, nil)
+
     assert {:error, :mapping_changed} = PriceImports.confirm(doc.id, 1, attrs)
     assert Repo.aggregate(PriceObservation, :count) == 0
+
+    assert KitchenCosts.mapping_for("Test obchod", "Smetana").ingredient_id ==
+             previous_ingredient.id
+
     {:ok, doc} = PriceImports.refresh_mappings(doc.id, 1)
     assert {:ok, _} = PriceImports.confirm(doc.id, doc.revision, attrs)
 
-    assert KitchenCosts.mapping_for("Test obchod", "Smetana").lock_version ==
-             mapping.lock_version + 1
+    updated = KitchenCosts.mapping_for("Test obchod", "Smetana")
+    assert updated.ingredient_id == ingredient.id
+    assert updated.lock_version == mapping.lock_version + 1
+  end
+
+  test "remembering an unchanged dictionary mapping preserves its version" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    {:ok, mapping} = KitchenCosts.set_mapping("Test obchod", "Smetana", ingredient.id, nil)
+    doc = price_import_fixture()
+    {:ok, doc} = PriceImports.refresh_mappings(doc.id, doc.revision)
+    attrs = price_draft([price_line(ingredient, %{"remember" => true})])
+
+    assert {:ok, _} = PriceImports.confirm(doc.id, doc.revision, attrs)
+    unchanged = KitchenCosts.mapping_for("Test obchod", "Smetana")
+    assert unchanged.ingredient_id == ingredient.id
+    assert unchanged.lock_version == mapping.lock_version
+    assert Repo.aggregate(PriceObservation, :count) == 1
   end
 
   test "confirmation reads ingredients and aliases in bulk for one versus fifty selected lines" do

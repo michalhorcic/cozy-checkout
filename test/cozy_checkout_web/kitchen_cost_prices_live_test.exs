@@ -81,7 +81,9 @@ defmodule CozyCheckoutWeb.KitchenCostPricesLiveTest do
         view.pid
       )
 
-    assert length(queries) == 2
+    # The unified price projection includes source headers without a separate purchase preload.
+    assert [query] = queries
+    assert query =~ "kitchen_effective_prices"
     refute Enum.any?(queries, &String.contains?(&1, "kitchen_manual_prices"))
     refute Enum.any?(queries, &String.contains?(&1, "kitchen_ingredients"))
     assert has_element?(view, "#ingredient-price-history", selected.name)
