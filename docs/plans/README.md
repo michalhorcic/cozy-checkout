@@ -5,6 +5,12 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Ceny surovin z nákupů přes OpenAI](2026-11-30-ai-ceny-surovin-z-nakupu.md)
+  — **návrh k implementaci, rozsah vyjasněn**; samostatný upload PDF/fotek,
+  nabídka a potvrzení pouze vybraných cen, bez kontroly celé útraty
+  a bez propojení s účetním vytěžováním. Audit dnešního řešení, zachování
+  historie a schválené odstranění N+1 při párování i kalkulacích.
+
 - [Cozy Adventure – herní UI/UX](2026-11-12-adventure-herni-ui-ux.md)
   — **schváleno k implementaci, připraveno v pracovní větvi**; scéna chaty,
   kontextové hraní, mobilní navigace, viditelný rozvoj a konkrétní odezva.
