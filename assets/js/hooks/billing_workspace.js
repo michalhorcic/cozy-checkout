@@ -94,3 +94,12 @@ export const BillingActions = {
   },
   destroyed() { this.el.removeEventListener("keydown", this.onKey) }
 }
+
+// Native validation must reveal invalid inputs even if their settings are collapsed.
+export const BillingDraftForm = {
+  mounted() {
+    this.onInvalid = event => event.target.closest("details")?.setAttribute("open", "")
+    this.el.addEventListener("invalid", this.onInvalid, true)
+  },
+  destroyed() { this.el.removeEventListener("invalid", this.onInvalid, true) }
+}
