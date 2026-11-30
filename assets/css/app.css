@@ -474,3 +474,37 @@ h1, h2, h3, h4, h5, h6,
 .bar-stock-settings[open] > summary .bar-stock-settings-chevron { transform: rotate(180deg); }
 .bar-stock-loss-submit { background: var(--color-rose-700); color: white; }
 .bar-stock-loss-submit:hover { background: var(--color-rose-800); }
+
+/* Billing panels share one position; hidden panels retain their draft inputs. */
+#billing-action-content > [hidden] { display: none; }
+.billing-summary-footer {
+  position: fixed;
+  bottom: 0;
+  z-index: 30;
+  padding-bottom: max(.75rem, env(safe-area-inset-bottom));
+}
+#billing-workspace:has(> #billing-summary-footer) { padding-bottom: 16rem; }
+.billing-info { position: relative; display: inline-block; vertical-align: middle; }
+.billing-info > summary::-webkit-details-marker { display: none; }
+.billing-info-content {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 45;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 1rem));
+  padding: .75rem;
+  border: 1px solid var(--color-secondary-200);
+  border-radius: .5rem;
+  background: white;
+  color: var(--color-primary-500);
+  box-shadow: 0 4px 16px rgb(0 0 0 / .12);
+  font-size: .75rem;
+  font-weight: normal;
+  white-space: normal;
+}
+.billing-summary-footer .billing-info-content { top: auto; bottom: 100%; }
+@media print {
+  .billing-summary-footer { position: static; width: auto !important; }
+  #billing-workspace { padding-bottom: 0 !important; }
+}
