@@ -23,7 +23,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
       >
         <div class="mb-4">
           <label class="block text-sm font-semibold leading-6 text-zinc-800 mb-2">
-            Guest <span class="text-rose-600">*</span>
+            Hlavní host <span class="text-rose-600">*</span>
           </label>
           <div class="relative" phx-click-away={JS.hide(to: "#guest-suggestions")}>
             <input
@@ -31,7 +31,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
               id="guest-search"
               name="guest_search"
               value={@guest_search_text}
-              placeholder="Type at least 3 characters to search..."
+              placeholder="Hledat podle jména nebo e-mailu…"
               phx-target={@myself}
               phx-keyup="search_guest"
               phx-debounce="300"
@@ -53,7 +53,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
                   >
                     <div class="flex items-center">
                       <span class="font-semibold text-lg mr-2">+</span>
-                      <span>Create new guest: {@guest_search_text}</span>
+                      <span>Vytvořit hosta: {@guest_search_text}</span>
                     </div>
                   </div>
                 <% else %>
@@ -81,7 +81,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
                     >
                       <div class="flex items-center">
                         <span class="font-semibold text-lg mr-2">+</span>
-                        <span>Create new guest</span>
+                        <span>Vytvořit hosta</span>
                       </div>
                     </div>
                   <% end %>
@@ -205,7 +205,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
           </details>
         </fieldset>
         <fieldset class="my-4 rounded-lg border p-4">
-          <legend>Ubytovaní · společné počty rezervace</legend>
+          <legend>Ubytovaní</legend>
           <div class="grid grid-cols-3 gap-3">
             <.input field={@form[:adults]} type="number" label="Dospělí" min="0" required />
             <.input field={@form[:infants]} type="number" label="Děti do 2 let" min="0" required />
@@ -225,34 +225,57 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
           </div>
         </fieldset>
 
-        <.input
-          field={@form[:status]}
-          type="select"
-          label="Status"
-          options={[
-            {"Upcoming", "upcoming"},
-            {"Active", "active"},
-            {"Completed", "completed"},
-            {"Cancelled", "cancelled"}
-          ]}
-          required
-        />
+        <details
+          id="booking-extra-fields"
+          phx-hook="ReservationDisclosure"
+          data-force-open={
+            to_string(Enum.any?([:status, :short_note, :notes], &(@form[&1].errors != [])))
+          }
+          class="my-4 rounded-lg border p-4"
+        >
+          <summary class="cursor-pointer font-semibold">Další údaje · stav, štítek, poznámka</summary>
 
-        <.input
-          field={@form[:short_note]}
-          type="text"
-          label="Short Note (for grouping)"
-          placeholder="e.g., Group A, Family reunion"
-          maxlength="30"
-        />
+          <.input
+            field={@form[:status]}
+            type="select"
+            label="Stav"
+            options={[
+              {"Nadcházející", "upcoming"},
+              {"Probíhá", "active"},
+              {"Ukončená", "completed"},
+              {"Zrušená", "cancelled"}
+            ]}
+            required
+          />
 
-        <.input field={@form[:notes]} type="textarea" label="Notes" rows="3" />
+          <.input
+            field={@form[:short_note]}
+            type="text"
+            label="Štítek"
+            placeholder="e.g., Group A, Family reunion"
+            maxlength="30"
+          />
 
-        <fieldset id="booking-catering" class="my-6 rounded-lg border border-secondary-200 p-4">
-          <legend class="px-2 font-semibold text-primary-500">Stravování</legend>
-          <p class="mb-3 text-sm text-primary-400">
-            Jeden režim pro celý pobyt. Počty strávníků jsou nezávislé na faktuře.
-          </p>
+          <.input field={@form[:notes]} type="textarea" label="Poznámka" rows="3" />
+        </details>
+        <details
+          id="booking-catering"
+          phx-hook="ReservationDisclosure"
+          data-force-open={
+            to_string(
+              is_nil(@booking.meal_plan) or
+                Enum.any?(
+                  [:meal_plan, :meal_adults, :meal_children, :first_meal, :last_meal],
+                  &(@form[&1].errors != [])
+                )
+            )
+          }
+          class="my-6 rounded-lg border border-secondary-200 p-4"
+        >
+          <summary class="cursor-pointer font-semibold text-primary-500">
+            Stravování · {meal_plan_label(@form[:meal_plan].value)}
+          </summary>
+
           <.input
             field={@form[:meal_plan]}
             type="select"
@@ -292,23 +315,26 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
                 required
               />
             </div>
-            <p class="mt-3 text-sm text-primary-400">
-              Počty lze doplnit později. Pro výpočet porcí vyplňte oba počty včetně nul.
-              Polopenze zahrnuje snídani a večeři.
-            </p>
+            <details class="mt-3 text-sm text-primary-400">
+              <summary class="cursor-pointer">Jak fungují počty strávníků?</summary>
+              <p>
+                Počty lze doplnit později. Pro výpočet porcí vyplňte oba počty včetně nul.
+                Polopenze zahrnuje snídani a večeři. Počty jsou nezávislé na fakturaci.
+              </p>
+            </details>
           </div>
-        </fieldset>
+        </details>
 
         <.input
           field={@form[:dietary_restrictions]}
           type="textarea"
-          label="Dietary Restrictions & Allergies"
+          label="Alergie a diety"
           rows="3"
           placeholder="e.g., Gluten allergy, Vegetarian, No dairy"
         />
 
-        <div class="mt-6 flex items-center justify-end gap-x-6">
-          <.button type="submit" phx-disable-with="Saving...">Save Booking</.button>
+        <div class="sticky bottom-0 z-10 mt-6 flex items-center justify-end gap-x-6 border-t bg-white py-4">
+          <.button type="submit" phx-disable-with="Ukládám…">Uložit rezervaci</.button>
         </div>
       </.form>
 
@@ -321,7 +347,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         <.live_component
           module={CozyCheckoutWeb.BookingLive.GuestFormComponent}
           id={:new_guest}
-          title="Create New Guest"
+          title="Nový host"
           action={:new}
           prefill_name={@guest_search_text}
         />

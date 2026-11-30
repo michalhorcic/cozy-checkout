@@ -25,6 +25,30 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     )
   end
 
+  test "billing opens only fields relevant to the selected document and amount mode", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    refute has_element?(view, "nav[aria-label='Plátci rezervace']")
+    refute has_element?(view, "#billing-issue-editor[open]")
+    assert has_element?(view, "input[name='issue[percent]']")
+    refute has_element?(view, "input[name='issue[amount]']")
+    refute has_element?(view, "input[name='issue[tax_date]']")
+
+    view
+    |> form("#billing-issue", issue: %{kind: "advance", advance_mode: "amount"})
+    |> render_change()
+
+    assert has_element?(view, "input[name='issue[amount]']")
+    refute has_element?(view, "input[name='issue[percent]']")
+    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_change()
+    assert has_element?(view, "input[name='issue[tax_date]']")
+    refute has_element?(view, "input[name='issue[amount]']")
+    refute has_element?(view, "input[name='issue[percent]']")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+  end
+
   test "missing final invoices only highlight stays after departure", %{
     conn: conn,
     booking: booking
@@ -348,6 +372,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     view |> form("#billing-customer", buyer: attrs) |> render_submit()
     assert Billing.customer(booking.id).data["street"] == ""
+    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_change()
     view |> form("#billing-issue", issue: %{kind: "final"}) |> render_submit()
     assert has_element?(view, "#document-preview", "Jana Nováková")
     view |> element("button[phx-click=issue]") |> render_click()
@@ -394,10 +419,10 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     booking: booking
   } do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
-    assert has_element?(view, "#billing-calculation h2", "Kalkulace a doklady:")
+    assert has_element?(view, "#active-payer h2", "Kalkulace a doklady:")
 
     view
-    |> form("#billing-issue", issue: %{kind: "advance", percent: "50", amount: ""})
+    |> form("#billing-issue", issue: %{kind: "advance", percent: "50"})
     |> render_submit()
 
     assert has_element?(view, "#advance-preview-breakdown", "Rozpis pobytu a objednaných služeb")
@@ -900,7 +925,11 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
 
     view
-    |> form("#billing-issue", issue: %{kind: "advance", percent: "50", amount: "2000"})
+    |> form("#billing-issue", issue: %{kind: "advance", advance_mode: "amount"})
+    |> render_change()
+
+    view
+    |> form("#billing-issue", issue: %{kind: "advance", amount: "2000"})
     |> render_submit()
 
     assert has_element?(view, "#advance-preview-breakdown td", "Děti do 2 let")
@@ -1055,7 +1084,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     default = Billing.account(booking.id)
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     tab = "#payer-tab-#{payer.id}"
-    assert has_element?(view, "#billing-calculation #{tab}")
+    assert has_element?(view, "nav[aria-label='Plátci rezervace'] #{tab}")
     assert has_element?(view, "#payer-tab-#{default.id}[aria-pressed='true']")
     assert has_element?(view, "#{tab}[aria-pressed='false']", payer.name)
 
@@ -1112,6 +1141,15 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     conn: conn,
     booking: booking
   } do
+    # Tabs are shown only when there is more than one payer.
+    {:ok, _other_payer} =
+      Billing.save_account(booking.id, %{
+        "name" => "Druhá rodina",
+        "adults" => "1",
+        "infants" => "0",
+        "children" => "0"
+      })
+
     payer = Billing.account(booking.id)
     tab = "#payer-tab-#{payer.id}"
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
@@ -1159,6 +1197,15 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     conn: conn,
     booking: booking
   } do
+    # Tabs are shown only when there is more than one payer.
+    {:ok, _other_payer} =
+      Billing.save_account(booking.id, %{
+        "name" => "Druhá rodina",
+        "adults" => "1",
+        "infants" => "0",
+        "children" => "0"
+      })
+
     payer = Billing.account(booking.id)
     final = issue!(booking, "final")
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")

@@ -44,6 +44,15 @@ defmodule CozyCheckoutWeb.BookingMealsLiveTest do
     booking
   end
 
+  test "reservation editor uses a page and exposes incomplete catering", %{conn: conn, week: week} do
+    booking = stay(week, %{meal_plan: nil})
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/edit")
+    assert has_element?(view, "#booking-editor-page #booking-form")
+    refute has_element?(view, "#booking-modal")
+    assert has_element?(view, "#booking-catering[data-force-open=true]")
+    refute has_element?(view, "#booking-extra-fields[open]")
+  end
+
   test "edits catering, validates half board, and persists the form", %{conn: conn, week: week} do
     booking = stay(week, %{meal_plan: nil})
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/edit")

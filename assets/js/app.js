@@ -25,6 +25,7 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/cozy_checkout"
 import topbar from "../vendor/topbar"
 import {BillingPopover} from "./hooks/billing_popover"
+import {ReservationDisclosure} from "./hooks/reservation_disclosure"
 import {CalculationEditor} from "./hooks/calculation_editor"
 import {MenuEditor, MenuPreview} from "./hooks/menu_editor"
 import {ShoppingChecklist, ShoppingExclusions} from "./hooks/shopping_checklist"
@@ -57,6 +58,7 @@ function liveViewStorage(name) {
 
 // Custom hooks
 const Hooks = {
+  ReservationDisclosure,
   DesignSwitcher,
   AdventureHelp,
   AdventureContext,
