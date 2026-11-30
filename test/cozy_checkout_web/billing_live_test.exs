@@ -25,13 +25,57 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     )
   end
 
+  test "billing actions share one panel position and preserve drafts across tabs and refresh", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    assert has_element?(view, "#billing-action-documents[aria-selected=true].btn-primary")
+    assert has_element?(view, "#billing-action-content > #billing-payment-panel[hidden]")
+    assert has_element?(view, "#billing-summary-footer #payer-financial-summary")
+    view |> element("#billing-action-payment") |> render_click()
+    assert has_element?(view, "#billing-action-payment[aria-selected=true].btn-primary")
+    refute has_element?(view, "#billing-payment-panel[hidden]")
+    assert has_element?(view, "#billing-documents[hidden]")
+    view |> element("button[phx-click=refresh]") |> render_click()
+    assert has_element?(view, "#billing-action-payment[aria-selected=true]")
+    view |> element("#billing-action-final") |> render_click()
+    assert has_element?(view, "#billing-action-final[aria-selected=true].btn-primary")
+    refute has_element?(view, "#billing-issue-editor[hidden]")
+    assert has_element?(view, "#billing-payment-panel[hidden]")
+    assert has_element?(view, "#billing-issue input[name='issue[tax_date]']")
+    view |> element("#billing-action-advance") |> render_click()
+    view |> form("#billing-issue", issue: %{percent: "35"}) |> render_change()
+    view |> element("#billing-action-documents") |> render_click()
+    view |> element("#billing-action-advance") |> render_click()
+    assert has_element?(view, "#billing-issue input[name='issue[percent]'][value='35']")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+  end
+
+  test "deleting a calculation line is available without opening its details", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    item = Enum.find(Billing.calculation(booking.id).items, &(&1.name == "Dospělí"))
+    row = "#billing-item-#{item.id}"
+    assert has_element?(view, "#{row} button[phx-click=remove-item][aria-label]")
+    refute has_element?(view, "#{row} details button[phx-click=remove-item]")
+    view |> element("#{row} button[phx-click=remove-item]") |> render_click()
+    assert has_element?(view, row, "Bude odstraněno po uložení")
+    assert Enum.any?(Billing.calculation(booking.id).items, &(&1.id == item.id))
+    view |> element("#{row} button[phx-click=restore-item]") |> render_click()
+    assert has_element?(view, "#{row} button[phx-click=remove-item]")
+  end
+
   test "billing opens only fields relevant to the selected document and amount mode", %{
     conn: conn,
     booking: booking
   } do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     refute has_element?(view, "nav[aria-label='Plátci rezervace']")
-    refute has_element?(view, "#billing-issue-editor[open]")
+    assert has_element?(view, "#billing-issue-editor[hidden]")
+    view |> element("#billing-action-advance") |> render_click()
     assert has_element?(view, "input[name='issue[percent]']")
     refute has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[tax_date]']")
@@ -42,7 +86,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     assert has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[percent]']")
-    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_change()
+    view |> element("#billing-action-final") |> render_click()
     assert has_element?(view, "input[name='issue[tax_date]']")
     refute has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[percent]']")
@@ -372,7 +416,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     view |> form("#billing-customer", buyer: attrs) |> render_submit()
     assert Billing.customer(booking.id).data["street"] == ""
-    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_change()
+    view |> element("#billing-action-final") |> render_click()
     view |> form("#billing-issue", issue: %{kind: "final"}) |> render_submit()
     assert has_element?(view, "#document-preview", "Jana Nováková")
     view |> element("button[phx-click=issue]") |> render_click()

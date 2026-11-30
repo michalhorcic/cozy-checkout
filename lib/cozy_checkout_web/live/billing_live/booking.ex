@@ -47,6 +47,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
        payer_guest_suggestions: [],
        page_title: "Fakturace pobytu",
        buyer_fields: @buyer_fields,
+       active_action: "documents",
        issue_kind: "advance",
        advance_mode: "percent",
        buyer_form: to_form(buyer, as: :buyer),
@@ -267,11 +268,21 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
     end
   end
 
+  def handle_event("select-action", %{"action" => action}, socket)
+      when action in ["documents", "advance", "final", "payment", "buyer"] do
+    if action in ["advance", "final"] do
+      handle_event("start-issue", %{"kind" => action}, socket)
+    else
+      {:noreply, assign(socket, :active_action, action)}
+    end
+  end
+
   def handle_event("issue-options", %{"issue" => attrs}, socket) do
     values = Map.merge(socket.assigns.issue_form.source, attrs)
 
     {:noreply,
      assign(socket,
+       active_action: attrs["kind"],
        issue_kind: attrs["kind"],
        advance_mode: attrs["advance_mode"] || "percent",
        issue_form: to_form(values, as: :issue),
@@ -283,7 +294,12 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
     values = Map.put(socket.assigns.issue_form.source, "kind", kind)
 
     {:noreply,
-     assign(socket, issue_kind: kind, issue_form: to_form(values, as: :issue), preview: nil)}
+     assign(socket,
+       active_action: kind,
+       issue_kind: kind,
+       issue_form: to_form(values, as: :issue),
+       preview: nil
+     )}
   end
 
   def handle_event("preview", %{"issue" => attrs}, socket) do
@@ -295,7 +311,13 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
       end
 
     attrs = if attrs["due_on"] == "", do: Map.delete(attrs, "due_on"), else: attrs
-    socket = assign(socket, :issue_form, to_form(attrs, as: :issue))
+
+    socket =
+      assign(socket,
+        active_action: attrs["kind"],
+        issue_kind: attrs["kind"],
+        issue_form: to_form(attrs, as: :issue)
+      )
 
     case Billing.preview(socket.assigns.billing_scope, attrs["kind"], attrs) do
       {:ok, preview} ->
@@ -323,7 +345,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
       {:ok, doc} ->
         {:noreply,
          socket
-         |> assign(:preview, nil)
+         |> assign(preview: nil, active_action: "documents")
          |> refresh()
          |> put_flash(:info, "Vystaveno #{doc.number}")}
 
@@ -935,169 +957,6 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
             </div>
           </div>
         </div>
-        <div
-          :if={not @personal?}
-          id="payer-financial-summary"
-          class="grid gap-2 rounded-xl border border-secondary-200 bg-secondary-50 p-3 sm:grid-cols-2 xl:grid-cols-4"
-        >
-          <p><b>{Billing.payment_state(@display_balance)}</b></p>
-          <p>
-            Cena:
-            <b>{if @display_balance.total,
-              do: Presentation.amount(@display_balance.total),
-              else: "Chybí ceny"}</b>
-          </p><p :if={!@payment_summary.abra_checked_at}>
-            Přijato po vratkách: <b>{Presentation.amount(@display_balance.received)}</b>
-          </p><p :if={@display_balance.outstanding}>
-            {Presentation.balance_label(@display_balance.outstanding)}:
-            <b>{Presentation.balance_amount(@display_balance.outstanding)}</b>
-          </p>
-        </div>
-
-        <div :if={not @personal?} class="space-y-2 text-sm">
-          <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
-            :if={@payment_summary.abra_checked_at}
-            checked_at={@payment_summary.abra_checked_at}
-            error={@payment_summary.abra_error}
-          />
-          <p :if={!@payment_summary.abra_checked_at} class="text-primary-400">
-            Stav a zůstatek podle místní evidence. Úhrady z ABRA zatím nejsou ověřené.
-          </p>
-          <p
-            :if={length(@accounts) > 1 and @group_summary.outstanding}
-            id="booking-total-outstanding"
-            class="font-semibold"
-          >
-            Celý pobyt · {Presentation.balance_label(@group_summary.outstanding)}: {Presentation.balance_amount(
-              @group_summary.outstanding
-            )}
-          </p>
-          <p
-            :if={
-              @group_summary.abra_account_count > 0 &&
-                @group_summary.abra_account_count < @group_summary.account_count
-            }
-            class="text-primary-400"
-          >
-            Úhrady ABRA ověřeny pro {@group_summary.abra_account_count}/{@group_summary.account_count} plátců.
-            Součet zahrnuje také místní evidenci ostatních plátců.
-          </p>
-          <p :if={is_nil(@group_summary.outstanding)} id="booking-total-outstanding">
-            Zůstatek celého pobytu zatím nelze určit pro všechny plátce.
-          </p>
-          <button
-            :if={@abra_payments_enabled?}
-            id="check-abra-payments"
-            type="button"
-            class="btn btn-sm"
-            phx-click="check-abra-payments"
-            phx-disable-with="Zařazuji…"
-          >
-            Ověřit úhrady v ABRA
-          </button>
-        </div>
-        <div :if={not @personal?} class="flex flex-wrap gap-2" aria-label="Akce fakturace">
-          <button
-            type="button"
-            class="btn btn-primary"
-            phx-click={
-              JS.push("start-issue", value: %{kind: "advance"})
-              |> JS.set_attribute({"open", ""}, to: "#billing-issue-editor")
-              |> JS.focus(to: "#billing-issue-editor summary")
-            }
-          >Vystavit zálohu</button>
-          <button
-            type="button"
-            class="btn"
-            phx-click={
-              JS.push("start-issue", value: %{kind: "final"})
-              |> JS.set_attribute({"open", ""}, to: "#billing-issue-editor")
-              |> JS.focus(to: "#billing-issue-editor summary")
-            }
-          >Vystavit konečnou fakturu</button>
-          <button
-            type="button"
-            class="btn"
-            phx-click={
-              JS.set_attribute({"open", ""}, to: "#billing-payment-editor")
-              |> JS.focus(to: "#billing-payment-editor summary")
-            }
-          >Zapsat platbu</button>
-        </div>
-        <section
-          :if={not @personal?}
-          id="billing-documents"
-          class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <h2 class="text-xl font-bold">Doklady</h2>
-            <.link navigate={~p"/admin/billing/transfers"} class="link text-sm">Přenosy do ABRA</.link>
-            <span class="text-sm text-primary-400">Počet: {length(@documents)}</span>
-          </div>
-          <p :if={@documents == []} class="text-primary-400">Zatím nebyl vystaven žádný doklad.</p>
-          <div
-            :for={doc <- @documents}
-            id={"billing-document-#{doc.id}"}
-            class="flex flex-col gap-4 rounded-lg border border-secondary-200 p-4 lg:flex-row lg:items-center lg:justify-between"
-          >
-            <div class="min-w-0">
-              <p class="font-semibold break-words">{doc.number}</p>
-              <p class="mt-1 text-sm text-primary-400">
-                {Billing.kind_label(doc.kind)} · {Presentation.date(doc.issued_on)}
-              </p>
-              <p class="mt-2 font-semibold tabular-nums">{Presentation.amount(doc.total)}</p>
-              <p
-                :if={Map.has_key?(@manual_delivery_summaries, doc.id)}
-                id={"manual-delivery-status-#{doc.id}"}
-                class="mt-2 text-sm text-primary-500"
-              >
-                Odesláno ručně · {Presentation.date(Map.get(@manual_delivery_summaries, doc.id))}
-              </p>
-              <CozyCheckoutWeb.BillingComponents.abra_payment_status
-                :if={Map.has_key?(@abra_payments, doc.id)}
-                status={@abra_payments[doc.id]}
-              />
-              <CozyCheckoutWeb.BillingComponents.abra_status
-                document={doc}
-                statuses={Map.get(@abra_transfers, doc.id, [])}
-              />
-            </div>
-            <div class="flex flex-wrap items-center gap-2">
-              <.link
-                id={"billing-document-pdf-#{doc.id}"}
-                href={~p"/admin/billing/documents/#{doc.id}/pdf"}
-                target="_blank"
-                rel="noopener"
-                class="btn btn-sm"
-              >
-                <.icon name="hero-arrow-down-tray" class="size-4" />Stáhnout PDF
-              </.link>
-              <button
-                id={"billing-document-email-#{doc.id}"}
-                type="button"
-                class="btn btn-sm btn-primary"
-                phx-click="compose-email"
-                phx-value-id={doc.id}
-              >
-                <.icon name="hero-envelope" class="size-4" />Odeslat e-mailem
-              </button>
-              <button
-                id={"billing-document-manual-#{doc.id}"}
-                type="button"
-                class="btn btn-sm"
-                phx-click="manual-delivery"
-                phx-value-id={doc.id}
-              >
-                Zaznamenat ruční odeslání
-              </button>
-              <.link
-                id={"billing-document-detail-#{doc.id}"}
-                navigate={~p"/admin/billing/documents/#{doc.id}"}
-                class="btn btn-sm btn-ghost"
-              >Detail a historie</.link>
-            </div>
-          </div>
-        </section>
         <section
           id="billing-calculation"
           class="min-w-0 rounded-xl border border-secondary-200 bg-white p-3 space-y-3 sm:p-4"
@@ -1218,9 +1077,13 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               Původní interní podklad: ceny jsou bez DPH. Číslo {@calculation.invoice_number ||
                 "nepřiděleno"}, stav {@calculation.state}. Nejde o nově vystavený doklad ani potvrzení platby.
             </p>
-            <p :if={@calculation.pricing_basis == "gross"} class="text-xs text-primary-400">
+            <CozyCheckoutWeb.BillingComponents.billing_info
+              :if={@calculation.pricing_basis == "gross"}
+              id="billing-pricing-info"
+              label="Podrobnosti cen"
+            >
               Ceny včetně DPH · Naceněno pro příjezd {Presentation.date(@calculation.priced_on)} · Změny neovlivňují již vystavené doklady.
-            </p>
+            </CozyCheckoutWeb.BillingComponents.billing_info>
             <p :if={@pricing_hint.changed_date} class="alert alert-warning">
               Datum příjezdu se změnilo. Zkontrolujte ceník a počet nocí; ceny nebyly automaticky změněny.
             </p>
@@ -1267,7 +1130,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               open={@items_dirty?}
             >
               <summary class="cursor-pointer py-3 font-semibold">
-                Upravit kalkulaci · {length(@item_rows)} položek
+                Kalkulace · {length(@item_rows)} položek
               </summary>
               <.form
                 for={%{}}
@@ -1320,6 +1183,13 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
                     <div :if={!row.deleted?}>
                       <div class="grid grid-cols-2 items-start gap-x-3 gap-y-2 md:[&_.label]:sr-only md:[&_.fieldset]:mb-0 md:grid-cols-[minmax(140px,2fr)_80px_100px_130px_110px]">
                         <div class="col-span-2 self-center md:col-span-1">
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-ghost float-right ml-2 text-red-700"
+                            phx-click="remove-item"
+                            phx-value-id={row.key}
+                            aria-label={"Odstranit položku " <> (Ecto.Changeset.get_field(row.changeset, :name) || "Nová položka")}
+                          ><.icon name="hero-trash" class="size-4" /></button>
                           <p class="font-semibold break-words">
                             {Ecto.Changeset.get_field(row.changeset, :name) || "Nová položka"}
                           </p>
@@ -1409,12 +1279,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
                             options={[{"Zdanitelné", "taxable"}, {"Mimo předmět DPH", "outside"}]}
                           />
                         </div>
-                        <button
-                          type="button"
-                          class="btn btn-sm btn-ghost mt-2 text-red-700"
-                          phx-click="remove-item"
-                          phx-value-id={row.key}
-                        >Odstranit položku</button>
+
                         <p
                           :if={row.changeset.action && !row.changeset.valid?}
                           class="mt-2 text-sm text-red-700"
@@ -1433,7 +1298,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
                 ><.icon name="hero-plus" class="size-4" />Přidat položku</button>
                 <div class={[
                   "flex flex-wrap items-center justify-between gap-3 rounded-lg border border-secondary-200 bg-secondary-50 p-4",
-                  @items_dirty? && "sticky bottom-3 z-10 shadow-sm"
+                  @items_dirty? && "border-amber-300"
                 ]}>
                   <div aria-live="polite">
                     <p class="font-semibold">
@@ -1479,15 +1344,120 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
             <button :if={@pricing.season} class="btn btn-primary" phx-click="apply-pricing">Potvrdit nové ceny a počet nocí</button>
           </div>
         </section>
-        <div :if={not @personal?} class="grid items-start gap-6 xl:grid-cols-2">
-          <details
+        <nav
+          :if={not @personal?}
+          id="billing-actions"
+          phx-hook="BillingActions"
+          role="tablist"
+          aria-label="Akce fakturace"
+          class="flex flex-wrap gap-2 border-b border-secondary-200 pb-3"
+        >
+          <button
+            :for={
+              {action, label, panel} <- [
+                {"documents", "Doklady", "billing-documents"},
+                {"advance", "Záloha", "billing-issue-editor"},
+                {"final", "Konečná faktura", "billing-issue-editor"},
+                {"payment", "Platba / vratka", "billing-payment-panel"},
+                {"buyer", "Odběratel", "billing-buyer-editor"}
+              ]
+            }
+            id={"billing-action-#{action}"}
+            type="button"
+            role="tab"
+            tabindex={if @active_action == action, do: "0", else: "-1"}
+            aria-selected={to_string(@active_action == action)}
+            aria-controls={panel}
+            phx-click="select-action"
+            phx-value-action={action}
+            class={["btn", if(@active_action == action, do: "btn-primary", else: "btn-ghost")]}
+          >{label}</button>
+        </nav>
+        <div :if={not @personal?} id="billing-action-content">
+          <section
+            id="billing-documents"
+            role="tabpanel"
+            aria-labelledby="billing-action-documents"
+            hidden={@active_action != "documents"}
+            class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <h2 class="text-xl font-bold">Doklady</h2>
+              <.link navigate={~p"/admin/billing/transfers"} class="link text-sm">Přenosy do ABRA</.link>
+              <span class="text-sm text-primary-400">Počet: {length(@documents)}</span>
+            </div>
+            <p :if={@documents == []} class="text-primary-400">Zatím nebyl vystaven žádný doklad.</p>
+            <div
+              :for={doc <- @documents}
+              id={"billing-document-#{doc.id}"}
+              class="flex flex-col gap-4 rounded-lg border border-secondary-200 p-4 lg:flex-row lg:items-center lg:justify-between"
+            >
+              <div class="min-w-0">
+                <p class="font-semibold break-words">{doc.number}</p>
+                <p class="mt-1 text-sm text-primary-400">
+                  {Billing.kind_label(doc.kind)} · {Presentation.date(doc.issued_on)}
+                </p>
+                <p class="mt-2 font-semibold tabular-nums">{Presentation.amount(doc.total)}</p>
+                <p
+                  :if={Map.has_key?(@manual_delivery_summaries, doc.id)}
+                  id={"manual-delivery-status-#{doc.id}"}
+                  class="mt-2 text-sm text-primary-500"
+                >
+                  Odesláno ručně · {Presentation.date(Map.get(@manual_delivery_summaries, doc.id))}
+                </p>
+                <CozyCheckoutWeb.BillingComponents.abra_payment_status
+                  :if={Map.has_key?(@abra_payments, doc.id)}
+                  status={@abra_payments[doc.id]}
+                />
+                <CozyCheckoutWeb.BillingComponents.abra_status
+                  document={doc}
+                  statuses={Map.get(@abra_transfers, doc.id, [])}
+                />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <.link
+                  id={"billing-document-pdf-#{doc.id}"}
+                  href={~p"/admin/billing/documents/#{doc.id}/pdf"}
+                  target="_blank"
+                  rel="noopener"
+                  class="btn btn-sm"
+                >
+                  <.icon name="hero-arrow-down-tray" class="size-4" />Stáhnout PDF
+                </.link>
+                <button
+                  id={"billing-document-email-#{doc.id}"}
+                  type="button"
+                  class="btn btn-sm btn-primary"
+                  phx-click="compose-email"
+                  phx-value-id={doc.id}
+                >
+                  <.icon name="hero-envelope" class="size-4" />Odeslat e-mailem
+                </button>
+                <button
+                  id={"billing-document-manual-#{doc.id}"}
+                  type="button"
+                  class="btn btn-sm"
+                  phx-click="manual-delivery"
+                  phx-value-id={doc.id}
+                >
+                  Zaznamenat ruční odeslání
+                </button>
+                <.link
+                  id={"billing-document-detail-#{doc.id}"}
+                  navigate={~p"/admin/billing/documents/#{doc.id}"}
+                  class="btn btn-sm btn-ghost"
+                >Detail a historie</.link>
+              </div>
+            </div>
+          </section>
+          <section
             id="billing-buyer-editor"
-            phx-hook="ReservationDisclosure"
+            role="tabpanel"
+            aria-labelledby="billing-action-buyer"
+            hidden={@active_action != "buyer"}
             class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 sm:p-6"
           >
-            <summary class="cursor-pointer font-semibold">
-              Odběratel · {@buyer_form[:name].value}
-            </summary>
+            <h2 class="font-semibold">Odběratel</h2>
             <.form
               for={@buyer_form}
               id="billing-customer"
@@ -1514,13 +1484,17 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               </details>
               <button class="btn btn-primary md:col-span-2">Uložit odběratele</button>
             </.form>
-          </details>
-          <details
+          </section>
+          <section
             id="billing-issue-editor"
-            phx-hook="ReservationDisclosure"
+            role="tabpanel"
+            aria-labelledby={"billing-action-" <> @issue_kind}
+            hidden={@active_action not in ["advance", "final"]}
             class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
           >
-            <summary class="cursor-pointer font-semibold">Vystavit doklad</summary>
+            <h2 class="font-semibold">
+              {if @issue_kind == "advance", do: "Zálohová výzva", else: "Konečná faktura"}
+            </h2>
             <.form
               for={@issue_form}
               id="billing-issue"
@@ -1528,12 +1502,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               phx-change="issue-options"
               class="grid gap-4 sm:grid-cols-2"
             >
-              <.input
-                field={@issue_form[:kind]}
-                type="select"
-                label="Druh"
-                options={[{"Zálohová výzva", "advance"}, {"Konečná faktura", "final"}]}
-              />
+              <input type="hidden" name="issue[kind]" value={@issue_kind} />
               <.input
                 :if={@issue_kind == "advance"}
                 name="issue[advance_mode]"
@@ -1576,157 +1545,233 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               </p>
               <button class="btn btn-primary self-end sm:col-span-2" disabled={@items_dirty?}>Zkontrolovat náhled</button>
             </.form>
-          </details>
-        </div>
-        <section
-          :if={@preview && not @personal?}
-          class="border-2 border-emerald-300 rounded-xl p-4 space-y-3"
-          id="document-preview"
-        >
-          <h3 class="font-bold">NÁHLED – {Billing.kind_label(@preview.kind)}</h3>
-          <p>
-            Odběratel: {@preview.snapshot["customer"]["name"]}. Datum vystavení: {Presentation.date(
-              @preview.issued_on
-            )}.
-            <span :if={@preview.kind != "tax_receipt"}>Splatnost: {Presentation.date(@preview.due_on)}.</span>
-            Pobyt: {Presentation.date(@preview.snapshot["check_in"])} – {Presentation.date(
-              @preview.snapshot["check_out"]
-            )}.
-          </p>
-          <CozyCheckoutWeb.BillingComponents.advance_breakdown
-            id="advance-preview-breakdown"
-            document={@preview}
-          />
-          <p
-            :for={line <- Presentation.lines(@preview)}
-            :if={is_nil(Presentation.advance_breakdown(@preview))}
-          >
-            {Presentation.line_label(line, @preview.kind)}:
-            <span :if={@preview.kind not in ["advance", "tax_receipt"]}>
-              {Presentation.number(line["quantity"])} × {Presentation.number(line["nights"])} —
-            </span>
-            {Presentation.amount(line["gross"])}
-            <span :if={@preview.kind != "advance"}>
-              {if line["tax_mode"] == "outside",
-                do: "(mimo předmět DPH)",
-                else: "(#{Presentation.number(line["vat_rate"])} % DPH)"}
-            </span>
-          </p>
-          <p :for={line <- @preview.snapshot["deductions"]}>
-            {line["name"]}: {Presentation.amount(line["gross"])}
-          </p>
-          <p :if={@preview.kind == "advance"} class="font-bold">
-            Požadovaná záloha: {Presentation.amount(@preview.total)}
-          </p>
-          <p :if={@preview.kind != "advance"} class="font-bold">
-            Celkem {Presentation.amount(@preview.total)}; po odpočtech {Presentation.amount(
-              Decimal.add(
-                @preview.total,
-                CozyCheckout.Billing.Money.total(@preview.snapshot["deductions"])
-              )
-            )}
-          </p>
-          <p>Vystavený doklad se uzamkne. PDF a odeslání e-mailem najdete níže u dokladu.</p>
-          <button class="btn btn-primary" phx-click="issue" phx-disable-with="Vystavuji…">Vystavit doklad</button>
-        </section>
-        <section
-          :if={not @personal?}
-          class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
-        >
-          <div
-            :if={
-              @bank_suggestions != [] or
-                (@bank_import && (@bank_import.scan_id || @bank_import.error))
-            }
-            id="booking-bank-suggestions"
-            class="space-y-3"
-          >
-            <h2 class="text-xl font-bold">Návrhy bankovních plateb podle VS</h2>
-            <p>
-              Informativní návrhy nepotvrzují přijetí peněz. Dostupnost pohybu pro párování není ověřena.
-            </p>
-            <p
-              :if={@bank_import && (@bank_import.scan_id || @bank_import.error)}
-              class="text-amber-700"
+            <section
+              :if={@preview && not @personal?}
+              class="border-2 border-emerald-300 rounded-xl p-4 space-y-3"
+              id="document-preview"
             >
-              Poslední načítání banky není dokončené. Návrhy mohou být neaktuální.
-            </p>
-            <.link navigate={~p"/admin/billing/bank"} class="link">Bankovní pohyby a stav načítání</.link>
-            <div :for={row <- @bank_suggestions} class="rounded-lg border p-3">
+              <h3 class="font-bold">NÁHLED – {Billing.kind_label(@preview.kind)}</h3>
               <p>
-                {Presentation.amount(row.movement.amount)} · {Presentation.date(row.movement.paid_on)} · {row.movement.counterparty} · VS {row.movement.variable_symbol}
+                Odběratel: {@preview.snapshot["customer"]["name"]}. Datum vystavení: {Presentation.date(
+                  @preview.issued_on
+                )}.
+                <span :if={@preview.kind != "tax_receipt"}>Splatnost: {Presentation.date(
+                  @preview.due_on
+                )}.</span>
+                Pobyt: {Presentation.date(@preview.snapshot["check_in"])} – {Presentation.date(
+                  @preview.snapshot["check_out"]
+                )}.
               </p>
-              <p>
-                Plátce: {row.document.snapshot["customer"]["name"]} · Cílový doklad: {row.document.number} · rozdíl {Presentation.amount(
-                  row.difference
+              <CozyCheckoutWeb.BillingComponents.advance_breakdown
+                id="advance-preview-breakdown"
+                document={@preview}
+              />
+              <p
+                :for={line <- Presentation.lines(@preview)}
+                :if={is_nil(Presentation.advance_breakdown(@preview))}
+              >
+                {Presentation.line_label(line, @preview.kind)}:
+                <span :if={@preview.kind not in ["advance", "tax_receipt"]}>
+                  {Presentation.number(line["quantity"])} × {Presentation.number(line["nights"])} —
+                </span>
+                {Presentation.amount(line["gross"])}
+                <span :if={@preview.kind != "advance"}>
+                  {if line["tax_mode"] == "outside",
+                    do: "(mimo předmět DPH)",
+                    else: "(#{Presentation.number(line["vat_rate"])} % DPH)"}
+                </span>
+              </p>
+              <p :for={line <- @preview.snapshot["deductions"]}>
+                {line["name"]}: {Presentation.amount(line["gross"])}
+              </p>
+              <p :if={@preview.kind == "advance"} class="font-bold">
+                Požadovaná záloha: {Presentation.amount(@preview.total)}
+              </p>
+              <p :if={@preview.kind != "advance"} class="font-bold">
+                Celkem {Presentation.amount(@preview.total)}; po odpočtech {Presentation.amount(
+                  Decimal.add(
+                    @preview.total,
+                    CozyCheckout.Billing.Money.total(@preview.snapshot["deductions"])
+                  )
                 )}
               </p>
-              <p>{row.reason}</p>
-            </div>
-          </div>
-          <details id="billing-payment-editor" phx-hook="ReservationDisclosure">
-            <summary class="cursor-pointer py-2 font-semibold">Zapsat platbu nebo vratku</summary>
-            <h2 class="text-xl font-bold">Skutečně přijaté platby a vratky</h2>
-            <p>
-              Před vyúčtováním vznikne k přijaté záloze daňový doklad. Při vracení zdaněné zálohy nejprve vystavte opravu. Vratka pouze eviduje provedený převod.
-            </p>
-            <.form
-              for={@payment_form}
-              id="billing-payment"
-              phx-submit="payment"
-              class="grid md:grid-cols-3 gap-3"
+              <p>Vystavený doklad se uzamkne. PDF a odeslání e-mailem najdete níže u dokladu.</p>
+              <button class="btn btn-primary" phx-click="issue" phx-disable-with="Vystavuji…">Vystavit doklad</button>
+            </section>
+          </section>
+
+          <section
+            id="billing-payment-panel"
+            role="tabpanel"
+            aria-labelledby="billing-action-payment"
+            hidden={@active_action != "payment"}
+            class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
+          >
+            <div
+              :if={
+                @bank_suggestions != [] or
+                  (@bank_import && (@bank_import.scan_id || @bank_import.error))
+              }
+              id="booking-bank-suggestions"
+              class="space-y-3"
             >
-              <input
-                type="hidden"
-                name="payment[request_id]"
-                value={@payment_form[:request_id].value}
-              />
-              <.input
-                field={@payment_form[:kind]}
-                type="select"
-                label="Typ"
-                options={[{"Příjem", "receipt"}, {"Vratka", "refund"}]}
-              />
-              <.input
-                field={@payment_form[:amount]}
-                type="number"
-                label="Částka"
-                step="0.01"
-                min="0.01"
-                required
-              />
-              <.input field={@payment_form[:paid_on]} type="date" label="Datum platby" required />
-              <.input
-                field={@payment_form[:method]}
-                type="select"
-                label="Způsob"
-                options={[{"Bankovní převod", "bank"}, {"Hotově", "cash"}, {"Kartou", "card"}]}
-              />
-              <.input field={@payment_form[:reference]} label="Reference / poznámka" />
-              <.input
-                field={@payment_form[:document_id]}
-                type="select"
-                label="Přiřazení"
-                options={
-                  ([{"Bez výzvy / automaticky konečné faktuře", ""}] ++
-                     Enum.filter(@documents, &(&1.kind in ["advance", "final", "correction"])))
-                  |> Enum.map(fn d -> if is_tuple(d), do: d, else: {d.number, d.id} end)
-                }
-              />
-              <button class="btn btn-primary md:col-span-3" phx-disable-with="Ukládám…">Zapsat skutečnou platbu</button>
-            </.form>
-          </details>
-          <div :for={p <- @payments} class="border-b py-2">
-            <b>{if p.kind == "refund", do: "Vratka", else: "Příjem"}</b> {Presentation.amount(
-              p.amount
-            )} · {Presentation.date(p.paid_on)} · {p.method} · {p.reference}<span :if={
-              p.tax_document_id
-            }> · doklad k platbě vystaven</span><span
-              :if={p.tax_document_id && Date.diff(Billing.today(), p.paid_on) > 15}
-              class="text-amber-700"
-            > · zkontrolujte včasnost daňového dokladu</span>
+              <h2 class="text-xl font-bold">Návrhy bankovních plateb podle VS</h2>
+              <p>
+                Informativní návrhy nepotvrzují přijetí peněz. Dostupnost pohybu pro párování není ověřena.
+              </p>
+              <p
+                :if={@bank_import && (@bank_import.scan_id || @bank_import.error)}
+                class="text-amber-700"
+              >
+                Poslední načítání banky není dokončené. Návrhy mohou být neaktuální.
+              </p>
+              <.link navigate={~p"/admin/billing/bank"} class="link">Bankovní pohyby a stav načítání</.link>
+              <div :for={row <- @bank_suggestions} class="rounded-lg border p-3">
+                <p>
+                  {Presentation.amount(row.movement.amount)} · {Presentation.date(
+                    row.movement.paid_on
+                  )} · {row.movement.counterparty} · VS {row.movement.variable_symbol}
+                </p>
+                <p>
+                  Plátce: {row.document.snapshot["customer"]["name"]} · Cílový doklad: {row.document.number} · rozdíl {Presentation.amount(
+                    row.difference
+                  )}
+                </p>
+                <p>{row.reason}</p>
+              </div>
+            </div>
+            <div id="billing-payment-editor">
+              <h2 class="text-xl font-bold">Skutečně přijaté platby a vratky</h2>
+              <p>
+                Před vyúčtováním vznikne k přijaté záloze daňový doklad. Při vracení zdaněné zálohy nejprve vystavte opravu. Vratka pouze eviduje provedený převod.
+              </p>
+              <.form
+                for={@payment_form}
+                id="billing-payment"
+                phx-submit="payment"
+                class="grid md:grid-cols-3 gap-3"
+              >
+                <input
+                  type="hidden"
+                  name="payment[request_id]"
+                  value={@payment_form[:request_id].value}
+                />
+                <.input
+                  field={@payment_form[:kind]}
+                  type="select"
+                  label="Typ"
+                  options={[{"Příjem", "receipt"}, {"Vratka", "refund"}]}
+                />
+                <.input
+                  field={@payment_form[:amount]}
+                  type="number"
+                  label="Částka"
+                  step="0.01"
+                  min="0.01"
+                  required
+                />
+                <.input field={@payment_form[:paid_on]} type="date" label="Datum platby" required />
+                <.input
+                  field={@payment_form[:method]}
+                  type="select"
+                  label="Způsob"
+                  options={[{"Bankovní převod", "bank"}, {"Hotově", "cash"}, {"Kartou", "card"}]}
+                />
+                <.input field={@payment_form[:reference]} label="Reference / poznámka" />
+                <.input
+                  field={@payment_form[:document_id]}
+                  type="select"
+                  label="Přiřazení"
+                  options={
+                    ([{"Bez výzvy / automaticky konečné faktuře", ""}] ++
+                       Enum.filter(@documents, &(&1.kind in ["advance", "final", "correction"])))
+                    |> Enum.map(fn d -> if is_tuple(d), do: d, else: {d.number, d.id} end)
+                  }
+                />
+                <button class="btn btn-primary md:col-span-3" phx-disable-with="Ukládám…">Zapsat skutečnou platbu</button>
+              </.form>
+            </div>
+            <div :for={p <- @payments} class="border-b py-2">
+              <b>{if p.kind == "refund", do: "Vratka", else: "Příjem"}</b> {Presentation.amount(
+                p.amount
+              )} · {Presentation.date(p.paid_on)} · {p.method} · {p.reference}<span :if={
+                p.tax_document_id
+              }> · doklad k platbě vystaven</span><span
+                :if={p.tax_document_id && Date.diff(Billing.today(), p.paid_on) > 15}
+                class="text-amber-700"
+              > · zkontrolujte včasnost daňového dokladu</span>
+            </div>
+          </section>
+        </div><footer
+          :if={not @personal?}
+          id="billing-summary-footer"
+          phx-hook="BillingSummaryFooter"
+          aria-label="Souhrn fakturace"
+          class="billing-summary-footer border-t border-secondary-200 bg-white p-3 shadow-lg"
+        >
+          <p class="text-xs font-semibold mb-1">{@billing_scope.name}</p>
+
+          <div
+            id="payer-financial-summary"
+            class="grid gap-x-5 gap-y-1 sm:grid-cols-2 xl:grid-cols-4"
+          >
+            <p><b>{Billing.payment_state(@display_balance)}</b></p>
+            <p>
+              Cena pobytu:
+              <b>{if @display_balance.total,
+                do: Presentation.amount(@display_balance.total),
+                else: "Chybí ceny"}</b>
+            </p><p :if={!@payment_summary.abra_checked_at}>
+              Přijato po vratkách: <b>{Presentation.amount(@display_balance.received)}</b>
+            </p><p :if={@display_balance.outstanding}>
+              {Presentation.balance_label(@display_balance.outstanding)}:
+              <b>{Presentation.balance_amount(@display_balance.outstanding)}</b>
+            </p>
           </div>
-        </section>
+
+          <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
+              :if={@payment_summary.abra_checked_at}
+              checked_at={@payment_summary.abra_checked_at}
+              error={@payment_summary.abra_error}
+            />
+            <p :if={!@payment_summary.abra_checked_at} class="text-primary-400">
+              Úhrady ABRA neověřeny.
+            </p>
+            <p
+              :if={length(@accounts) > 1 and @group_summary.outstanding}
+              id="booking-total-outstanding"
+              class="font-semibold"
+            >
+              Celý pobyt · {Presentation.balance_label(@group_summary.outstanding)}: {Presentation.balance_amount(
+                @group_summary.outstanding
+              )}
+            </p>
+            <p
+              :if={
+                @group_summary.abra_account_count > 0 &&
+                  @group_summary.abra_account_count < @group_summary.account_count
+              }
+              class="text-primary-400"
+            >
+              Úhrady ABRA ověřeny pro {@group_summary.abra_account_count}/{@group_summary.account_count} plátců.
+              Součet zahrnuje také místní evidenci ostatních plátců.
+            </p>
+            <p :if={is_nil(@group_summary.outstanding)} id="booking-total-outstanding">
+              Zůstatek celého pobytu zatím nelze určit pro všechny plátce.
+            </p>
+            <button
+              :if={@abra_payments_enabled?}
+              id="check-abra-payments"
+              type="button"
+              class="btn btn-xs"
+              phx-click="check-abra-payments"
+              phx-disable-with="Zařazuji…"
+            >
+              Ověřit úhrady
+            </button>
+          </div>
+        </footer>
         <.modal
           :if={@manual_document}
           id="billing-manual-modal"

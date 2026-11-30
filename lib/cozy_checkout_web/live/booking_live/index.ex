@@ -964,6 +964,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
           </p>
           <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
             :if={@summary.abra_checked_at}
+            id={"booking-freshness-#{@booking.id}"}
             checked_at={@summary.abra_checked_at}
             error={@summary.abra_error}
           />
