@@ -4,13 +4,14 @@ defmodule CozyCheckout.Meals.MenuVariantsTest do
   alias CozyCheckout.Meals.{MenuPlanning, MenuVariant, SlotSchedule}
 
   test "full-board weekend has five inclusive services; supplements are part of the lunch" do
-    variant = variant_fixture()
+    attrs = variant_attrs()
+    variant = variant_fixture(attrs)
 
     assert Enum.map(variant.items, &{&1.day_number, &1.meal_type}) ==
              [{1, "dinner"}, {2, "breakfast"}, {2, "lunch"}, {2, "dinner"}, {3, "breakfast"}]
 
     assert Enum.find(variant.items, &(&1.meal_type == "lunch")).supplements ==
-             "Zeleninová polévka"
+             Enum.find(attrs.items, &(&1.meal_type == "lunch")).supplements
 
     half = variant_fixture(%{meal_plan: "half_board"})
     assert length(half.items) == 4
