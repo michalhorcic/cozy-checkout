@@ -109,6 +109,13 @@ defmodule CozyCheckout.KitchenPriceExtractorTest do
   end
 
   test "an empty catalogue retains unmatched food rows for manual ingredient creation" do
+    # Recipe migrations seed ingredients. This change is rolled back with the test sandbox.
+    Repo.update_all(
+      from(i in CozyCheckout.Recipes.Ingredient, where: is_nil(i.archived_at)),
+      set: [archived_at: DateTime.truncate(DateTime.utc_now(), :second)]
+    )
+
+    assert CozyCheckout.Recipes.list_ingredients() == []
     doc = price_import_fixture()
     {:ok, queued} = PriceImports.enqueue(doc.id, doc.revision)
     data = proposal(%{id: nil})
