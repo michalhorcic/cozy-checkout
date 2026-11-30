@@ -36,10 +36,16 @@ defmodule CozyCheckoutWeb.RoomOccupancyLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/occupancy")
     view |> element("button[phx-click=select][phx-value-id='#{booking.id}']") |> render_click()
 
+    assert has_element?(view, "#room-assignment [role=dialog][aria-modal=true]")
+    view |> element("#room-assignment button[phx-click=close]") |> render_click()
+    refute has_element?(view, "#room-assignment-form")
+    view |> element("button[phx-click=select][phx-value-id='#{booking.id}']") |> render_click()
+
     view
     |> form("#room-assignment-form", %{"room_ids" => [room.id]})
     |> render_submit(%{"action" => "complete"})
 
+    refute has_element?(view, "#room-assignment-form")
     assert Bookings.get_booking!(booking.id).room_assignment_complete
     assert [%{id: id}] = Bookings.list_booking_rooms(booking.id)
     assert id == room.id

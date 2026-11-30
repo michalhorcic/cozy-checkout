@@ -53,7 +53,10 @@ V administraci otevřete **Obsazenost pokojů** (`/admin/bookings/occupancy`).
 Dokončené pobyty zůstávají viditelné při procházení historie, zrušené nikoliv.
 
 Vedle přehledu jsou rezervace **K přiřazení**, včetně rozpracovaných.
-Vyberte rezervaci, zaškrtněte dostupné pokoje a zvolte **Dokončit přiřazení**.
+Přehled využívá celou dostupnou šířku okna. Kliknutím na rezervaci v mřížce
+nebo seznamu se otevře dialog před přehledem; není potřeba posouvat stránku dolů.
+V dialogu zaškrtněte dostupné pokoje a zvolte **Dokončit přiřazení**.
+Dialog zavřete tlačítkem Zavřít, křížkem nebo klávesou Escape.
 **Uložit rozpracované** zachová dosavadní výběr a ponechá rezervaci v seznamu.
 Přiřazení platí pro celý pobyt; stěhování během pobytu tato verze neeviduje.
 Počet lůžek je orientační. Změna termínu nebo počtu osob označí rozdělení ke kontrole.

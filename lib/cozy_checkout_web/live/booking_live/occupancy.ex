@@ -132,8 +132,13 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
 
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} show_header={false}>
-      <div class="mx-auto max-w-7xl p-4 space-y-5">
+    <Layouts.app
+      flash={@flash}
+      show_header={false}
+      main_class="w-full px-4 py-6 sm:px-6 lg:px-8"
+      content_class="w-full min-w-0"
+    >
+      <div class="w-full min-w-0 space-y-5">
         <h1 class="text-2xl font-bold">Obsazenost pokojů</h1>
         <div class="flex flex-wrap items-center gap-3">
           <.button phx-click="move" phx-value-days="-14">← Předchozí</.button>
@@ -145,7 +150,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
         <p :if={@pending != []} class="rounded-lg bg-amber-50 p-3 text-amber-900">
           Pozor: {length(@pending)} rezervací čeká na dokončení přiřazení. Prázdná buňka nemusí znamenat volnou kapacitu.
         </p>
-        <div class="grid gap-5 lg:grid-cols-[1fr_240px]">
+        <div class="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_240px]">
           <div class="overflow-x-auto">
             <table class="w-full border-collapse text-sm">
               <caption class="text-left pb-2">Sloupec představuje noc začínající daným dnem.</caption>
@@ -207,12 +212,15 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
             </button>
           </aside>
         </div>
-        <section :if={@selected} id="room-assignment" class="rounded-lg border bg-white p-5">
-          <h2 class="font-semibold">
+        <.modal :if={@selected} id="room-assignment" show on_cancel={JS.push("close")}>
+          <h2 id="room-assignment-title" class="pr-10 font-semibold">
             {@selected.guest.name} · {@selected.check_in_date} – {@selected.check_out_date ||
               "odjezd neuveden"}
           </h2>
-          <p>{Bookings.people_count(@selected)} osob · přiřazení platí pro celý pobyt</p>
+          <p id="room-assignment-description">
+            {Bookings.people_count(@selected)} osob · přiřazení platí pro celý pobyt
+          </p>
+          <p :if={@flash["error"]} role="alert" class="mt-3 text-rose-700">{@flash["error"]}</p>
           <.form for={%{}} phx-change="choose" phx-submit="save" id="room-assignment-form">
             <label class="block py-3"><input
               type="checkbox"
@@ -249,7 +257,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
               <.link navigate={~p"/admin/bookings/#{@selected.id}"}>Detail rezervace</.link>
             </div>
           </.form>
-        </section>
+        </.modal>
       </div>
     </Layouts.app>
     """
