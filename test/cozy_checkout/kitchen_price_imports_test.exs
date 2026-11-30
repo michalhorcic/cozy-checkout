@@ -146,6 +146,7 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
 
     attrs = %{
       merchant: "Legacy",
+      document_number: "LEGACY-CORRECTION-123",
       purchased_on: ~D[2026-11-30],
       total_paid: "10",
       lines: [
@@ -166,7 +167,14 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
     assert Decimal.equal?(KitchenCosts.price_for(ingredient.id, ~D[2026-11-30]).unit_price, "10")
 
     assert {:ok, _} =
-             PriceImports.confirm(correction.id, 1, price_draft([price_line(ingredient)]))
+             PriceImports.confirm(
+               correction.id,
+               1,
+               price_draft([price_line(ingredient)], %{
+                 "merchant" => "Legacy",
+                 "document_number" => "LEGACY-CORRECTION-123"
+               })
+             )
 
     assert {:error, :already_replaced} =
              KitchenCosts.confirm_purchase(attrs, replaces_id: legacy.id)
@@ -179,12 +187,42 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
     assert KitchenCosts.get_purchase!(legacy.id).total_paid == Decimal.new("10")
   end
 
+  test "numbered receipts save without replacement IDs or duplicate options" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+
+    for opts <- [[], [allow_duplicate: false], [allow_duplicate: nil]] do
+      doc = price_import_fixture()
+      attrs = price_draft([price_line(ingredient)], %{"document_number" => Ecto.UUID.generate()})
+      assert {:ok, saved} = PriceImports.confirm(doc.id, doc.revision, attrs, opts)
+      assert saved.state == "confirmed"
+      assert saved.replaces_id == nil
+      assert saved.replaces_purchase_id == nil
+    end
+
+    assert Repo.aggregate(PriceObservation, :count) == 3
+  end
+
+  test "numbered receipt corrections bypass duplicate detection for their original source" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    original = confirm_price(ingredient, %{}, %{"document_number" => "CORRECTION-123"})
+    {:ok, correction} = PriceImports.replace(original.id)
+    draft = PriceImports.get!(correction.id).draft
+    assert {:ok, saved} = PriceImports.confirm(correction.id, correction.revision, draft)
+    assert saved.replaces_id == original.id
+    assert saved.document_number == original.document_number
+    assert length(KitchenCosts.price_for(ingredient.id, ~D[2026-11-30]).lines) == 1
+  end
+
   test "duplicate receipt identity requires explicit acknowledgement" do
     ingredient = ingredient_fixture(%{base_unit: "l"})
     confirm_price(ingredient, %{}, %{"document_number" => "ABC-123"})
     doc = price_import_fixture()
     attrs = price_draft([price_line(ingredient)], %{"document_number" => "ABC-123"})
-    assert {:error, :possible_duplicate} = PriceImports.confirm(doc.id, 1, attrs)
+
+    for opts <- [[], [allow_duplicate: false], [allow_duplicate: nil]] do
+      assert {:error, :possible_duplicate} = PriceImports.confirm(doc.id, 1, attrs, opts)
+    end
+
     assert {:ok, _} = PriceImports.confirm(doc.id, 1, attrs, allow_duplicate: true)
   end
 

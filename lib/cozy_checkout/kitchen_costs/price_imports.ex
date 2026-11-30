@@ -543,7 +543,7 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     date = get_field(header, :purchased_on)
     number = get_field(header, :document_number)
 
-    if number && not doc.replaces_id && not doc.replaces_purchase_id do
+    if not is_nil(number) and is_nil(doc.replaces_id) and is_nil(doc.replaces_purchase_id) do
       advisory("receipt:" <> Jason.encode!([merchant, Date.to_iso8601(date), number]))
 
       query =
@@ -558,8 +558,9 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
           where: p.purchased_on == ^date and p.document_number == ^number,
           where: fragment("lower(btrim(?))", p.merchant) == ^merchant
 
-      if not opts[:allow_duplicate] and (Repo.exists?(query) or Repo.exists?(legacy)),
-        do: Repo.rollback(:possible_duplicate)
+      if Keyword.get(opts, :allow_duplicate, false) != true and
+           (Repo.exists?(query) or Repo.exists?(legacy)),
+         do: Repo.rollback(:possible_duplicate)
     end
   end
 
