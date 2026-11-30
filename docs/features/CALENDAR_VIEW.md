@@ -49,7 +49,9 @@ rozbalení dne a přechod mezi kalendářem, seznamem a časovou osou.
 
 V administraci otevřete **Obsazenost pokojů** (`/admin/bookings/occupancy`).
 Řádky představují pokoje, sloupce obsazené noci. Výchozí přehled ukazuje 14 dní;
-šipky posouvají období, Dnes vrací aktuální datum. Odjezd již pokoj neblokuje.
+šipky posouvají období o 7 dní, takže se sousední výhledy překrývají o týden.
+Dnes vrací aktuální datum. Číslo pokoje a kapacita s ikonou postele jsou na jednom
+řádku; rezervace celého objektu mají odlišnou barvu bez opakovaného textu v blocích. Odjezd již pokoj neblokuje.
 Dokončené pobyty zůstávají viditelné při procházení historie, zrušené nikoliv.
 
 Vedle přehledu jsou rezervace **K přiřazení**, včetně rozpracovaných.

@@ -141,10 +141,13 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
       <div class="w-full min-w-0 space-y-5">
         <h1 class="text-2xl font-bold">Obsazenost pokojů</h1>
         <div class="flex flex-wrap items-center gap-3">
-          <.button phx-click="move" phx-value-days="-14">← Předchozí</.button>
+          <.button phx-click="move" phx-value-days="-7" aria-label="Posunout o týden zpět">← Týden</.button>
           <.button phx-click="move" phx-value-days="today">Dnes</.button>
-          <.button phx-click="move" phx-value-days="14">Další →</.button>
-          <span>{Calendar.strftime(@start, "%d. %m. %Y")}</span>
+          <.button phx-click="move" phx-value-days="7" aria-label="Posunout o týden vpřed">Týden →</.button>
+          <span>{Calendar.strftime(@start, "%d. %m.")} – {Calendar.strftime(
+            List.last(@dates),
+            "%d. %m. %Y"
+          )}</span>
           <.link navigate={~p"/admin/bookings/new"}>Nová rezervace</.link>
         </div>
         <p :if={@pending != []} class="rounded-lg bg-amber-50 p-3 text-amber-900">
@@ -166,8 +169,25 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
               </thead>
               <tbody>
                 <tr :for={room <- @rooms} class="border-t">
-                  <th class="sticky left-0 bg-white p-2">
-                    {room.room_number}<span class="block text-xs font-normal">{room.capacity} lůžek</span>
+                  <th class="sticky left-0 whitespace-nowrap bg-white p-2">
+                    <span class="inline-flex items-center gap-3">
+                      {room.room_number}
+                      <span class="inline-flex items-center gap-1 text-xs font-normal">
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="1.5"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          class="h-4 w-4 shrink-0"
+                        >
+                          <path d="M3 18v3m18-3v3M3 13V5h18v8M2 18v-5h20v5H2ZM6 13V9h5v4m2 0V9h5v4" />
+                        </svg>
+                        <span><span class="sr-only">Počet lůžek: </span>{room.capacity}</span>
+                      </span>
+                    </span>
                   </th>
                   <td
                     :for={{b, span} <- segments(@bookings, room, @dates)}
@@ -179,6 +199,9 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
                       type="button"
                       phx-click="select"
                       phx-value-id={b.id}
+                      aria-label={
+                        if b.whole_property, do: "#{b.guest.name} — celý objekt", else: b.guest.name
+                      }
                       class={[
                         "w-full rounded p-2 text-left text-xs",
                         if(b.whole_property,
@@ -186,7 +209,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
                           else: "bg-secondary-100 text-primary-500"
                         )
                       ]}
-                    >{b.guest.name}<span :if={b.whole_property} class="block">Celý objekt</span></button>
+                    >{b.guest.name}</button>
                   </td>
                 </tr>
               </tbody>
