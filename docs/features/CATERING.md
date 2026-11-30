@@ -307,6 +307,19 @@ HEIC a dlouhých fotografií zůstává samostatným provozním ověřením.
 
 ### Ceny, historie a recepty
 
+Detail suroviny obsahuje graf za posledních 12 kalendářních měsíců: nákupní
+ceny po dnech a množstevně vážený průměr za daný den a 89 předchozích dní.
+Více nákupů téhož dne se váží podle skutečného množství, v podrobnostech jsou
+jednotlivé obchody, množství a částky. Podrobnosti otevře najetí, klepnutí nebo
+šipky na klávesnici. Vysvětlení je pod informační ikonou.
+
+Graf používá stejné účinné zdroje jako historie, včetně starých nákupů a jejich
+oprav. Průměr zahrnuje potřebné nákupy i před začátkem grafu; bez nákupů v
+90denním okně se čára přeruší. Starší fallback a ruční odhady nejsou označovány
+jako vážený průměr. Budoucí nákupy se do grafu nezobrazují. Výpočet běží nad již
+načtenou historií, bez dalších SQL dotazů a bez nové grafové knihovny.
+
+
 V **Ceny a ruční odhady** vyhledejte surovinu a otevřete její nákupní
 historii. Hledání lze kombinovat s filtrem kategorií; oba filtry zůstanou
 zachované při otevření detailu suroviny. Přepínání filtrů neposílá další dotazy

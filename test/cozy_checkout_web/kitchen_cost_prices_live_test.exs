@@ -2,7 +2,9 @@ defmodule CozyCheckoutWeb.KitchenCostPricesLiveTest do
   use CozyCheckoutWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
   import CozyCheckout.RecipeFixtures
+  import CozyCheckout.PriceImportFixtures
   alias CozyCheckout.{KitchenCosts, QueryRecorder}
+  alias CozyCheckout.KitchenCosts.{PriceImports, PriceTrend}
   alias CozyCheckoutWeb.AdminAuth
 
   setup %{conn: conn} do
@@ -84,6 +86,9 @@ defmodule CozyCheckoutWeb.KitchenCostPricesLiveTest do
     # The unified price projection includes source headers without a separate purchase preload.
     assert [query] = queries
     assert query =~ "kitchen_effective_prices"
+    assert has_element?(view, "#ingredient-price-chart [data-average-line]")
+    assert has_element?(view, "#ingredient-price-chart [data-purchase-point]")
+    assert has_element?(view, "#ingredient-price-chart [data-chart-surface][tabindex='0']")
     refute Enum.any?(queries, &String.contains?(&1, "kitchen_manual_prices"))
     refute Enum.any?(queries, &String.contains?(&1, "kitchen_ingredients"))
     assert has_element?(view, "#ingredient-price-history", selected.name)
@@ -132,5 +137,58 @@ defmodule CozyCheckoutWeb.KitchenCostPricesLiveTest do
     assert has_element?(view, "#price-#{ingredient.id}", "123.45 CZK")
     assert has_element?(view, "#price-#{other.id}", "Chybí cena")
     assert has_element?(view, "#cost-price-category option[value='Test ruční ceny'][selected]")
+  end
+
+  test "the chart combines legacy and corrected import sources without more SQL", %{conn: conn} do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    today = Date.utc_today()
+
+    {:ok, _} =
+      KitchenCosts.confirm_purchase(%{
+        merchant: "Starší obchod",
+        purchased_on: today,
+        total_paid: "100",
+        lines: [
+          %{
+            line_number: 1,
+            source_name: "Mléko",
+            classification: "ingredient",
+            ingredient_id: ingredient.id,
+            quantity: "1",
+            unit: "l",
+            line_total: "100"
+          }
+        ]
+      })
+
+    original = confirm_price(ingredient, %{}, %{"purchased_on" => Date.to_iso8601(today)})
+    {:ok, correction} = PriceImports.replace(original.id)
+
+    draft =
+      PriceImports.get!(correction.id).draft
+      |> Map.update!("lines", fn [row] -> [Map.put(row, "line_total", "50")] end)
+
+    {:ok, _} = PriceImports.confirm(correction.id, correction.revision, draft)
+    history = KitchenCosts.price_history(ingredient.id)
+    chart = PriceTrend.build(history, today)
+    current = List.last(chart.samples)
+    assert length(current.purchase.lines) == 2
+    assert Decimal.equal?(current.purchase.total, "150")
+    assert Decimal.equal?(current.average, "100")
+
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/prices")
+
+    {_, queries} =
+      QueryRecorder.record(
+        fn -> view |> element("#price-#{ingredient.id} a") |> render_click() end,
+        view.pid
+      )
+
+    assert length(queries) == 1
+    assert has_element?(view, "#price-trend-#{ingredient.id}[phx-hook='IngredientPriceChart']")
+    assert has_element?(view, "[data-average-line]")
+    assert has_element?(view, "[data-purchase-point]")
+    assert render(view) =~ "Vážený průměr za 90 dní"
+    assert render(view) =~ "Starší obchod"
   end
 end

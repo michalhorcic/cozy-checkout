@@ -2,7 +2,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
   use CozyCheckoutWeb, :live_view
   alias CozyCheckout.{KitchenCosts, Recipes}
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
-  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
+  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1, price_chart: 1]
   import CozyCheckoutWeb.BillingComponents, only: [billing_info: 1]
 
   @impl true
@@ -93,9 +93,16 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
         if row.ingredient.id == id, do: row.ingredient
       end)
 
+    history = if selected, do: KitchenCosts.price_history(selected.id), else: []
+
+    chart =
+      if selected,
+        do: CozyCheckout.KitchenCosts.PriceTrend.build(history, socket.assigns.prices_date)
+
     socket
     |> assign(:selected, selected)
-    |> assign(:history, if(selected, do: KitchenCosts.price_history(selected.id), else: []))
+    |> assign(:history, history)
+    |> assign(:chart, chart)
     |> assign(:error, nil)
     |> reset_manual_form()
   end

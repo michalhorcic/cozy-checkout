@@ -64,7 +64,7 @@
       class="space-y-4 rounded-lg border bg-white p-5"
     >
       <h2 class="text-xl font-bold">{@selected.name} — historie nákupních cen</h2>
-      <p :if={@history == []}>Zatím žádný potvrzený nákup.</p>
+      <.price_chart chart={@chart} ingredient={@selected} />
       <div :for={{line, index} <- Enum.with_index(@history)} class="border-b py-3">
         <.link navigate={price_source_path(line)}>{line.purchase.purchased_on} · {line.purchase.merchant} · {line.source_name}</.link>
         <p>
