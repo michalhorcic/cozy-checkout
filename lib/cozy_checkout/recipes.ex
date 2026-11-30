@@ -141,6 +141,9 @@ defmodule CozyCheckout.Recipes do
       Repo.exists?(
         from l in CozyCheckout.KitchenCosts.PurchaseLine, where: l.ingredient_id == ^id
       ) or
+      Repo.exists?(
+        from p in CozyCheckout.KitchenCosts.PriceObservation, where: p.ingredient_id == ^id
+      ) or
       Repo.exists?(from p in CozyCheckout.KitchenCosts.ManualPrice, where: p.ingredient_id == ^id)
   end
 

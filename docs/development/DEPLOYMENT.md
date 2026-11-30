@@ -45,6 +45,7 @@ generovaných URL a originů je v `config/runtime.exs`.
 | ABRA ubytování a banka | `ABRA_ACCOMMODATION_ENABLED` a platné `ABRA_ACCOMMODATION_ENABLED_FROM`, připojení a účetní mapování; [celý postup](../integrations/ABRA_INTEGRATION.md). Výchozí stav vypnuto. |
 | PDF přílohy v ABRA | `ABRA_PDF_ENABLED`; [samostatný návod](../integrations/ABRA_PDF_ATTACHMENTS.md). Výchozí stav vypnuto; zapnutí zahrnuje i historické synchronizované faktury. |
 | Ekonomika firmy | `ECONOMICS_ENABLED` a vlastní `ECONOMICS_ABRA_*`; [konfigurace a první import](../features/ECONOMICS.md#konfigurace-a-první-import). Výchozí stav vypnuto. |
+| AI ceny surovin | `KITCHEN_PRICE_IMPORTS_ENABLED=true`, `OPENAI_API_KEY`, `KITCHEN_PRICES_OPENAI_MODEL`; [výběr cen a provozní limity](../features/CATERING.md#konfigurace-a-provoz-ai-čtení). Nezávislé na přijatých dokladech a ABRA; fronta `kitchen_prices` se souběžností 1. |
 | iCal odběr | `BOOKING_ICAL_TOKEN`; [odběr kalendáře](../features/CALENDAR_VIEW.md#odběr-ical) |
 | Barové QR a POHODA | Účet a identita v `config/config.exs`; [barové platby](../features/PAYMENT_FUNCTIONALITY.md#qr-a-konfigurace) a [POHODA](../integrations/POHODA_EXPORT.md#konfigurace-a-omezení) |
 

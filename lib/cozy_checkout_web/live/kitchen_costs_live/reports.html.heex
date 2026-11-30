@@ -137,7 +137,7 @@
                     >Platí od {line["price"]["valid_from"]}</span><span
                       :for={p <- line["price"]["lines"]}
                       class="block text-xs"
-                    ><.link navigate={~p"/admin/kitchen-costs/#{p["purchase_id"]}"}>{p[
+                    ><.link navigate={price_source_path(p)}>{p[
                       "purchased_on"
                     ]} · {number(p["quantity"])} {p["unit"]} · {money(p["total"])}</.link></span>
                   </td>

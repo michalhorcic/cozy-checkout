@@ -3,8 +3,9 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
   import Phoenix.LiveViewTest
   import CozyCheckout.RecipeFixtures
   import CozyCheckout.ShoppingFixtures
-  alias CozyCheckout.{KitchenCosts, Repo}
-  alias CozyCheckout.KitchenCosts.{Purchase, Reports}
+  alias CozyCheckout.Repo
+  alias CozyCheckout.KitchenCosts.{PriceImports, PriceObservation, Reports}
+  import CozyCheckout.PriceImportFixtures
   alias CozyCheckoutWeb.AdminAuth
 
   setup %{conn: conn} do
@@ -22,292 +23,81 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
-  test "purchase entry mounts with a blank merchant and source name", %{conn: conn} do
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-    assert has_element?(view, "#kitchen-import-form")
-    assert has_element?(view, "#kitchen-purchase-form")
-    refute has_element?(view, "#kitchen-cost-error")
-  end
-
-  defp search_ingredient(view, row, line_number, query) do
-    view
-    |> element("#purchase-line-#{row}_ingredient_id-search")
-    |> render_change(%{
-      "ingredient_search" => %{to_string(line_number) => query},
-      "_target" => ["ingredient_search", to_string(line_number)]
-    })
-  end
-
-  test "purchase autocomplete searches all words and preserves receipt quantity and unit", %{
+  test "main workflow offers file upload and history without the JSON purchase form", %{
     conn: conn
   } do
-    ingredient =
-      ingredient_fixture(%{
-        name: "Čerstvé mléko nákup",
-        category: "Snídaně",
-        notes: "Bez laktózy",
-        base_unit: "l"
-      })
-
-    archived =
-      ingredient_fixture(%{
-        name: "Čerstvé mléko archiv nákup",
-        category: "Snídaně",
-        notes: "Bez laktózy",
-        base_unit: "l"
-      })
-
-    {:ok, _} = CozyCheckout.Recipes.archive_ingredient(archived)
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-
-    view
-    |> form("#kitchen-purchase-form",
-      purchase: %{
-        merchant: "Autocomplete",
-        total_paid: "49.90",
-        lines: %{
-          "0" => %{source_name: "Mléko 250 ml", quantity: "250", unit: "ml", line_total: "49.90"}
-        }
-      }
-    )
-    |> render_change()
-
-    search_ingredient(view, 0, 1, "laktozy snidane cerstve")
-    assert has_element?(view, "#purchase-line-0_ingredient_id-option-#{ingredient.id}")
-    refute has_element?(view, "#purchase-line-0_ingredient_id-option-#{archived.id}")
-    view |> element("#purchase-line-0_ingredient_id-option-#{ingredient.id}") |> render_click()
-    assert has_element?(view, "#purchase-line-0_ingredient_id-search[value='#{ingredient.name}']")
-    assert has_element?(view, "#purchase-line-0_quantity[value='250']")
-    assert has_element?(view, "#purchase-line-0_unit option[value='ml'][selected]")
-
-    view
-    |> form("#kitchen-purchase-form",
-      purchase: %{lines: %{"0" => %{confirmed_ingredient_id: ingredient.id}}}
-    )
-    |> render_submit()
-
-    [purchase] = KitchenCosts.list_purchases()
-    assert Decimal.equal?(hd(purchase.lines).base_quantity, "0.25")
-    assert hd(purchase.lines).ingredient_id == ingredient.id
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs")
+    assert has_element?(view, "a", "Načíst ceny z účtenky")
+    refute has_element?(view, "#kitchen-import-form")
+    {:ok, upload, _} = live(conn, "/admin/kitchen-costs/new")
+    assert has_element?(upload, "#price-upload-form")
+    assert has_element?(upload, "input[type=file]:not([capture])")
+    refute render(upload) =~ "ChatGPT"
   end
 
-  test "typing another name clears the previous ID and its mapping confirmation", %{conn: conn} do
-    ingredient = ingredient_fixture()
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-
-    view
-    |> form("#kitchen-import-form", import: %{json: Jason.encode!(receipt(ingredient))})
-    |> render_submit()
-
-    view
-    |> form("#kitchen-purchase-form",
-      purchase: %{lines: %{"0" => %{confirmed_ingredient_id: ingredient.id, remember: "true"}}}
-    )
-    |> render_change()
-
-    search_ingredient(view, 0, 1, "neexistujici_surovina_abc")
-
-    assert has_element?(
-             view,
-             "#purchase-line-0_ingredient_id-options",
-             "Žádná surovina nenalezena"
-           )
-
-    refute has_element?(
-             view,
-             "#purchase-line-0_ingredient_id option[value='#{ingredient.id}'][selected]"
-           )
-
-    refute has_element?(
-             view,
-             "input[name='purchase[lines][0][confirmed_ingredient_id]'][checked]"
-           )
-
-    view |> form("#kitchen-purchase-form") |> render_submit()
-    assert has_element?(view, "#kitchen-cost-error", "Potvrďte přiřazení")
-    assert KitchenCosts.list_purchases() == []
-  end
-
-  test "a new ingredient is created without a recipe and selected without losing the purchase", %{
+  test "PDF upload stores a private persistent draft and exposes protected original", %{
     conn: conn
   } do
     {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
+    bytes = "%PDF-1.7 sample receipt"
 
-    view
-    |> form("#kitchen-purchase-form",
-      purchase: %{
-        merchant: "Snídaně",
-        total_paid: "80",
-        lines: %{
-          "0" => %{source_name: "Snídaňová kaše", quantity: "500", unit: "g", line_total: "80"}
-        }
-      }
-    )
-    |> render_change()
+    file =
+      file_input(view, "#price-upload-form", :receipt, [
+        %{name: "receipt.pdf", content: bytes, type: "application/pdf"}
+      ])
 
-    search_ingredient(view, 0, 1, "Nová kaše")
-    view |> element("#new-purchase-ingredient-0") |> render_click()
-    assert has_element?(view, "#new-purchase-ingredient-form input[value='Nová kaše']")
-    assert has_element?(view, "#ingredient_base_unit option[value='kg'][selected]")
-
-    view
-    |> form("#new-purchase-ingredient-form",
-      ingredient: %{name: "Nová snídaňová kaše nákup", category: "Snídaně", base_unit: "kg"}
-    )
-    |> render_submit()
-
-    [ingredient] = CozyCheckout.Recipes.list_ingredients("Nová snídaňová kaše nákup")
-    refute has_element?(view, "#new-purchase-ingredient-form")
-    assert has_element?(view, "#purchase_merchant[value='Snídaně']")
-    assert has_element?(view, "#purchase-line-0_quantity[value='500']")
-    assert has_element?(view, "#purchase-line-0_line_total[value='80']")
-
-    assert has_element?(
-             view,
-             "#purchase-line-0_ingredient_id option[value='#{ingredient.id}'][selected]"
-           )
-
-    refute Repo.get_by(CozyCheckout.Recipes.RecipeLine, ingredient_id: ingredient.id)
-
-    view
-    |> form("#kitchen-purchase-form",
-      purchase: %{lines: %{"0" => %{confirmed_ingredient_id: ingredient.id}}}
-    )
-    |> render_submit()
-
-    assert hd(hd(KitchenCosts.list_purchases()).lines).ingredient_id == ingredient.id
+    assert render_upload(file, "receipt.pdf") =~ "100"
+    result = view |> form("#price-upload-form") |> render_submit()
+    [doc] = PriceImports.list()
+    {:ok, editor, _} = follow_redirect(result, conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(editor, "#price-draft-form")
+    assert has_element?(editor, "iframe[title='Originál PDF']")
+    original = get(conn, "/admin/kitchen-costs/imports/#{doc.id}/original")
+    assert response(original, 200) == bytes
+    assert get_resp_header(original, "cache-control") == ["private, no-store"]
   end
 
-  test "new ingredient validation and cancellation preserve the draft", %{conn: conn} do
-    ingredient = ingredient_fixture(%{name: "Existující snídaňová surovina"})
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-
-    view
-    |> form("#kitchen-purchase-form", purchase: %{merchant: "Zachovat nákup"})
-    |> render_change()
-
-    view |> element("#new-purchase-ingredient-0") |> render_click()
-
-    view
-    |> form("#new-purchase-ingredient-form",
-      ingredient: %{name: ingredient.name, category: "Snídaně", base_unit: "kg"}
-    )
-    |> render_submit()
-
-    assert has_element?(view, "#new-purchase-ingredient-form")
-    assert CozyCheckout.Recipes.list_ingredients(ingredient.name) == [ingredient]
-    view |> element("#cancel-new-purchase-ingredient") |> render_click()
-    refute has_element?(view, "#new-purchase-ingredient-form")
-    assert has_element?(view, "#purchase_merchant[value='Zachovat nákup']")
-  end
-
-  test "search stays on its purchase row after another row is removed", %{conn: conn} do
-    ingredient = ingredient_fixture(%{name: "Mléko stabilní řádek", base_unit: "l"})
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-    view |> element("#add-purchase-line") |> render_click()
-    search_ingredient(view, 1, 2, "stabilni mleko")
-    view |> element("button[phx-click='remove_line'][phx-value-index='0']") |> render_click()
-    assert has_element?(view, "#purchase-line-0_ingredient_id-search[value='stabilni mleko']")
-    view |> element("#purchase-line-0_ingredient_id-search") |> render_focus()
-    view |> element("#purchase-line-0_ingredient_id-option-#{ingredient.id}") |> render_click()
-
-    assert has_element?(
-             view,
-             "#purchase-line-0_ingredient_id option[value='#{ingredient.id}'][selected]"
-           )
-  end
-
-  defp receipt(ingredient) do
-    data =
-      Application.app_dir(:cozy_checkout, "priv/kitchen_costs/receipt-v1.example.json")
-      |> File.read!()
-      |> Jason.decode!()
-
-    [item | _] = data["items"]
-
-    data
-    |> Map.put("import_id", Ecto.UUID.generate())
-    |> Map.put(
-      "receipt",
-      Map.merge(data["receipt"], %{
-        "total_paid" => "59.80",
-        "rounding" => "0",
-        "shared_discount" => "0"
-      })
-    )
-    |> Map.put("items", [
-      Map.merge(item, %{
-        "proposed_ingredient_id" => ingredient.id,
-        "proposed_ingredient_name" => ingredient.name
-      })
-    ])
-  end
-
-  test "catalog and contract downloads and every kitchen-cost route require the admin PIN", %{
-    conn: conn
-  } do
-    unauthenticated = Phoenix.ConnTest.build_conn()
-
-    for path <- [
-          "/admin/kitchen-costs",
-          "/admin/kitchen-costs/new",
-          "/admin/kitchen-costs/prices",
-          "/admin/kitchen-costs/reports"
-        ] do
-      assert {:error, {:redirect, %{to: "/admin/login"}}} = live(unauthenticated, path)
-    end
-
-    for path <- ["/admin/kitchen-costs/catalog.json", "/admin/kitchen-costs/contract/CHATGPT.md"] do
-      assert redirected_to(get(unauthenticated, path)) == "/admin/login"
-    end
-
-    catalog = get(conn, "/admin/kitchen-costs/catalog.json")
-
-    assert %{"schema_version" => 1, "ingredients" => [_ | _]} =
-             Jason.decode!(response(catalog, 200))
-
-    assert get_resp_header(catalog, "cache-control") == ["private, no-store"]
-
-    assert get(conn, "/admin/kitchen-costs/contract/receipt-v1.schema.json")
-           |> response(200)
-           |> Jason.decode!()
-           |> Map.has_key?("$schema")
-  end
-
-  test "receipt preview, explicit confirmation, prices, recipe costs and immutable report form a complete flow",
+  test "selected prices save without a receipt total and appear in history, recipes and immutable reports",
        %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()
     {booking, _} = shopping_booking(recipe)
-    data = receipt(ingredient)
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-    view |> form("#kitchen-import-form", import: %{json: Jason.encode!(data)}) |> render_submit()
-    assert has_element?(view, "#purchase-line-0", "Návrh JSON")
-    view |> form("#kitchen-purchase-form") |> render_submit()
-    assert has_element?(view, "#kitchen-cost-error", "Potvrďte přiřazení")
+    doc = price_import_fixture()
 
-    result =
-      view
-      |> form("#kitchen-purchase-form",
-        purchase: %{lines: %{"0" => %{confirmed_ingredient_id: ingredient.id, remember: "true"}}}
-      )
-      |> render_submit()
+    attrs =
+      price_draft([
+        price_line(ingredient, %{
+          "quantity" => "1",
+          "unit" => "kg",
+          "package_count" => nil,
+          "package_quantity" => nil,
+          "package_unit" => nil,
+          "line_total" => "100"
+        }),
+        %{"selected" => false, "source_name" => "Drogerie"}
+      ])
 
-    [purchase] = KitchenCosts.list_purchases()
-
-    assert KitchenCosts.mapping_for(data["receipt"]["merchant"], hd(data["items"])["source_name"]).ingredient_id ==
-             ingredient.id
-
-    {:ok, detail, _} = follow_redirect(result, conn, "/admin/kitchen-costs/#{purchase.id}")
-    assert has_element?(detail, "#replace-purchase")
-    assert purchase.original_json == data
-
+    {:ok, _} = PriceImports.save(doc.id, 1, attrs)
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    refute has_element?(view, "input[name='price_draft[total_paid]']")
+    view |> form("#price-draft-form") |> render_submit()
+    assert render(view) =~ "Potvrzené ceny"
+    assert Repo.aggregate(PriceObservation, :count) == 1
     {:ok, prices, _} = live(conn, "/admin/kitchen-costs/prices?ingredient=#{ingredient.id}")
-    assert has_element?(prices, "#ingredient-price-history", "Rajský protlak")
+
+    assert has_element?(
+             prices,
+             "#ingredient-price-history a[href='/admin/kitchen-costs/imports/#{doc.id}']"
+           )
+
     {:ok, recipe_view, _} = live(conn, "/admin/recipes/#{recipe.id}")
     assert has_element?(recipe_view, "#recipe-portion-costs", "Dospělá porce")
 
-    path = "/admin/kitchen-costs/reports?from=2027-01-08&to=2027-01-10&booking=#{booking.id}"
-    {:ok, report_view, _} = live(conn, path)
+    {:ok, report_view, _} =
+      live(
+        conn,
+        "/admin/kitchen-costs/reports?from=2027-01-08&to=2027-01-10&booking=#{booking.id}"
+      )
+
     refute has_element?(report_view, "#incomplete-cost-report")
     result = report_view |> element("#save-cost-report") |> render_click()
     [saved] = Reports.list()
@@ -316,93 +106,75 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
       follow_redirect(result, conn, "/admin/kitchen-costs/reports/#{saved.id}")
 
     assert has_element?(snapshot_view, "#saved-cost-report")
-    refute has_element?(snapshot_view, "#save-cost-report")
     assert saved.snapshot["portions"] == 75
-
-    {:ok, repeat, _} = live(conn, "/admin/kitchen-costs/new")
-
-    repeat
-    |> form("#kitchen-import-form", import: %{json: Jason.encode!(data)})
-    |> render_submit()
-
-    repeat
-    |> form("#kitchen-purchase-form",
-      purchase: %{lines: %{"0" => %{confirmed_ingredient_id: ingredient.id}}}
-    )
-    |> render_submit()
-
-    assert Repo.aggregate(Purchase, :count) == 1
+    assert has_element?(snapshot_view, "a[href='/admin/kitchen-costs/imports/#{doc.id}']")
   end
 
-  test "a dictionary conflict displays both proposals and is not silently overwritten", %{
+  test "editing persists across refresh and invalid selected rows display errors at that row", %{
     conn: conn
   } do
-    proposed = ingredient_fixture()
-    known = ingredient_fixture()
-    data = receipt(proposed)
-    merchant = data["receipt"]["merchant"]
-    name = hd(data["items"])["source_name"]
-    {:ok, _} = KitchenCosts.set_mapping(merchant, name, known.id, nil)
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-    view |> form("#kitchen-import-form", import: %{json: Jason.encode!(data)}) |> render_submit()
-    assert has_element?(view, "#purchase-line-0", "Konflikt návrhu se slovníkem")
-
-    assert has_element?(
-             view,
-             "#purchase-line-0_ingredient_id option[value='#{known.id}'][selected]"
-           )
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    doc = price_import_fixture()
+    {:ok, _} = PriceImports.save(doc.id, 1, price_draft([price_line(ingredient)]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
 
     view
-    |> form("#kitchen-purchase-form",
-      purchase: %{lines: %{"0" => %{confirmed_ingredient_id: known.id}}}
+    |> form("#price-draft-form",
+      price_draft: %{merchant: "Upravený obchod", lines: %{"0" => %{quantity: "0"}}}
     )
-    |> render_submit()
+    |> render_change()
 
-    assert KitchenCosts.mapping_for(merchant, name).ingredient_id == known.id
-    assert hd(hd(KitchenCosts.list_purchases()).lines).ingredient_id == known.id
+    {:ok, reloaded, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(reloaded, "input[name='price_draft[merchant]'][value='Upravený obchod']")
+    reloaded |> form("#price-draft-form") |> render_submit()
+    assert has_element?(reloaded, "#price-row-0 [role=alert]")
+    assert Repo.aggregate(PriceObservation, :count) == 0
   end
 
-  test "manual entry can add and remove rows and save non-food or unresolved purchases", %{
+  test "searchable ingredient picker and explicit ingredient creation preserve draft amounts", %{
     conn: conn
   } do
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-    view |> element("#add-purchase-line") |> render_click()
-    assert has_element?(view, "#purchase-line-1")
-    view |> element("button[phx-click='remove_line'][phx-value-index='1']") |> render_click()
-    refute has_element?(view, "#purchase-line-1")
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    doc = price_import_fixture()
+    {:ok, _} = PriceImports.save(doc.id, 1, price_draft([price_line(ingredient)]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(view, "#price-line-0_ingredient_id-search")
+    view |> element("button[phx-click=new_ingredient]") |> render_click()
 
     view
-    |> form("#kitchen-purchase-form",
-      purchase: %{
-        merchant: "Ruční nákup",
-        purchased_on: "2026-10-27",
-        total_paid: "50",
-        rounding: "0",
-        lines: %{
-          "0" => %{
-            source_name: "Drogerie",
-            classification: "other",
-            quantity: "1",
-            unit: "ks",
-            line_total: "50"
-          }
-        }
-      }
+    |> form("#new-price-ingredient-form",
+      ingredient: %{name: "Nová smetana", category: "Mléčné", base_unit: "l"}
     )
     |> render_submit()
 
-    [purchase] = KitchenCosts.list_purchases()
-    assert hd(purchase.lines).classification == "other"
-    {:ok, replacement, _} = live(conn, "/admin/kitchen-costs/#{purchase.id}/edit")
+    draft = PriceImports.get!(doc.id).draft
+    [row] = draft["lines"]
+    refute row["ingredient_id"] == ingredient.id
+    assert row["quantity"] == "500"
+    assert row["line_total"] == "79.80"
+    assert row["unit"] == "ml"
+    assert Repo.aggregate(PriceObservation, :count) == 0
+  end
 
-    replacement
-    |> form("#kitchen-purchase-form",
-      purchase: %{total_paid: "60", lines: %{"0" => %{line_total: "60"}}}
-    )
-    |> render_submit()
+  test "new routes and original require admin PIN", %{conn: conn} do
+    doc = price_import_fixture()
+    unauthenticated = Plug.Test.init_test_session(build_conn(), %{})
 
-    assert length(KitchenCosts.list_purchases()) == 2
-    assert Decimal.equal?(KitchenCosts.get_purchase!(purchase.id).total_paid, "50")
+    for path <- [
+          "/admin/kitchen-costs",
+          "/admin/kitchen-costs/new",
+          "/admin/kitchen-costs/imports/#{doc.id}",
+          "/admin/kitchen-costs/prices",
+          "/admin/kitchen-costs/reports"
+        ] do
+      assert {:error, {:redirect, %{to: "/admin/login"}}} = live(unauthenticated, path)
+    end
+
+    assert get(unauthenticated, "/admin/kitchen-costs/imports/#{doc.id}/original")
+           |> redirected_to() == "/admin/login"
+
+    assert get(conn, "/admin/kitchen-costs/imports/#{doc.id}/original") |> response(200) =~
+             "%PDF-"
   end
 
   test "missing prices and invalid report ranges have visible incomplete or error states", %{
@@ -426,53 +198,5 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
 
     assert has_element?(view, "#cost-report-error")
     refute has_element?(view, "#save-cost-report")
-  end
-
-  test "duplicate acknowledgement survives form validation", %{conn: conn} do
-    attrs = %{
-      merchant: "Stejný nákup",
-      purchased_on: ~D[2026-10-27],
-      total_paid: "50",
-      lines: [
-        %{
-          line_number: 1,
-          source_name: "Jiné zboží",
-          classification: "other",
-          quantity: "1",
-          unit: "ks",
-          line_total: "50"
-        }
-      ]
-    }
-
-    assert {:ok, _} = KitchenCosts.confirm_purchase(attrs)
-    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
-
-    params = %{
-      merchant: "Stejný nákup",
-      purchased_on: "2026-10-27",
-      total_paid: "50",
-      rounding: "0",
-      lines: %{
-        "0" => %{
-          source_name: "Jiné zboží",
-          classification: "other",
-          quantity: "1",
-          unit: "ks",
-          line_total: "50"
-        }
-      }
-    }
-
-    view |> form("#kitchen-purchase-form", purchase: params) |> render_submit()
-    assert has_element?(view, "#kitchen-cost-error", "Možná duplicita")
-
-    view
-    |> form("#kitchen-purchase-form", purchase: Map.put(params, :allow_duplicate, "true"))
-    |> render_change()
-
-    assert has_element?(view, "input[name='purchase[allow_duplicate]'][type='checkbox'][checked]")
-    view |> form("#kitchen-purchase-form") |> render_submit()
-    assert Repo.aggregate(Purchase, :count) == 2
   end
 end

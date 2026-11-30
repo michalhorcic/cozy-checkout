@@ -219,65 +219,89 @@ položky lze nastavit na 0, další suroviny přidat běžným formulářem rece
 
 ## Nákupy a kalkulované náklady surovin
 
-V **Stravování → Nákupy a ceny** otevřete **Nový nákup / import**. Stejný
-formulář slouží pro ruční nákup i kontrolu JSONu z ChatGPT. Nové tabulky přidávají
-migrace `20261027120000` a `20261027130000`; modul nevyžaduje novou konfiguraci,
-OpenAI API klíč ani změnu ABRA. S barovými nákupy a skladem není propojený.
-Implementace je součástí `main` od [PR #55](https://github.com/michalhorcic/cozy-checkout/pull/55).
-Provozní ověření skutečných účtenek a nákladů zůstává samostatným krokem.
+V **Stravování → Nákupy a ceny** otevřete **Načíst ceny z účtenky**.
+Příjem cen je oddělený od přijatých účetních dokladů i ABRA. Nevytváří pohyb
+skladu, účetní doklad ani evidenci celé útraty.
 
-### Import účtenky a ruční nákup
+### Načtení vybraných cen z PDF nebo fotky
 
-1. Stáhněte **Export katalogu pro ChatGPT**. Obsahuje stabilní ID, názvy,
-   základní jednotky, archivaci a potvrzená přiřazení nákupních názvů.
-2. V novém nákupu stáhněte instrukce `CHATGPT.md` a schéma
-   `receipt-v1.schema.json`; přiložte je s katalogem a fotkami do ChatGPT.
-   Fotky zůstávají v chatu. Ukázkový `receipt-v1.example.json` má záměrně
-   prázdná ID a obsahuje balené i vážené zboží, drogerii a společnou slevu.
-3. Výsledný JSON vložte do náhledu. Načtení nic neukládá. Nečitelné údaje
-   mohou být `null`; před potvrzením doplňte povinné údaje, jednotky, množství
-   a ceny. Limitem je 1 MB a 500 řádků. Verze je 1, částky a množství jsou
-   desetinné řetězce. Obrázky, odkazy k načtení a nepovolená pole se odmítají.
-4. Zkontrolujte **celkové množství**, například dvě balení po 140 g = 280 g.
-   Volitelné údaje o balení musí s celkovým množstvím souhlasit. Převádí se
-   pouze g/kg, ml/l a ks/ks. Hmotnost kusu ani hustota se neodhaduje.
-5. Řádkové slevy už patří do konečné ceny řádku včetně DPH. Společnou slevu
-   buď výslovně poměrně rozdělte, nebo ji ručně zahrňte do dotčených řádků
-   a označte **Sleva už je zahrnuta v řádcích**. Poměrné rozdělení pracuje
-   v haléřích a zbytek přiřadí v pořadí řádků. Zaokrouhlení dokladu je zvlášť.
-6. Známé přiřazení se předvyplní ze slovníku, návrh JSONu zůstane vedle něj
-   pro kontrolu včetně případného konfliktu a upozornění. Potvrďte vazbu každé
-   suroviny. Název je kontrolní, rozhoduje existující ID. Změna ID vyžaduje
-   nové potvrzení. Slovník se mění jen samostatným zaškrtnutím zapamatování.
-   Existující surovinu vyhledejte v našeptávači: všechna zadaná slova se hledají
-   v názvu, kategorii a poznámce, nezávisle na pořadí slov a diakritice.
-   Výsledek vyberte kliknutím; samotný napsaný text není přiřazení.
-7. Neznámý řádek lze nechat **Dořešit později**, drogerii označit
-   **Mimo suroviny**. Obě skupiny zůstávají v součtu účtenky a nevstupují
-   do cen surovin. **Založit novou surovinu** u řádku otevře formulář názvu,
-   kategorie, základní jednotky a poznámky. Surovina se výslovným potvrzením
-   uloží do stávajícího katalogu bez nutnosti receptury a vybere u dané položky.
-   Rozpracovaný nákup, jeho ceny, množství i jednotky zůstanou zachované;
-   přiřazení nové suroviny ještě potvrďte. Recepturu lze doplnit později.
-8. **Potvrdit celý nákup** uloží celý doklad atomicky, pouze pokud součet
-   řádků a zaokrouhlení souhlasí se zaplacenou částkou. Původní JSON zůstává
-   uložený. Vratky a záporné položky tato verze nepodporuje.
+1. Nahrajte jeden PDF, JPEG nebo PNG do 10 MB. Vícestránkové PDF musí patřit
+   k jednomu nákupu. JPEG/PNG se ukládají v původní kvalitě; fotografie z telefonu
+   lze vybrat přes samostatný výběr fotky. U HEIC/HEIF se prohlížeč pokusí
+   o převod bez zmenšení; uložený pracovní JPEG má v názvu `-prevedeno`.
+   Pokud prohlížeč formát neumí přečíst, použijte JPEG/PDF. Úplná podpora HEIC
+   bez dalšího dekodéru není zaručená.
+2. **Uložit podklad** založí soukromý koncept v databázi. **Navrhnout ceny**
+   spustí čtení přes OpenAI na pozadí. Stránku lze zavřít a vrátit se později;
+   výsledek i ruční změny přežijí restart. Během čtení je editor zamknutý.
+   Originál je dostupný jen s admin PINem, vedle návrhu a s možností zvětšení.
+3. Zkontrolujte datum nákupu, obchod, měnu CZK a relevantní řádky. Nejasné
+   datum se nenahrazuje dneškem. Suroviny se hledají sdíleným našeptávačem;
+   samotný napsaný text není přiřazení. Novou surovinu lze výslovně založit
+   přímo u řádku, AI katalog nikdy nemění.
+4. Uveďte skutečně zakoupené množství a konečnou cenu řádku včetně DPH.
+   Dvě balení po 250 ml za 79,80 Kč znamenají 500 ml a cenu 159,60 Kč/l.
+   Volitelné údaje o balení musí s množstvím souhlasit. Podporované převody
+   jsou jen g/kg, ml/l a ks/ks; hmotnost kusu a hustota se neodhadují.
+   Desetinná čísla zapisujte s tečkou, nejvýše 10 číslic a 8 desetinných míst.
+5. Vyberte jen řádky, jejichž ceny chcete uložit. Jednoznačné platné návrhy
+   mohou být předvybrané; nejistoty, konflikt slovníku, neznámá surovina
+   a nevyřešená společná sleva zůstávají nevybrané. Nulová doložená cena
+   je přípustná, chybějící cena se na nulu nemění. Drogerii a nečitelné
+   nevybrané řádky není potřeba opravovat.
+6. Společnou slevu nikdy nerozdělujte jen mezi vybrané suroviny: nesly by
+   i slevu ostatního zboží. Vyplňte doloženou konečnou cenu dotčených řádků,
+   nebo je vynechte. Zaokrouhlení celé účtenky se do cen nerozděluje.
+   Nejasnou sazbu DPH, dopravu, vratné obaly a záporné vratky neodhadujte.
+7. **Uložit vybrané ceny** potvrdí celý výběr jednou transakcí. Neplatný
+   vybraný řádek nic neuloží a zobrazí chybu u řádku. Celková útrata se
+   nevyžaduje a nevybrané položky nevytvářejí frontu povinné práce.
 
-Opakované `import_id` vrací stejný nákup. Shodný obchod, datum, číslo a částka
-vyžadují výslovné potvrzení možné duplicity. Oprava nákupu ukládá **náhradní
-verzi**; původní řádky, množství, ceny, názvy a jednotky se nemění. Nové výpočty
-používají poslední verzi. Uložení reportu nebrání opravě nákupu a oprava nemění
-již uložený report. Seznam **Položky k dořešení** odkazuje na opravu nákupu.
+Slovník rozlišuje obchod a normalizovaný nákupní název. Slouží jako nápověda;
+nové zapamatování je volitelné zaškrtnutí u řádku. Při souběžné změně se
+potvrzení zablokuje; **Obnovit slovník pro zapamatování** načte aktuální verze
+pro další kontrolu. Změna slovníku nepřepisuje historické ceny.
 
-Slovník rozlišuje obchod a úplný normalizovaný nákupní název. Normalizace
-sjednocuje velikost písmen a mezery, zachovává značky, čísla a velikost balení.
-Změna slovníku platí jen pro další nákupy. Souběžná změna přiřazení zablokuje
-jeho přepsání: obnovte náhled přiřazení a znovu potvrďte vazby. Jednotku suroviny
-použité v historickém nákupu či ruční ceně již nelze změnit.
+Stejné souborové bajty otevřou původní podklad místo dalšího AI čtení a vah.
+Shodný obchod, datum a číslo dokladu upozorní na možnou duplicitu, kterou
+lze výslovně potvrdit. Bez čísla dokladu nebo při jiné fotce nejsou duplicity
+zaručeně rozpoznatelné. Dvojklik na potvrzení nevytvoří další ceny.
+
+**Opravit výběr cen** založí novou verzi z původních cenových řádků; až její
+potvrzení vyřadí původní výběr z nových přepočtů. **Stáhnout všechny ceny**
+připraví výslovné stažení s prázdným výběrem, které je také potřeba potvrdit.
+Původní řádky a originály zůstávají dohledatelné. Uložené reporty se nemění.
+Historické celé nákupy jsou dostupné v samostatném rozbalovacím seznamu;
+jejich opravy používají stejný nový výběrový tok. Původní JSON parser a soubory
+v `priv/kitchen_costs` zůstávají pro kompatibilitu a testy starých dat;
+JSON formulář a exportní endpointy už nejsou součástí obsluhy.
+
+### Konfigurace a provoz AI čtení
+
+Migrace `20261130120000` přidává `kitchen_price_imports`,
+`kitchen_price_observations` a čtecí projekci `kitchen_effective_prices`;
+staré tabulky ani data nemaže. Nastavte `KITCHEN_PRICE_IMPORTS_ENABLED=true`,
+`OPENAI_API_KEY` a vlastní `KITCHEN_PRICES_OPENAI_MODEL` podporující obrázky,
+PDF a strict structured outputs. Model nemá pevnou výchozí hodnotu.
+Fronta Obanu `kitchen_prices` má souběžnost 1. Nastavení nevyžaduje
+`INCOMING_DOCUMENTS_ENABLED` ani konfiguraci ABRA.
+
+Přechodné chyby mají nejvýše tři pokusy; opakování může znamenat další
+placené API volání. Odmítnutí, neplatný výstup a chyby konfigurace zanechají
+viditelnou chybu a možnost ruční úpravy nebo nového čtení. Obnova kontroluje
+terminální stavy jobu a přeruší osiřelý běh starší než deset minut.
+Katalog nad 2000 aktivních surovin nebo 5000 potvrzených aliasů se neposílá
+neúplný: čtení vyžádá zúžení katalogu. Jeden koncept má nejvýše 200 řádků.
+
+Vypnutí AI zachovává potvrzené ceny, historii, ruční úpravy konceptů a odhady.
+Originály jsou součástí databázových záloh; automatické mazání potvrzených
+podkladů není zavedeno. Před návratem na starší aplikaci zastavte přepočty:
+starší kód nové ceny nezná. Pilot na skutečných účtenkách a telefonech včetně
+HEIC a dlouhých fotografií zůstává samostatným provozním ověřením.
 
 ### Ceny, historie a recepty
 
-V **Historie a chybějící ceny** vyhledejte surovinu a otevřete její nákupní
+V **Ceny a ruční odhady** vyhledejte surovinu a otevřete její nákupní
 historii. Hledání lze kombinovat s filtrem kategorií; oba filtry zůstanou
 zachované při otevření detailu suroviny. Přepínání filtrů neposílá další dotazy
 do databáze. Historie zobrazuje obchod, balení, cenu za základní jednotku a změnu proti

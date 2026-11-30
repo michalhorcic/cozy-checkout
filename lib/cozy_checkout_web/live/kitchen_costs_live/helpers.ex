@@ -14,6 +14,11 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Helpers do
     |> Enum.join(" · ")
   end
 
+  def error(:stale_revision),
+    do: "Koncept byl mezitím změněn. Obnovte stránku a zkontrolujte aktuální výběr."
+
+  def error(:not_editable), do: "Tento podklad nyní nelze upravit."
+
   def error(:possible_duplicate),
     do:
       "Možná duplicita dokladu. Zkontrolujte seznam nákupů a výslovně potvrďte uložení duplicity."
@@ -29,6 +34,15 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Helpers do
   def error(:invalid_ingredient), do: "Vyberte existující nearchivovanou surovinu."
   def error(v) when is_binary(v), do: v
   def error(_), do: "Údaje se nepodařilo uložit. Zkontrolujte formulář a obnovte podklady."
+
+  def price_source_path(%{"source_type" => "price_import", "source_id" => id}),
+    do: "/admin/kitchen-costs/imports/#{id}"
+
+  def price_source_path(%{source_type: "price_import", source_id: id}),
+    do: "/admin/kitchen-costs/imports/#{id}"
+
+  def price_source_path(%{"purchase_id" => id}), do: "/admin/kitchen-costs/#{id}"
+  def price_source_path(%{purchase_id: id}), do: "/admin/kitchen-costs/#{id}"
 
   defp messages(map) when is_map(map),
     do: Enum.flat_map(map, fn {key, value} -> Enum.map(messages(value), &"#{key}: #{&1}") end)
