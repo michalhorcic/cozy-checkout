@@ -130,6 +130,31 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
     end)
   end
 
+  defp date(nil), do: "odjezd neuveden"
+  defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
+
+  attr :capacity, :integer, required: true
+
+  defp bed_capacity(assigns) do
+    ~H"""
+    <span class="inline-flex items-center gap-1 text-xs font-normal">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-4 w-4 shrink-0"
+      >
+        <path d="M3 18v3m18-3v3M3 13V5h18v8M2 18v-5h20v5H2ZM6 13V9h5v4m2 0V9h5v4" />
+      </svg>
+      <span><span class="sr-only">Počet lůžek: </span>{@capacity}</span>
+    </span>
+    """
+  end
+
   def render(assigns) do
     ~H"""
     <Layouts.app
@@ -148,7 +173,10 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
             List.last(@dates),
             "%d. %m. %Y"
           )}</span>
-          <.link navigate={~p"/admin/bookings/new"}>Nová rezervace</.link>
+          <.button navigate={~p"/admin/bookings/new"} variant="primary"><.icon
+            name="hero-plus"
+            class="h-4 w-4"
+          /> Nová rezervace</.button>
         </div>
         <p :if={@pending != []} class="rounded-lg bg-amber-50 p-3 text-amber-900">
           Pozor: {length(@pending)} rezervací čeká na dokončení přiřazení. Prázdná buňka nemusí znamenat volnou kapacitu.
@@ -172,21 +200,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
                   <th class="sticky left-0 whitespace-nowrap bg-white p-2">
                     <span class="inline-flex items-center gap-3">
                       {room.room_number}
-                      <span class="inline-flex items-center gap-1 text-xs font-normal">
-                        <svg
-                          aria-hidden="true"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="1.5"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                          class="h-4 w-4 shrink-0"
-                        >
-                          <path d="M3 18v3m18-3v3M3 13V5h18v8M2 18v-5h20v5H2ZM6 13V9h5v4m2 0V9h5v4" />
-                        </svg>
-                        <span><span class="sr-only">Počet lůžek: </span>{room.capacity}</span>
-                      </span>
+                      <.bed_capacity capacity={room.capacity} />
                     </span>
                   </th>
                   <td
@@ -225,20 +239,20 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
               phx-value-id={b.id}
               class="block w-full border-b py-3 text-left"
             >
-              {b.guest.name}<span class="block text-xs">{b.check_in_date} – {b.check_out_date ||
-                "odjezd neuveden"} · {Bookings.people_count(b)} osob</span><span class="text-sm text-tertiary-700">{if b.rooms ==
-                                                                                                                         [],
-                                                                                                                       do:
-                                                                                                                         "Přiřadit pokoje →",
-                                                                                                                       else:
-                                                                                                                         "Rozpracováno · pokračovat →"}</span>
+              {b.guest.name}<span class="block text-xs">{date(b.check_in_date)} – {date(
+                b.check_out_date
+              )} · {Bookings.people_count(b)} osob</span><span class="text-sm text-tertiary-700">{if b.rooms ==
+                                                                                                       [],
+                                                                                                     do:
+                                                                                                       "Přiřadit pokoje →",
+                                                                                                     else:
+                                                                                                       "Rozpracováno · pokračovat →"}</span>
             </button>
           </aside>
         </div>
         <.modal :if={@selected} id="room-assignment" show on_cancel={JS.push("close")}>
           <h2 id="room-assignment-title" class="pr-10 font-semibold">
-            {@selected.guest.name} · {@selected.check_in_date} – {@selected.check_out_date ||
-              "odjezd neuveden"}
+            {@selected.guest.name} · {date(@selected.check_in_date)} – {date(@selected.check_out_date)}
           </h2>
           <p id="room-assignment-description">
             {Bookings.people_count(@selected)} osob · přiřazení platí pro celý pobyt
@@ -251,7 +265,6 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
               value="true"
               checked={@whole}
             /> Celý objekt — bez rozdělení do pokojů</label>
-            <p class="text-sm">Při volbě celého objektu se výběr jednotlivých pokojů nepoužije.</p>
             <div :if={not @whole} class="flex flex-wrap gap-3 py-4">
               <label :for={room <- @rooms} class="rounded border p-3">
                 <input
@@ -261,7 +274,8 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
                   checked={room.id in @ids}
                   disabled={not available?(@assignment_bookings, @selected, room)}
                 />
-                {room.room_number} · {room.capacity} lůžek
+                <span class="inline-flex items-center gap-2">{room.room_number}
+                <.bed_capacity capacity={room.capacity} /></span>
                 <span
                   :if={not available?(@assignment_bookings, @selected, room)}
                   class="block text-xs"
@@ -274,10 +288,18 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
               |> Enum.sum()} lůžek pro {Bookings.people_count(@selected)} osob. Počet lůžek je orientační; rozdělení potvrdíte tlačítkem níže.
             </p>
             <div class="flex flex-wrap gap-3">
-              <.button name="action" value="complete">Dokončit přiřazení</.button>
-              <.button name="action" value="partial">Uložit rozpracované</.button>
-              <button type="button" phx-click="close">Zavřít</button>
-              <.link navigate={~p"/admin/bookings/#{@selected.id}"}>Detail rezervace</.link>
+              <.button name="action" value="complete" variant="primary"><.icon
+                name="hero-check"
+                class="h-4 w-4"
+              /> Dokončit přiřazení</.button>
+              <.button name="action" value="partial"><.icon name="hero-bookmark" class="h-4 w-4" />
+              Uložit rozpracované</.button>
+              <.button type="button" phx-click="close"><.icon name="hero-x-mark" class="h-4 w-4" />
+              Zavřít</.button>
+              <.button navigate={~p"/admin/bookings/#{@selected.id}"}><.icon
+                name="hero-document-text"
+                class="h-4 w-4"
+              /> Detail rezervace</.button>
             </div>
           </.form>
         </.modal>
