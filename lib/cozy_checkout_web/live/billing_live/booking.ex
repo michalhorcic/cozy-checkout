@@ -24,6 +24,8 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
 
     buyer = Billing.customer(payer).data
 
+    buyer_saved? = String.trim(Map.get(buyer, "name", "")) != ""
+
     buyer =
       if buyer == %{},
         do: %{
@@ -48,6 +50,12 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
        page_title: "Fakturace pobytu",
        buyer_fields: @buyer_fields,
        active_action: "documents",
+       issue_open?: false,
+       issue_error: nil,
+       buyer_saved?: buyer_saved?,
+       buyer_editing?: false,
+       buyer_dirty?: false,
+       buyer_error: nil,
        issue_kind: "advance",
        advance_mode: "percent",
        buyer_form: to_form(buyer, as: :buyer),
@@ -158,12 +166,47 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
     end
   end
 
-  def handle_event("customer", %{"buyer" => attrs}, socket),
-    do:
-      result(
-        Billing.save_customer(socket.assigns.billing_scope, attrs),
-        assign(socket, :buyer_form, to_form(attrs, as: :buyer))
-      )
+  def handle_event("edit-customer", _, socket) do
+    {:noreply, assign(socket, buyer_editing?: !socket.assigns.buyer_editing?)}
+  end
+
+  def handle_event("change-customer", %{"buyer" => attrs}, socket) do
+    {:noreply,
+     assign(socket, buyer_form: to_form(attrs, as: :buyer), buyer_dirty?: true, preview: nil)}
+  end
+
+  def handle_event("customer", %{"buyer" => attrs}, socket) do
+    socket = assign(socket, buyer_form: to_form(attrs, as: :buyer), preview: nil)
+
+    case Billing.save_customer(socket.assigns.billing_scope, attrs) do
+      {:ok, _} ->
+        socket =
+          socket
+          |> put_flash(:info, "Uloženo")
+          |> assign(
+            buyer_saved?: true,
+            buyer_dirty?: false,
+            buyer_editing?: false,
+            buyer_error: nil
+          )
+          |> refresh()
+
+        {:noreply,
+         if(socket.assigns.issue_open?,
+           do: draft_preview(socket, socket.assigns.issue_form.source),
+           else: socket
+         )}
+
+      {:error, error} ->
+        {:noreply,
+         assign(socket,
+           buyer_editing?: true,
+           buyer_error: Helpers.error(error),
+           buyer_dirty?: true
+         )
+         |> put_flash(:error, Helpers.error(error))}
+    end
+  end
 
   def handle_event("create", _, socket),
     do: result(Billing.create_calculation(socket.assigns.billing_scope), socket)
@@ -258,6 +301,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
            socket
            |> assign(item_rows: nil, items_dirty?: false, preview: nil, pricing: nil)
            |> refresh()
+           |> refresh_draft()
            |> put_flash(:info, "Změny kalkulace uloženy")}
 
         {:error, error} ->
@@ -269,67 +313,79 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
   end
 
   def handle_event("select-action", %{"action" => action}, socket)
-      when action in ["documents", "advance", "final", "payment", "buyer"] do
-    if action in ["advance", "final"] do
-      handle_event("start-issue", %{"kind" => action}, socket)
-    else
-      {:noreply, assign(socket, :active_action, action)}
-    end
+      when action in ["documents", "payment"] do
+    {:noreply, assign(socket, :active_action, action)}
+  end
+
+  def handle_event("close-draft", _, socket) do
+    {:noreply, assign(socket, issue_open?: false, preview: nil, issue_error: nil)}
   end
 
   def handle_event("issue-options", %{"issue" => attrs}, socket) do
     values = Map.merge(socket.assigns.issue_form.source, attrs)
+    mode = attrs["advance_mode"] || socket.assigns.advance_mode
 
-    {:noreply,
-     assign(socket,
-       active_action: attrs["kind"],
-       issue_kind: attrs["kind"],
-       advance_mode: attrs["advance_mode"] || "percent",
-       issue_form: to_form(values, as: :issue),
-       preview: nil
-     )}
+    values =
+      if mode != socket.assigns.advance_mode do
+        {key, default} =
+          if mode == "amount",
+            do:
+              {"amount",
+               if(socket.assigns.preview, do: to_string(socket.assigns.preview.total), else: "")},
+            else: {"percent", "50"}
+
+        if values[key] in [nil, ""], do: Map.put(values, key, default), else: values
+      else
+        values
+      end
+
+    {:noreply, draft_preview(socket, values)}
   end
 
   def handle_event("start-issue", %{"kind" => kind}, socket) when kind in ["advance", "final"] do
-    values = Map.put(socket.assigns.issue_form.source, "kind", kind)
-
-    {:noreply,
-     assign(socket,
-       active_action: kind,
-       issue_kind: kind,
-       issue_form: to_form(values, as: :issue),
-       preview: nil
-     )}
-  end
-
-  def handle_event("preview", %{"issue" => attrs}, socket) do
-    attrs =
-      case attrs["advance_mode"] do
-        "percent" -> Map.delete(attrs, "amount")
-        "amount" -> Map.delete(attrs, "percent")
-        _ -> attrs
-      end
-
-    attrs = if attrs["due_on"] == "", do: Map.delete(attrs, "due_on"), else: attrs
+    values =
+      socket.assigns.issue_form.source
+      |> Map.put("kind", kind)
+      |> Map.put(
+        "tax_date",
+        to_string(
+          socket.assigns.billing_scope.check_out_date || socket.assigns.booking.check_out_date ||
+            Billing.today()
+        )
+      )
 
     socket =
       assign(socket,
-        active_action: attrs["kind"],
-        issue_kind: attrs["kind"],
-        issue_form: to_form(attrs, as: :issue)
+        active_action: "documents",
+        issue_open?: true,
+        issue_kind: kind,
+        buyer_editing?: socket.assigns.buyer_editing? or !socket.assigns.buyer_saved?
       )
 
-    case Billing.preview(socket.assigns.billing_scope, attrs["kind"], attrs) do
-      {:ok, preview} ->
+    {:noreply, draft_preview(socket, values)}
+  end
+
+  def handle_event("preview", %{"issue" => attrs}, socket),
+    do:
+      {:noreply,
+       draft_preview(assign(socket, issue_open?: true, active_action: "documents"), attrs)}
+
+  def handle_event("confirm-draft", %{"issue" => attrs}, socket) do
+    previous = socket.assigns.preview
+    socket = draft_preview(socket, Map.merge(socket.assigns.issue_form.source, attrs))
+
+    cond do
+      is_nil(socket.assigns.preview) ->
+        {:noreply, socket}
+
+      is_nil(previous) or previous.token != socket.assigns.preview.token ->
         {:noreply,
          assign(socket,
-           preview: preview,
-           preview_attrs: Map.put(attrs, "preview_token", preview.token),
-           issue_request: Ecto.UUID.generate()
+           issue_error: "Údaje se změnily. Zkontrolujte aktualizovaný návrh a potvrďte vystavení."
          )}
 
-      {:error, error} ->
-        {:noreply, socket |> assign(:preview, nil) |> put_flash(:error, Helpers.error(error))}
+      true ->
+        handle_event("issue", %{}, socket)
     end
   end
 
@@ -345,12 +401,15 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
       {:ok, doc} ->
         {:noreply,
          socket
-         |> assign(preview: nil, active_action: "documents")
+         |> assign(preview: nil, active_action: "documents", issue_open?: false, issue_error: nil)
          |> refresh()
          |> put_flash(:info, "Vystaveno #{doc.number}")}
 
       {:error, error} ->
-        {:noreply, socket |> assign(:preview, nil) |> put_flash(:error, Helpers.error(error))}
+        {:noreply,
+         socket
+         |> assign(preview: nil, issue_error: Helpers.error(error))
+         |> put_flash(:error, Helpers.error(error))}
     end
   end
 
@@ -381,6 +440,12 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
      socket
      |> assign(
        billing_scope: payer,
+       issue_open?: false,
+       issue_error: nil,
+       buyer_editing?: false,
+       buyer_dirty?: false,
+       buyer_error: nil,
+       buyer_saved?: String.trim(Map.get(buyer, "name", "")) != "",
        buyer_form: to_form(buyer, as: :buyer),
        item_rows: nil,
        items_dirty?: false,
@@ -465,6 +530,12 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
           socket
           |> assign(
             billing_scope: payer,
+            issue_open?: false,
+            issue_error: nil,
+            buyer_editing?: false,
+            buyer_dirty?: false,
+            buyer_error: nil,
+            buyer_saved?: true,
             buyer_form: to_form(Billing.customer(payer).data, as: :buyer),
             item_rows: nil,
             items_dirty?: false,
@@ -586,8 +657,60 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
     do:
       Enum.filter(accounts, &String.contains?(String.downcase(&1.name), String.downcase(search)))
 
+  defp draft_preview(socket, attrs) do
+    mode = attrs["advance_mode"] || socket.assigns.advance_mode
+    attrs = Map.put(attrs, "advance_mode", mode)
+
+    attrs =
+      if mode == "amount", do: Map.delete(attrs, "percent"), else: Map.delete(attrs, "amount")
+
+    attrs = if attrs["due_on"] in [nil, ""], do: Map.delete(attrs, "due_on"), else: attrs
+
+    socket =
+      assign(socket,
+        issue_form: to_form(attrs, as: :issue),
+        issue_kind: attrs["kind"],
+        advance_mode: mode,
+        preview: nil,
+        issue_error: nil
+      )
+
+    cond do
+      socket.assigns.items_dirty? ->
+        assign(socket, issue_error: "Nejprve uložte nebo zahoďte změny kalkulace.")
+
+      !socket.assigns.buyer_saved? or socket.assigns.buyer_dirty? ->
+        socket
+
+      true ->
+        case Billing.preview(socket.assigns.billing_scope, attrs["kind"], attrs) do
+          {:ok, preview} ->
+            values =
+              attrs
+              |> Map.put("due_on", to_string(preview.due_on))
+              |> Map.put("tax_date", to_string(preview.tax_date))
+
+            assign(socket,
+              preview: preview,
+              issue_form: to_form(values, as: :issue),
+              preview_attrs: Map.put(attrs, "preview_token", preview.token),
+              issue_request: Ecto.UUID.generate()
+            )
+
+          {:error, error} ->
+            assign(socket, issue_error: Helpers.error(error))
+        end
+    end
+  end
+
+  defp refresh_draft(socket) do
+    if socket.assigns.issue_open? and not socket.assigns.personal?,
+      do: draft_preview(socket, socket.assigns.issue_form.source),
+      else: socket
+  end
+
   defp result({:ok, _}, socket),
-    do: {:noreply, socket |> refresh() |> put_flash(:info, "Uloženo")}
+    do: {:noreply, socket |> refresh() |> refresh_draft() |> put_flash(:info, "Uloženo")}
 
   defp result({:error, error}, socket),
     do: {:noreply, put_flash(socket, :error, Helpers.error(error))}
@@ -1365,10 +1488,7 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
             :for={
               {action, label, panel} <- [
                 {"documents", "Doklady", "billing-documents"},
-                {"advance", "Záloha", "billing-issue-editor"},
-                {"final", "Konečná faktura", "billing-issue-editor"},
-                {"payment", "Platba / vratka", "billing-payment-panel"},
-                {"buyer", "Odběratel", "billing-buyer-editor"}
+                {"payment", "Platba / vratka", "billing-payment-panel"}
               ]
             }
             id={"billing-action-#{action}"}
@@ -1390,11 +1510,253 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
             hidden={@active_action != "documents"}
             class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <h2 class="text-xl font-bold">Doklady</h2>
               <.link navigate={~p"/admin/billing/transfers"} class="link text-sm">Přenosy do ABRA</.link>
-              <span class="text-sm text-primary-400">Počet: {length(@documents)}</span>
+              <details
+                id="new-document-menu"
+                class="relative"
+                phx-click-away={JS.remove_attribute("open", to: "#new-document-menu")}
+                phx-window-keydown={JS.remove_attribute("open", to: "#new-document-menu")}
+                phx-key="Escape"
+              >
+                <summary class="btn btn-primary list-none">
+                  <.icon name="hero-plus" class="size-4" />Nový doklad
+                </summary>
+                <div class="absolute right-0 top-full z-20 mt-1 grid w-56 gap-1 rounded-lg border border-secondary-200 bg-white p-2 shadow-lg">
+                  <button
+                    :for={
+                      {kind, label} <- [{"advance", "Zálohová výzva"}, {"final", "Konečná faktura"}]
+                    }
+                    id={"new-document-#{kind}"}
+                    type="button"
+                    class="btn btn-sm btn-ghost justify-start"
+                    phx-click={
+                      JS.push("start-issue", value: %{kind: kind})
+                      |> JS.remove_attribute("open", to: "#document-options")
+                      |> JS.remove_attribute("open", to: "#new-document-menu")
+                    }
+                  >{label}</button>
+                </div>
+              </details>
             </div>
+
+            <section
+              id="billing-document-draft"
+              class={
+                if @issue_open?,
+                  do: "rounded-lg border border-secondary-200 bg-secondary-50 p-3 space-y-3",
+                  else: "space-y-2"
+              }
+            >
+              <div :if={@issue_open?} class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="font-semibold">Návrh · {Billing.kind_label(@issue_kind)}</h3>
+                <button
+                  type="button"
+                  id="cancel-document-draft"
+                  class="btn btn-sm btn-ghost"
+                  phx-click="close-draft"
+                >Zrušit</button>
+              </div>
+              <details id="billing-buyer-editor" open={@buyer_editing?}>
+                <summary class="cursor-pointer text-sm" phx-click="edit-customer">
+                  Odběratel{if !@issue_open?,
+                    do: ": " <> to_string(@buyer_form[:name].value || "nevyplněn")} · Upravit
+                </summary>
+                <p :if={@buyer_error} id="billing-buyer-error" role="alert" class="text-sm text-error">
+                  {@buyer_error}
+                </p>
+                <.form
+                  for={@buyer_form}
+                  id="billing-customer"
+                  phx-submit="customer"
+                  phx-change="change-customer"
+                  class="grid md:grid-cols-2 gap-3"
+                >
+                  <div class="md:col-span-2">
+                    <.input field={@buyer_form[:name]} label="Jméno / firma / škola" required />
+                    <p class="text-sm text-primary-400">
+                      Pro vystavení dokladu stačí jméno nebo název odběratele.
+                    </p>
+                  </div>
+                  <details
+                    id="billing-customer-details"
+                    phx-mounted={JS.ignore_attributes("open")}
+                    class="md:col-span-2"
+                  >
+                    <summary class="cursor-pointer text-sm text-primary-400 hover:text-primary-700">
+                      Další údaje <span class="text-xs">(nepovinné)</span>
+                    </summary>
+                    <div class="mt-3 grid gap-3 md:grid-cols-2">
+                      <.input
+                        :for={{key, label} <- @buyer_fields}
+                        field={@buyer_form[key]}
+                        label={label}
+                      />
+                    </div>
+                  </details>
+                  <button class="btn btn-primary md:col-span-2">Uložit odběratele</button>
+                </.form>
+              </details>
+              <p
+                :if={!@buyer_saved? or @buyer_dirty?}
+                id="billing-buyer-required"
+                class="text-sm text-warning-dark"
+              >
+                {cond do
+                  @buyer_dirty? ->
+                    "Uložte změny odběratele."
+
+                  @buyer_form[:name].value not in [nil, ""] ->
+                    "Odběratel převzatý z rezervace — zkontrolujte a uložte údaje."
+
+                  true ->
+                    "Vyplňte a uložte jméno nebo název odběratele."
+                end}
+              </p>
+              <section id="billing-issue-editor" hidden={!@issue_open?}>
+                <.form
+                  for={@issue_form}
+                  id="billing-issue"
+                  phx-hook="BillingDraftForm"
+                  phx-submit="confirm-draft"
+                  phx-change="issue-options"
+                  class="space-y-3"
+                >
+                  <input type="hidden" name="issue[kind]" value={@issue_kind} />
+                  <div :if={@preview} id="document-preview" class="space-y-2">
+                    <p class="text-sm">Pro: <b>{@preview.snapshot["customer"]["name"]}</b></p>
+                    <p :if={@preview.kind == "advance"} class="font-semibold">
+                      {Presentation.advance_explanation(Presentation.advance_breakdown(@preview))}
+                    </p>
+                    <div :if={@preview.kind == "final"} class="flex flex-wrap gap-x-6 gap-y-1">
+                      <p>Cena pobytu: <b>{Presentation.amount(@preview.total)}</b></p>
+                      <p :if={@preview.snapshot["deductions"] != []}>
+                        Odpočet záloh:
+                        <b>{Presentation.amount(
+                          Decimal.negate(
+                            CozyCheckout.Billing.Money.total(@preview.snapshot["deductions"])
+                          )
+                        )}</b>
+                      </p>
+                      <% balance =
+                        Decimal.add(
+                          @preview.total,
+                          CozyCheckout.Billing.Money.total(@preview.snapshot["deductions"])
+                        ) %>
+                      <p class="font-semibold">
+                        {Presentation.balance_label(balance)}: {Presentation.balance_amount(balance)}
+                      </p>
+                    </div>
+                    <p class="text-sm">
+                      Splatnost: {Presentation.date(@preview.due_on)}<span :if={
+                        @preview.kind == "final"
+                      }> · DUZP: {Presentation.date(@preview.tax_date)}</span>
+                    </p>
+                    <details id="document-preview-lines">
+                      <summary class="cursor-pointer text-sm text-primary-400">
+                        Zobrazit rozpis položek{if @preview.kind == "final", do: " a DPH"}
+                      </summary>
+                      <CozyCheckoutWeb.BillingComponents.advance_breakdown
+                        id="advance-preview-breakdown"
+                        document={@preview}
+                      />
+                      <p
+                        :for={line <- Presentation.lines(@preview)}
+                        :if={is_nil(Presentation.advance_breakdown(@preview))}
+                      >
+                        {Presentation.line_label(line, @preview.kind)}:
+                        <span :if={@preview.kind not in ["advance", "tax_receipt"]}>
+                          {Presentation.number(line["quantity"])} × {Presentation.number(
+                            line["nights"]
+                          )} —
+                        </span>
+                        {Presentation.amount(line["gross"])}
+                        <span :if={@preview.kind != "advance"}>
+                          {if line["tax_mode"] == "outside",
+                            do: "(mimo předmět DPH)",
+                            else: "(#{Presentation.number(line["vat_rate"])} % DPH)"}
+                        </span>
+                      </p>
+                      <p :for={line <- @preview.snapshot["deductions"]}>
+                        {line["name"]}: {Presentation.amount(line["gross"])}
+                      </p>
+                    </details>
+                  </div>
+                  <p
+                    :if={@issue_error}
+                    id="billing-issue-error"
+                    role="alert"
+                    class="text-sm text-error"
+                  >
+                    {@issue_error}
+                  </p>
+                  <details
+                    id="document-options"
+                    phx-hook="ReservationDisclosure"
+                    data-force-open={
+                      to_string(
+                        @issue_open? and is_nil(@preview) and @buyer_saved? and !@buyer_dirty?
+                      )
+                    }
+                    open={@issue_open? and is_nil(@preview) and @buyer_saved? and !@buyer_dirty?}
+                  >
+                    <summary class="cursor-pointer text-sm">
+                      {if @issue_kind == "advance",
+                        do: "Upravit zálohu a splatnost",
+                        else: "Upravit data"}
+                    </summary>
+                    <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                      <.input
+                        :if={@issue_kind == "advance"}
+                        name="issue[advance_mode]"
+                        value={@advance_mode}
+                        type="select"
+                        label="Zadání zálohy"
+                        options={[{"Procentem", "percent"}, {"Částkou", "amount"}]}
+                      />
+                      <.input
+                        :if={@issue_kind == "advance" and @advance_mode == "percent"}
+                        field={@issue_form[:percent]}
+                        type="number"
+                        step="0.01"
+                        label="Záloha v %"
+                        min="0"
+                        max="100"
+                      />
+                      <.input
+                        :if={@issue_kind == "advance" and @advance_mode == "amount"}
+                        field={@issue_form[:amount]}
+                        type="number"
+                        step="0.01"
+                        label="Částka zálohy"
+                        min="0"
+                      />
+                      <.input
+                        :if={@issue_kind == "final"}
+                        field={@issue_form[:tax_date]}
+                        type="date"
+                        label="DUZP konečné faktury"
+                        required
+                      />
+                      <.input
+                        field={@issue_form[:due_on]}
+                        type="date"
+                        label="Splatnost"
+                      />
+                    </div>
+                  </details>
+                  <p :if={@preview} class="text-xs text-primary-400">Vystavením se doklad uzamkne.</p>
+                  <button
+                    id="billing-issue-confirm"
+                    type="submit"
+                    class="btn btn-primary"
+                    disabled={is_nil(@preview) or @items_dirty? or @buyer_dirty?}
+                    phx-disable-with="Vystavuji…"
+                  >{if @issue_kind == "advance", do: "Vystavit výzvu", else: "Vystavit fakturu"}</button>
+                </.form>
+              </section>
+            </section>
             <p :if={@documents == []} class="text-primary-400">Zatím nebyl vystaven žádný doklad.</p>
             <div
               :for={doc <- @documents}
@@ -1468,156 +1830,6 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               </div>
             </div>
           </section>
-          <section
-            id="billing-buyer-editor"
-            role="tabpanel"
-            aria-labelledby="billing-action-buyer"
-            hidden={@active_action != "buyer"}
-            class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 sm:p-6"
-          >
-            <h2 class="font-semibold">Odběratel</h2>
-            <.form
-              for={@buyer_form}
-              id="billing-customer"
-              phx-submit="customer"
-              class="grid md:grid-cols-2 gap-3"
-            >
-              <div class="md:col-span-2">
-                <.input field={@buyer_form[:name]} label="Jméno / firma / škola" required />
-                <p class="text-sm text-primary-400">
-                  Pro vystavení dokladu stačí jméno nebo název odběratele.
-                </p>
-              </div>
-              <details
-                id="billing-customer-details"
-                phx-mounted={JS.ignore_attributes("open")}
-                class="md:col-span-2"
-              >
-                <summary class="cursor-pointer text-sm text-primary-400 hover:text-primary-700">
-                  Další údaje <span class="text-xs">(nepovinné)</span>
-                </summary>
-                <div class="mt-3 grid gap-3 md:grid-cols-2">
-                  <.input :for={{key, label} <- @buyer_fields} field={@buyer_form[key]} label={label} />
-                </div>
-              </details>
-              <button class="btn btn-primary md:col-span-2">Uložit odběratele</button>
-            </.form>
-          </section>
-          <section
-            id="billing-issue-editor"
-            role="tabpanel"
-            aria-labelledby={"billing-action-" <> @issue_kind}
-            hidden={@active_action not in ["advance", "final"]}
-            class="min-w-0 rounded-xl border border-secondary-200 bg-white p-4 space-y-4 sm:p-6"
-          >
-            <h2 class="font-semibold">
-              {if @issue_kind == "advance", do: "Zálohová výzva", else: "Konečná faktura"}
-            </h2>
-            <.form
-              for={@issue_form}
-              id="billing-issue"
-              phx-submit="preview"
-              phx-change="issue-options"
-              class="grid gap-4 sm:grid-cols-2"
-            >
-              <input type="hidden" name="issue[kind]" value={@issue_kind} />
-              <.input
-                :if={@issue_kind == "advance"}
-                name="issue[advance_mode]"
-                value={@advance_mode}
-                type="select"
-                label="Zadání zálohy"
-                options={[{"Procentem", "percent"}, {"Částkou", "amount"}]}
-              />
-              <.input
-                :if={@issue_kind == "advance" and @advance_mode == "percent"}
-                field={@issue_form[:percent]}
-                type="number"
-                step="0.01"
-                label="Záloha v %"
-                min="0"
-                max="100"
-              />
-              <.input
-                :if={@issue_kind == "advance" and @advance_mode == "amount"}
-                field={@issue_form[:amount]}
-                type="number"
-                step="0.01"
-                label="Částka zálohy"
-                min="0"
-              />
-              <.input
-                :if={@issue_kind == "final"}
-                field={@issue_form[:tax_date]}
-                type="date"
-                label="DUZP konečné faktury"
-                required
-              />
-              <.input
-                field={@issue_form[:due_on]}
-                type="date"
-                label="Splatnost (prázdné = výchozí)"
-              />
-              <p :if={@items_dirty?} class="text-sm text-amber-700 sm:col-span-2">
-                Před vystavením dokladu uložte nebo zahoďte změny kalkulace.
-              </p>
-              <button class="btn btn-primary self-end sm:col-span-2" disabled={@items_dirty?}>Zkontrolovat náhled</button>
-            </.form>
-            <section
-              :if={@preview && not @personal?}
-              class="border-2 border-emerald-300 rounded-xl p-4 space-y-3"
-              id="document-preview"
-            >
-              <h3 class="font-bold">NÁHLED – {Billing.kind_label(@preview.kind)}</h3>
-              <p>
-                Odběratel: {@preview.snapshot["customer"]["name"]}. Datum vystavení: {Presentation.date(
-                  @preview.issued_on
-                )}.
-                <span :if={@preview.kind != "tax_receipt"}>Splatnost: {Presentation.date(
-                  @preview.due_on
-                )}.</span>
-                Pobyt: {Presentation.date(@preview.snapshot["check_in"])} – {Presentation.date(
-                  @preview.snapshot["check_out"]
-                )}.
-              </p>
-              <CozyCheckoutWeb.BillingComponents.advance_breakdown
-                id="advance-preview-breakdown"
-                document={@preview}
-              />
-              <p
-                :for={line <- Presentation.lines(@preview)}
-                :if={is_nil(Presentation.advance_breakdown(@preview))}
-              >
-                {Presentation.line_label(line, @preview.kind)}:
-                <span :if={@preview.kind not in ["advance", "tax_receipt"]}>
-                  {Presentation.number(line["quantity"])} × {Presentation.number(line["nights"])} —
-                </span>
-                {Presentation.amount(line["gross"])}
-                <span :if={@preview.kind != "advance"}>
-                  {if line["tax_mode"] == "outside",
-                    do: "(mimo předmět DPH)",
-                    else: "(#{Presentation.number(line["vat_rate"])} % DPH)"}
-                </span>
-              </p>
-              <p :for={line <- @preview.snapshot["deductions"]}>
-                {line["name"]}: {Presentation.amount(line["gross"])}
-              </p>
-              <p :if={@preview.kind == "advance"} class="font-bold">
-                Požadovaná záloha: {Presentation.amount(@preview.total)}
-              </p>
-              <p :if={@preview.kind != "advance"} class="font-bold">
-                Celkem {Presentation.amount(@preview.total)}; po odpočtech {Presentation.amount(
-                  Decimal.add(
-                    @preview.total,
-                    CozyCheckout.Billing.Money.total(@preview.snapshot["deductions"])
-                  )
-                )}
-              </p>
-              <p>Vystavený doklad se uzamkne. PDF a odeslání e-mailem najdete níže u dokladu.</p>
-              <button class="btn btn-primary" phx-click="issue" phx-disable-with="Vystavuji…">Vystavit doklad</button>
-            </section>
-          </section>
-
           <section
             id="billing-payment-panel"
             role="tabpanel"

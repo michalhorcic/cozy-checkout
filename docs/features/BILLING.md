@@ -108,6 +108,20 @@ Nové nastavení prostředí ani účetní mapování nejsou potřeba.
 
 ## Běžný postup
 
+V části **Doklady** zvolte **Nový doklad → Zálohová výzva / Konečná faktura**.
+Přímo nad seznamem se otevře návrh s odběratelem, částkou a konkrétní splatností;
+u konečné faktury také s DUZP a odpočtem skutečně přijatých záloh. Výchozí záloha
+je 50 %. Pod **Upravit zálohu a splatnost / Upravit data** lze hodnoty změnit;
+rozpis položek a DPH je samostatně rozbalovací. Návrh ještě nepřiděluje číslo
+ani nevystavuje doklad. Potvrzuje se jediným tlačítkem **Vystavit výzvu / Vystavit
+fakturu**, poté se objeví v seznamu s PDF a odesláním.
+
+Odběratele lze upravit přímo v této části. Pokud není uložený, návrh otevře jeho
+formulář a nabídne údaje převzaté z rezervace. Před vystavením je nutné je uložit;
+povinné je pouze jméno nebo název. Změny odběratele zneplatní dosavadní návrh.
+Pokud se podklady mezitím změnily, potvrzení zobrazí nový návrh ke kontrole
+místo vystavení podle zastaralých údajů. Zrušení návrhu žádný doklad nevytvoří.
+
 V rezervaci otevřete **Kalkulace, doklady a platby**. Kalkulace eviduje fakturované
 kategorie hostů a počty nocí. Obsazenost určují společné počty ubytovaných
 v rezervaci, nezávisle na kalkulacích, dokladech a počtech strávníků. Odběratelem může

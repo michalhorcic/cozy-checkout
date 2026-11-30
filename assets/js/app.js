@@ -25,7 +25,7 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/cozy_checkout"
 import topbar from "../vendor/topbar"
 import {BillingPopover} from "./hooks/billing_popover"
-import {BillingActions, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
+import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
 import {CalculationEditor} from "./hooks/calculation_editor"
 import {MenuEditor, MenuPreview} from "./hooks/menu_editor"
@@ -60,6 +60,7 @@ function liveViewStorage(name) {
 // Custom hooks
 const Hooks = {
   BillingActions,
+  BillingDraftForm,
   BillingInfo,
   BillingSummaryFooter,
   ReservationDisclosure,

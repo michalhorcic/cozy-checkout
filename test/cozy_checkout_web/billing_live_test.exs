@@ -25,32 +25,182 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     )
   end
 
-  test "billing actions share one panel position and preserve drafts across tabs and refresh", %{
+  test "switching the advance input mode supplies usable defaults", %{
     conn: conn,
     booking: booking
   } do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
-    assert has_element?(view, "#billing-action-documents[aria-selected=true].btn-primary")
-    assert has_element?(view, "#billing-action-content > #billing-payment-panel[hidden]")
+    view |> element("#new-document-advance") |> render_click()
+    view |> form("#billing-issue", issue: %{advance_mode: "amount"}) |> render_change()
+    assert has_element?(view, "#billing-issue input[name='issue[amount]'][value='2850.00']")
+    view |> form("#billing-issue", issue: %{advance_mode: "percent"}) |> render_change()
+    assert has_element?(view, "#billing-issue input[name='issue[percent]'][value='50']")
+    view |> form("#billing-issue") |> render_submit()
+    [document] = Billing.list_documents(%{"booking_id" => booking.id})
+    assert Decimal.equal?(document.total, "2850")
+  end
+
+  test "a submitted option not yet previewed requires confirmation of the updated proposal", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-advance") |> render_click()
+    view |> form("#billing-issue", issue: %{percent: "25"}) |> render_submit()
+    assert has_element?(view, "#billing-issue-error", "Údaje se změnily")
+    assert has_element?(view, "#document-preview", "1 425,00 CZK")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+    view |> form("#billing-issue") |> render_submit()
+    [document] = Billing.list_documents(%{"booking_id" => booking.id})
+    assert Decimal.equal?(document.total, "1425")
+  end
+
+  test "a saved recipient allows an advance to be issued directly from its default proposal", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, _} = Billing.save_profile(Map.put(supplier_attrs(), "due_days", "7"))
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-advance") |> render_click()
+    assert has_element?(view, "#billing-documents #document-preview", "2 850,00 CZK")
+    assert has_element?(view, "#document-preview", "Základní škola")
+
+    assert has_element?(
+             view,
+             "#document-preview",
+             CozyCheckout.Billing.Presentation.date(Date.add(Billing.today(), 7))
+           )
+
+    refute has_element?(view, "#document-options[open]")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+    view |> form("#billing-issue") |> render_submit()
+    [document] = Billing.list_documents(%{"booking_id" => booking.id})
+    assert document.kind == "advance"
+    assert Decimal.equal?(document.total, "2850")
+    assert document.due_on == Date.add(Billing.today(), 7)
+    assert has_element?(view, "#billing-document-#{document.id}")
+    assert has_element?(view, "#billing-issue-editor[hidden]")
+    render_click(view, "issue")
+    assert length(Billing.list_documents(%{"booking_id" => booking.id})) == 1
+  end
+
+  test "an unconfirmed recipient is edited in the draft before a preview can be issued", %{
+    conn: conn,
+    booking: booking
+  } do
+    Billing.customer(booking.id) |> Ecto.Changeset.change(data: %{}) |> Repo.update!()
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-advance") |> render_click()
+    assert has_element?(view, "#billing-documents #billing-buyer-editor[open]")
+    assert has_element?(view, "#billing-buyer-required")
+    refute has_element?(view, "#document-preview")
+    assert has_element?(view, "#billing-issue-confirm[disabled]")
+    render_submit(view, "customer", %{"buyer" => %{"name" => "  ", "city" => "Liberec"}})
+    assert has_element?(view, "#billing-buyer-error")
+    assert has_element?(view, "#billing-customer input[name='buyer[city]'][value='Liberec']")
+
+    view
+    |> form("#billing-customer", buyer: %{name: "Nový odběratel", city: "Liberec"})
+    |> render_submit()
+
+    assert has_element?(view, "#document-preview", "Nový odběratel")
+    refute has_element?(view, "#billing-buyer-required")
+    view |> form("#billing-issue") |> render_submit()
+    [document] = Billing.list_documents(%{"booking_id" => booking.id})
+    assert document.snapshot["customer"]["name"] == "Nový odběratel"
+    assert document.snapshot["customer"]["city"] == "Liberec"
+  end
+
+  test "the final proposal shows the actual advance deduction and remaining balance", %{
+    conn: conn,
+    booking: booking
+  } do
+    receipt!(booking, "1000")
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-final") |> render_click()
+    assert has_element?(view, "#document-preview", "Odpočet záloh:")
+    assert has_element?(view, "#document-preview", "4 700,00 CZK")
+    view |> form("#billing-issue") |> render_submit()
+    documents = Billing.list_documents(%{"booking_id" => booking.id})
+    assert Enum.count(documents, &(&1.kind == "final")) == 1
+    assert Enum.count(documents, &(&1.kind == "tax_receipt")) == 1
+    assert length(Billing.list_payments(booking.id)) == 1
+  end
+
+  test "a changed calculation is shown again before issuing and cancellation creates no document",
+       %{conn: conn, booking: booking} do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-advance") |> render_click()
+    item = Enum.find(Billing.calculation(booking.id).items, &(&1.name == "Dospělí"))
+    {:ok, _} = Billing.save_item(booking.id, %{"price_per_night" => "1000"}, item.id)
+    view |> form("#billing-issue") |> render_submit()
+    assert has_element?(view, "#billing-issue-error", "Údaje se změnily")
+    assert has_element?(view, "#document-preview", "3 000,00 CZK")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+    view |> element("#cancel-document-draft") |> render_click()
+    refute has_element?(view, "#document-preview")
+    assert has_element?(view, "#billing-issue-editor[hidden]")
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+  end
+
+  test "changing recipient fields invalidates the proposal until the new recipient is saved", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-advance") |> render_click()
+    view |> form("#billing-customer", buyer: %{name: "Opravený odběratel"}) |> render_change()
+    refute has_element?(view, "#document-preview")
+    assert has_element?(view, "#billing-issue-confirm[disabled]")
+    render_submit(view, "confirm-draft", %{"issue" => %{"kind" => "advance"}})
+    assert Billing.list_documents(%{"booking_id" => booking.id}) == []
+    view |> form("#billing-customer", buyer: %{name: "Opravený odběratel"}) |> render_submit()
+    assert has_element?(view, "#document-preview", "Opravený odběratel")
+  end
+
+  test "a future final tax date keeps an editable draft with its error", %{
+    conn: conn,
+    booking: booking
+  } do
+    {:ok, _} = Bookings.update_booking(booking, %{check_out_date: Date.add(Billing.today(), 3)})
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    view |> element("#new-document-final") |> render_click()
+    assert has_element?(view, "#billing-issue-error", "budoucnu")
+    assert has_element?(view, "#document-options[open]")
+    assert has_element?(view, "#billing-issue-confirm[disabled]")
+
+    view
+    |> form("#billing-issue", issue: %{tax_date: to_string(Billing.today())})
+    |> render_change()
+
+    refute has_element?(view, "#billing-issue-error")
+    view |> form("#billing-issue") |> render_submit()
+    [document] = Billing.list_documents(%{"booking_id" => booking.id})
+    assert document.tax_date == Billing.today()
+  end
+
+  test "document creation stays in the list and preserves draft values across payment navigation",
+       %{conn: conn, booking: booking} do
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
+    assert has_element?(view, "#billing-action-documents[aria-selected=true]")
+
+    refute has_element?(
+             view,
+             "#billing-action-advance, #billing-action-final, #billing-action-buyer"
+           )
+
     assert has_element?(view, "#billing-summary-footer.fixed.bottom-0 #payer-financial-summary")
     refute has_element?(view, "#billing-workspace #billing-summary-footer")
     assert has_element?(view, "#calculation-options #billing-pricing-info")
-    refute has_element?(view, "#calculation-options[open]")
-    view |> element("#billing-action-payment") |> render_click()
-    assert has_element?(view, "#billing-action-payment[aria-selected=true].btn-primary")
-    refute has_element?(view, "#billing-payment-panel[hidden]")
-    assert has_element?(view, "#billing-documents[hidden]")
-    view |> element("button[phx-click=refresh]") |> render_click()
-    assert has_element?(view, "#billing-action-payment[aria-selected=true]")
-    view |> element("#billing-action-final") |> render_click()
-    assert has_element?(view, "#billing-action-final[aria-selected=true].btn-primary")
+    view |> element("#new-document-advance") |> render_click()
+    assert has_element?(view, "#billing-documents #document-preview")
     refute has_element?(view, "#billing-issue-editor[hidden]")
-    assert has_element?(view, "#billing-payment-panel[hidden]")
-    assert has_element?(view, "#billing-issue input[name='issue[tax_date]']")
-    view |> element("#billing-action-advance") |> render_click()
+    refute has_element?(view, "#document-options[open]")
     view |> form("#billing-issue", issue: %{percent: "35"}) |> render_change()
+    view |> element("#billing-action-payment") |> render_click()
+    assert has_element?(view, "#billing-payment-panel:not([hidden])")
+    view |> element("button[phx-click=refresh]") |> render_click()
     view |> element("#billing-action-documents") |> render_click()
-    view |> element("#billing-action-advance") |> render_click()
     assert has_element?(view, "#billing-issue input[name='issue[percent]'][value='35']")
     assert Billing.list_documents(%{"booking_id" => booking.id}) == []
   end
@@ -84,7 +234,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     refute has_element?(view, "nav[aria-label='Plátci rezervace']")
     assert has_element?(view, "#billing-issue-editor[hidden]")
-    view |> element("#billing-action-advance") |> render_click()
+    view |> element("#new-document-advance") |> render_click()
     assert has_element?(view, "input[name='issue[percent]']")
     refute has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[tax_date]']")
@@ -95,7 +245,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     assert has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[percent]']")
-    view |> element("#billing-action-final") |> render_click()
+    view |> element("#new-document-final") |> render_click()
     assert has_element?(view, "input[name='issue[tax_date]']")
     refute has_element?(view, "input[name='issue[amount]']")
     refute has_element?(view, "input[name='issue[percent]']")
@@ -425,10 +575,10 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     view |> form("#billing-customer", buyer: attrs) |> render_submit()
     assert Billing.customer(booking.id).data["street"] == ""
-    view |> element("#billing-action-final") |> render_click()
-    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_submit()
+    view |> element("#new-document-final") |> render_click()
+    view |> form("#billing-issue", issue: %{kind: "final"}) |> render_change()
     assert has_element?(view, "#document-preview", "Jana Nováková")
-    view |> element("button[phx-click=issue]") |> render_click()
+    view |> form("#billing-issue") |> render_submit()
     [document] = Billing.list_documents(%{"booking_id" => booking.id})
     assert document.snapshot["customer"]["name"] == "Jana Nováková"
     assert document.snapshot["customer"]["country"] == ""
@@ -476,7 +626,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     view
     |> form("#billing-issue", issue: %{kind: "advance", percent: "50"})
-    |> render_submit()
+    |> render_change()
 
     assert has_element?(view, "#advance-preview-breakdown", "Rozpis pobytu a objednaných služeb")
 
@@ -489,7 +639,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     assert has_element?(view, "#document-preview", "2 850,00 CZK")
     refute has_element?(view, "#document-preview", "Přijatá záloha")
     refute has_element?(view, "#document-preview", "1 × 1")
-    view |> element("button[phx-click=issue]") |> render_click()
+    view |> form("#billing-issue") |> render_submit()
     assert length(Billing.list_documents(%{"booking_id" => booking.id})) == 1
     assert CozyCheckout.Bookings.get_occupancy_for_date(booking.check_in_date) == 2
     [document] = Billing.list_documents(%{"booking_id" => booking.id})
@@ -513,7 +663,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     refute has_element?(view, "#billing-item")
 
-    view |> form("#billing-issue", issue: %{kind: "advance", percent: "50"}) |> render_submit()
+    view |> form("#billing-issue", issue: %{kind: "advance", percent: "50"}) |> render_change()
     assert has_element?(view, "#document-preview")
 
     attrs = %{
@@ -983,7 +1133,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
 
     view
     |> form("#billing-issue", issue: %{kind: "advance", amount: "2000"})
-    |> render_submit()
+    |> render_change()
 
     assert has_element?(view, "#advance-preview-breakdown td", "Děti do 2 let")
     assert has_element?(view, "#advance-preview-breakdown td", "Děti do 12 let")
@@ -991,7 +1141,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     assert has_element?(view, "#advance-preview-breakdown td", "950,00 CZK")
     assert has_element?(view, "#advance-preview-breakdown", "Záloha zadaná částkou: 2 000,00 CZK")
     refute has_element?(view, "#advance-preview-breakdown", ~r/50(?:,0+)? %/)
-    view |> element("button[phx-click=issue]") |> render_click()
+    view |> form("#billing-issue") |> render_submit()
     [document] = Billing.list_documents(%{"booking_id" => booking.id})
     {:ok, detail, _} = live(conn, "/admin/billing/documents/#{document.id}")
     assert has_element?(detail, "#advance-document-breakdown td", "Děti do 2 let")
