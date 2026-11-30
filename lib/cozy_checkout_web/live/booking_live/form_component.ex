@@ -112,7 +112,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         </div>
 
         <div class="mb-4">
-          <details id="booking-room-picker">
+          <details id="booking-room-picker" phx-hook="ReservationDisclosure">
             <summary class="cursor-pointer py-3 text-sm font-semibold">
               {if @selected_room_ids == [],
                 do: "Pokoje nepřiřazeny · Vybrat",

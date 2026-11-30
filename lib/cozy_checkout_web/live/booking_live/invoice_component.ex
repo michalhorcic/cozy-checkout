@@ -14,7 +14,10 @@ defmodule CozyCheckoutWeb.BookingLive.InvoiceComponent do
 
   def render(assigns) do
     ~H"""
-    <section id="booking-billing-summary" class="min-w-0 bg-white shadow rounded-lg p-4 space-y-3">
+    <section
+      id="booking-billing-summary"
+      class="order-3 min-w-0 bg-white shadow rounded-lg p-4 space-y-3 lg:order-none"
+    >
       <div class="flex items-center gap-1">
         <h2 class="min-w-0 text-lg font-bold text-primary-500">Kalkulace a fakturace pobytu</h2>
 
