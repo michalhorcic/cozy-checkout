@@ -23,6 +23,45 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  defp assert_costs_navigation(view, active_path) do
+    paths =
+      ~w(/admin/kitchen-costs /admin/kitchen-costs/new /admin/kitchen-costs/prices /admin/kitchen-costs/reports)
+
+    for path <- paths do
+      assert has_element?(view, "#kitchen-costs-navigation a[href='#{path}']")
+
+      if path == active_path do
+        assert has_element?(
+                 view,
+                 "#kitchen-costs-navigation a[href='#{path}'][aria-current='page']"
+               )
+      else
+        refute has_element?(view, "#kitchen-costs-navigation a[href='#{path}'][aria-current]")
+      end
+    end
+
+    assert has_element?(view, "#food-desktop-costs[aria-current='page']")
+    refute has_element?(view, "#food-desktop-cost_reports")
+  end
+
+  test "all four sections keep the same navigation and activate their own link", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs")
+    assert_costs_navigation(view, "/admin/kitchen-costs")
+
+    Enum.reduce(
+      ~w(/admin/kitchen-costs/new /admin/kitchen-costs/prices /admin/kitchen-costs/reports /admin/kitchen-costs),
+      view,
+      fn path, current ->
+        result =
+          current |> element("#kitchen-costs-navigation a[href='#{path}']") |> render_click()
+
+        {:ok, next, _} = follow_redirect(result, conn, path)
+        assert_costs_navigation(next, path)
+        next
+      end
+    )
+  end
+
   test "main workflow offers file upload and history without the JSON purchase form", %{
     conn: conn
   } do
@@ -51,6 +90,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     [doc] = PriceImports.list()
     {:ok, editor, _} = follow_redirect(result, conn, "/admin/kitchen-costs/imports/#{doc.id}")
     assert has_element?(editor, "#price-draft-form")
+    assert_costs_navigation(editor, "/admin/kitchen-costs")
     assert has_element?(editor, "iframe[title='Originál PDF']")
     original = get(conn, "/admin/kitchen-costs/imports/#{doc.id}/original")
     assert response(original, 200) == bytes
@@ -81,6 +121,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     refute has_element?(view, "input[name='price_draft[total_paid]']")
     view |> form("#price-draft-form") |> render_submit()
     assert render(view) =~ "Potvrzené ceny"
+    assert_costs_navigation(view, "/admin/kitchen-costs")
     assert Repo.aggregate(PriceObservation, :count) == 1
     {:ok, prices, _} = live(conn, "/admin/kitchen-costs/prices?ingredient=#{ingredient.id}")
 
@@ -99,6 +140,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
       )
 
     refute has_element?(report_view, "#incomplete-cost-report")
+    assert_costs_navigation(report_view, "/admin/kitchen-costs/reports")
     result = report_view |> element("#save-cost-report") |> render_click()
     [saved] = Reports.list()
 
@@ -106,6 +148,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
       follow_redirect(result, conn, "/admin/kitchen-costs/reports/#{saved.id}")
 
     assert has_element?(snapshot_view, "#saved-cost-report")
+    assert_costs_navigation(snapshot_view, "/admin/kitchen-costs/reports")
     assert saved.snapshot["portions"] == 75
     assert has_element?(snapshot_view, "a[href='/admin/kitchen-costs/imports/#{doc.id}']")
   end

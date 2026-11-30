@@ -220,6 +220,12 @@ položky lze nastavit na 0, další suroviny přidat běžným formulářem rece
 ## Nákupy a kalkulované náklady surovin
 
 V **Stravování → Nákupy a ceny** otevřete **Načíst ceny z účtenky**.
+Stejné horní menu **Podklady a historie / Načíst ceny z účtenky / Ceny a ruční
+odhady / Reporty nákladů** zůstává na všech stránkách včetně detailů a označuje
+aktivní část. Doplňující vysvětlení jsou pod informační ikonou; balení a
+zapamatování přiřazení se rozbalují u řádku. Povolení duplicity a obnova slovníku
+jsou v **Dalších možnostech**. Chyby a nejistoty cen zůstávají viditelné.
+
 Příjem cen je oddělený od přijatých účetních dokladů i ABRA. Nevytváří pohyb
 skladu, účetní doklad ani evidenci celé útraty.
 
@@ -259,7 +265,7 @@ skladu, účetní doklad ani evidenci celé útraty.
 
 Slovník rozlišuje obchod a normalizovaný nákupní název. Slouží jako nápověda;
 nové zapamatování je volitelné zaškrtnutí u řádku. Při souběžné změně se
-potvrzení zablokuje; **Obnovit slovník pro zapamatování** načte aktuální verze
+potvrzení zablokuje; **Další možnosti → Obnovit slovník** načte aktuální verze
 pro další kontrolu. Změna slovníku nepřepisuje historické ceny.
 
 Stejné souborové bajty otevřou původní podklad místo dalšího AI čtení a vah.

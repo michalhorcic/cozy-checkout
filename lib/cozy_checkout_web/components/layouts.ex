@@ -111,8 +111,7 @@ defmodule CozyCheckoutWeb.Layouts do
            {:planner, "Plán jídel", "hero-calendar-days"},
            {:freezer, "Mrazák", "hero-archive-box"},
            {:shopping, "Nákup", "hero-shopping-cart"},
-           {:costs, "Nákupy a ceny", "hero-receipt-percent"},
-           {:cost_reports, "Náklady kuchyně", "hero-chart-bar"}
+           {:costs, "Nákupy a ceny", "hero-receipt-percent"}
          ]},
         {"Knihovna",
          [

@@ -2,13 +2,15 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
   use CozyCheckoutWeb, :live_view
   alias CozyCheckout.{KitchenCosts, Recipes}
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
+  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
+  import CozyCheckoutWeb.BillingComponents, only: [billing_info: 1]
 
   @impl true
   def mount(_, _, socket),
     do:
       {:ok,
        socket
-       |> assign(:page_title, "Ceny surovin")
+       |> assign(:page_title, "Ceny a ruční odhady")
        |> assign(:food_context, %{})
        |> assign(:error, nil)
        |> assign(:search, "")
@@ -62,7 +64,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
          socket
          |> assign(:error, nil)
          |> reset_manual_form()
-         |> put_flash(:success, "Datovaný ruční odhad uložen.")}
+         |> put_flash(:success, "Odhad uložen.")}
 
       {:error, reason} ->
         {:noreply,

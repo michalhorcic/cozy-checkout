@@ -20,13 +20,12 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Helpers do
   def error(:not_editable), do: "Tento podklad nyní nelze upravit."
 
   def error(:possible_duplicate),
-    do:
-      "Možná duplicita dokladu. Zkontrolujte seznam nákupů a výslovně potvrďte uložení duplicity."
+    do: "Možná duplicita. Zkontrolujte podklady, případně povolte uložení v Dalších možnostech."
 
   def error(:already_replaced), do: "Tento nákup už má novější verzi. Otevřete poslední verzi."
 
   def error(:mapping_changed),
-    do: "Slovník se mezitím změnil. Obnovte náhled přiřazení a znovu ho potvrďte."
+    do: "Slovník se změnil. V Dalších možnostech jej obnovte a zkontrolujte přiřazení."
 
   def error(:unconfirmed_mapping),
     do: "Potvrďte přiřazení u všech řádků označených jako surovina."

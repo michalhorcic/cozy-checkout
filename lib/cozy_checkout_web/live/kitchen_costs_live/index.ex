@@ -4,6 +4,8 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
   alias CozyCheckout.KitchenCosts.PriceImports
   alias CozyCheckout.Recipes.Ingredient
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
+  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
+  import CozyCheckoutWeb.BillingComponents, only: [billing_info: 1]
   import CozyCheckoutWeb.KitchenComponents, only: [ingredient_picker: 1]
 
   @impl true
@@ -314,7 +316,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
       money(Decimal.div(Decimal.new(line["line_total"]), quantity)) <>
         " / " <> ingredient.base_unit
     else
-      _ -> "Doplňte množství, cenu a surovinu"
+      _ -> nil
     end
   end
 

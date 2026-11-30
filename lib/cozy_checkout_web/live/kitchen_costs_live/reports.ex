@@ -2,10 +2,12 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Reports do
   use CozyCheckoutWeb, :live_view
   alias CozyCheckout.KitchenCosts.Reports
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
+  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
+  import CozyCheckoutWeb.BillingComponents, only: [billing_info: 1]
 
   @impl true
   def mount(_, _, socket),
-    do: {:ok, socket |> assign(:page_title, "Náklady kuchyně") |> assign(:food_context, %{})}
+    do: {:ok, socket |> assign(:page_title, "Reporty nákladů") |> assign(:food_context, %{})}
 
   @impl true
   def handle_params(params, _, socket) do
@@ -61,7 +63,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Reports do
         {:ok, saved} ->
           {:noreply,
            socket
-           |> put_flash(:success, "Neměnný report uložen.")
+           |> put_flash(:success, "Report uložen.")
            |> push_navigate(to: ~p"/admin/kitchen-costs/reports/#{saved.id}")}
 
         {:error, reason} ->

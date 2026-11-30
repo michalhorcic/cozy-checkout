@@ -1,12 +1,12 @@
 <Layouts.app
-  food_section={:cost_reports}
+  food_section={:costs}
   food_context={@food_context}
   flash={@flash}
   show_header={false}
 >
   <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Kalkulované náklady na suroviny</h1>
-    <p>Včetně DPH, bez skladových zásob, výdeje, odpadu, práce a energií.</p>
+    <.costs_header active={:reports} />
+    <h2 class="text-xl font-bold">Reporty nákladů</h2>
     <.form
       for={@range}
       id="cost-report-range"
@@ -14,9 +14,9 @@
       class="grid items-end gap-3 rounded-lg border bg-white p-5 md:grid-cols-4"
     >
       <.input field={@range[:from]} type="date" label="Jídla od" required />
-      <.input field={@range[:to]} type="date" label="Jídla do (včetně)" required />
+      <.input field={@range[:to]} type="date" label="Jídla do" required />
       <.input field={@range[:booking]} type="select" label="Rezervace" options={@booking_options} />
-      <button class="btn btn-primary">Nový přepočet z aktuálních podkladů</button>
+      <button class="btn btn-primary">Přepočítat</button>
     </.form>
     <p
       :if={@error}
@@ -28,10 +28,16 @@
     </p>
     <section :if={@report} id="cost-report" class="space-y-5">
       <div class="rounded-lg border bg-white p-5">
-        <p :if={@saved} id="saved-cost-report" class="font-bold">
-          Uložený neměnný report · {@saved.calculated_at}
-        </p>
-        <p :if={!@saved}>Náhled · {@report["calculated_at"]}</p>
+        <div class="flex items-center gap-2">
+          <p :if={@saved} id="saved-cost-report" class="font-bold">
+            Uložený report · {@saved.calculated_at}
+          </p>
+          <p :if={!@saved}>Náhled · {@report["calculated_at"]}</p>
+          <.billing_info id="cost-report-info" label="O výpočtu a uložení reportu">
+            <p>{@report["historical_recipe_notice"]}</p>
+            <p>Uložený report se nemění. Přepočet použije aktuální podklady.</p>
+          </.billing_info>
+        </div>
         <h2 id="cost-report-total" class="mt-3 text-xl font-bold">
           {if @report["complete"], do: "Kalkulované náklady", else: "Známý mezisoučet"}: {money(
             @report["known_total"]
@@ -41,30 +47,29 @@
           Neúplná kalkulace
         </p>
         <p>
-          {@report["portions"]} vydaných porcí · {@report["services"]} podání · {@report["groups"]} rezervací
+          {@report["portions"]} porcí · {@report["services"]} podání · {@report["groups"]} rezervací
         </p>
         <p>
           {if @report["complete"],
-            do: "Průměr na vydanou porci",
-            else: "Známý mezisoučet na vydanou porci"}: {if @report["average_per_portion"],
+            do: "Průměr na porci",
+            else: "Známý průměr na porci"}: {if @report["average_per_portion"],
             do: money(@report["average_per_portion"]),
             else: "—"}
         </p>
-        <p class="mt-3 text-sm">{@report["historical_recipe_notice"]}</p>
         <button
           :if={!@saved}
           id="save-cost-report"
           type="button"
           phx-click="save"
           class="btn btn-primary mt-4"
-        >Uložit neměnný report</button>
+        >Uložit report</button>
       </div>
       <div
         :if={@report["issues"] != [] or @report["warnings"] != []}
         id="cost-report-warnings"
         class="rounded-lg bg-amber-50 p-5"
       >
-        <h2 class="font-bold">Upozornění a neúplné podklady</h2>
+        <h2 class="font-bold">Ke kontrole</h2>
         <p :for={issue <- @report["issues"]}>
           {issue["booking_name"]}: {issue["message"]}
           <.link
@@ -98,7 +103,7 @@
           ]} porcí
         </summary>
         <p class="mt-3 font-semibold">
-          Známý náklad na toto podání: {money(meal["known_total"])}
+          Známé náklady: {money(meal["known_total"])}
         </p>
         <p class="my-3 text-sm">
           Dospělí {meal["adults"]}, děti {meal["children"]}, dětský koeficient {number(
@@ -110,7 +115,7 @@
           <h3 class="font-bold">
             {recipe["name"]} · základní dávka {number(recipe["base_servings"])} porcí
           </h3>
-          <p>Známý náklad receptu: {money(recipe["known_total"])}</p>
+          <p>Známé náklady receptu: {money(recipe["known_total"])}</p>
           <div class="overflow-x-auto">
             <table class="table">
               <thead>
@@ -157,7 +162,7 @@
       </details>
     </section>
     <section class="rounded-lg border bg-white p-5">
-      <h2 class="mb-3 text-lg font-bold">Uložené verze reportů</h2>
+      <h2 class="mb-3 text-lg font-bold">Uložené reporty</h2>
       <p :for={r <- @saved_reports} class="border-b py-2">
         <.link navigate={~p"/admin/kitchen-costs/reports/#{r.id}"}>{r.start_date} – {r.end_date} · {r.calculated_at} · {money(
           r.snapshot["known_total"]
