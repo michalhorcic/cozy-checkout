@@ -278,7 +278,7 @@ JSON formulář a exportní endpointy už nejsou součástí obsluhy.
 
 ### Konfigurace a provoz AI čtení
 
-Migrace `20261130120000` přidává `kitchen_price_imports`,
+Migrace `20261130130000` přidává `kitchen_price_imports`,
 `kitchen_price_observations` a čtecí projekci `kitchen_effective_prices`;
 staré tabulky ani data nemaže. Nastavte `KITCHEN_PRICE_IMPORTS_ENABLED=true`,
 `OPENAI_API_KEY` a vlastní `KITCHEN_PRICES_OPENAI_MODEL` podporující obrázky,
