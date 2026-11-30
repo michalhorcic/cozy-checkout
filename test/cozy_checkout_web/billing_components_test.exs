@@ -17,6 +17,75 @@ defmodule CozyCheckoutWeb.BillingComponentsTest do
     :ok
   end
 
+  test "a document combines payment provenance and both transfers into one icon" do
+    document = %{id: "combined-doc", kind: "advance"}
+    statuses = Enum.map(["document", "payment"], &%{category: &1, state: "synced", error: nil})
+
+    payment = %{
+      document_id: document.id,
+      payment_checked_at: DateTime.utc_now(),
+      payment_error: nil,
+      payment_total: Decimal.new(1000),
+      payment_remaining: Decimal.new(0)
+    }
+
+    info =
+      render_component(&BillingComponents.document_info/1,
+        document: document,
+        statuses: statuses,
+        payment_status: payment
+      )
+
+    payment_html =
+      render_component(&BillingComponents.abra_payment_status/1,
+        status: payment,
+        show_info: false
+      )
+
+    transfer_html =
+      render_component(&BillingComponents.abra_status/1,
+        document: document,
+        statuses: statuses,
+        show_info: false
+      )
+
+    doc = LazyHTML.from_fragment(info <> payment_html <> transfer_html)
+    assert Enum.count(LazyHTML.query(doc, "summary[aria-label]")) == 1
+    assert LazyHTML.query(doc, ".billing-info-content") |> LazyHTML.text() =~ "Zdroj úhrad: ABRA"
+    assert LazyHTML.query(doc, ".billing-info-content") |> LazyHTML.text() =~ "platba a vazby"
+    assert LazyHTML.query(doc, "#abra-payment-combined-doc") |> LazyHTML.text() =~ "Uhrazeno"
+    assert Enum.empty?(LazyHTML.query(doc, "#abra-status-combined-doc"))
+  end
+
+  test "suppressing extra icons preserves payment and transfer warnings" do
+    payment = %{
+      document_id: "warn-doc",
+      payment_checked_at: DateTime.utc_now(),
+      payment_error: "timeout",
+      payment_total: Decimal.new(1000),
+      payment_remaining: Decimal.new(1000)
+    }
+
+    html =
+      render_component(&BillingComponents.abra_payment_status/1,
+        status: payment,
+        show_info: false
+      )
+
+    assert html =~ "Údaje mohou být neaktuální"
+    refute html =~ "<summary"
+
+    html =
+      render_component(&BillingComponents.abra_status/1,
+        document: %{id: "warn-doc", kind: "advance"},
+        statuses: [%{category: "document", state: "failed", error: "timeout"}],
+        show_info: false
+      )
+
+    assert html =~ "Řešit přenos"
+    assert html =~ "timeout"
+  end
+
   test "disabled ABRA keeps the warning visible even with a recent check" do
     Application.put_env(:cozy_checkout, :abra_accommodation, enabled: false)
 

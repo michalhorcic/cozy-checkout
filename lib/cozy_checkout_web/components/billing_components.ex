@@ -13,7 +13,7 @@ defmodule CozyCheckoutWeb.BillingComponents do
     <details id={@id} phx-hook="BillingInfo" class="billing-info">
       <summary
         aria-label={@label}
-        class="inline-flex cursor-pointer list-none items-center rounded p-1 text-primary-400 hover:text-primary-700 focus-visible:outline-2"
+        class="inline-flex cursor-pointer list-none items-center rounded px-1 text-primary-400 hover:text-primary-700 focus-visible:outline-2"
       >
         <.icon name="hero-information-circle" class="size-4" />
       </summary>
@@ -68,10 +68,49 @@ defmodule CozyCheckoutWeb.BillingComponents do
 
   attr :document, :map, required: true
   attr :statuses, :list, default: []
+  attr :payment_status, :map, default: nil
+
+  def document_info(assigns) do
+    ~H"""
+    <.billing_info id={"document-info-#{@document.id}"} label="Podrobnosti dokladu a přenosu do ABRA">
+      <p :if={@payment_status && @payment_status.payment_checked_at}>
+        Zdroj úhrad: ABRA · poslední ověření {Calendar.strftime(
+          @payment_status.payment_checked_at,
+          "%d. %m. %Y %H:%M UTC"
+        )}
+      </p>
+      <p :for={status <- @statuses}>
+        ABRA {if status.category == "payment", do: "· platba a vazby", else: "· doklad"}: {CozyCheckout.Abra.Transfers.label(
+          status.state
+        )}
+      </p>
+      <p :if={@statuses == [] and (@show_info or @document.kind != "tax_receipt")}>
+        Přenos do ABRA není evidován.
+      </p>
+    </.billing_info>
+    """
+  end
+
+  attr :document, :map, required: true
+  attr :statuses, :list, default: []
+
+  attr :show_info, :boolean, default: true
 
   def abra_status(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :attention?,
+        (assigns.statuses == [] and assigns.document.kind != "tax_receipt") or
+          Enum.any?(assigns.statuses, &(&1.state != "synced" or not is_nil(&1.error)))
+      )
+
     ~H"""
-    <div id={"abra-status-#{@document.id}"} class="mt-2 space-y-1 text-sm">
+    <div
+      :if={@show_info or @attention?}
+      id={"abra-status-#{@document.id}"}
+      class="mt-2 space-y-1 text-sm"
+    >
       <p :if={@statuses == []} class="text-primary-400">
         ABRA: {cond do
           @document.kind == "correction" -> "Opravu vyřešte s účetní"
@@ -79,16 +118,18 @@ defmodule CozyCheckoutWeb.BillingComponents do
           true -> "Nepřeneseno"
         end}
       </p>
-      <div :for={status <- @statuses}>
-        <.billing_info
-          :if={status.state == "synced" and is_nil(status.error)}
-          id={"abra-transfer-info-#{@document.id}-#{status.category}"}
-          label="Podrobnosti přenosu do ABRA"
-        >
+      <.billing_info
+        :if={@show_info and Enum.any?(@statuses, &(&1.state == "synced" and is_nil(&1.error)))}
+        id={"abra-transfer-info-#{@document.id}"}
+        label="Podrobnosti přenosu do ABRA"
+      >
+        <p :for={status <- @statuses} :if={status.state == "synced" and is_nil(status.error)}>
           ABRA {if status.category == "payment", do: "· platba a vazby", else: "· doklad"}: {CozyCheckout.Abra.Transfers.label(
             status.state
           )}
-        </.billing_info>
+        </p>
+      </.billing_info>
+      <div :for={status <- @statuses} :if={status.state != "synced" or not is_nil(status.error)}>
         <p
           :if={status.state != "synced" or not is_nil(status.error)}
           class={
@@ -120,6 +161,8 @@ defmodule CozyCheckoutWeb.BillingComponents do
   attr :checked_at, :any, required: true
   attr :error, :any, default: nil
 
+  attr :show_info, :boolean, default: true
+
   def abra_balance_freshness(assigns) do
     assigns =
       assign(
@@ -132,8 +175,8 @@ defmodule CozyCheckoutWeb.BillingComponents do
       )
 
     ~H"""
-    <span class="inline-flex items-center gap-1">
-      <.billing_info id={@id} label="Zdroj a aktuálnost úhrad">
+    <span :if={@show_info or @stale?} class="inline-flex items-center gap-1">
+      <.billing_info :if={@show_info} id={@id} label="Zdroj a aktuálnost úhrad">
         Zdroj úhrad: ABRA · poslední ověření <time datetime={DateTime.to_iso8601(@checked_at)}>před {max(div(DateTime.diff(DateTime.utc_now(), @checked_at), 60), 0)} min</time>.
       </.billing_info>
       <span :if={@stale?} class="text-amber-700">Údaje mohou být neaktuální. Znovu ověřte úhrady.</span>
@@ -143,24 +186,29 @@ defmodule CozyCheckoutWeb.BillingComponents do
 
   attr :status, :map, required: true
 
+  attr :show_info, :boolean, default: true
+
   def abra_payment_status(assigns) do
     assigns =
       assign(assigns, :payment_state, CozyCheckout.Abra.PaymentStatus.state(assigns.status))
 
     ~H"""
     <div id={"abra-payment-#{@status.document_id}"} class="mt-2 space-y-1 text-sm">
-      <p :if={@payment_state} class="font-semibold">
-        Úhrada dokladu v ABRA: {CozyCheckout.Billing.BookingSummary.label(@payment_state)} · {Presentation.balance_label(
-          @status.payment_remaining
-        )}: {Presentation.balance_amount(@status.payment_remaining)}
-      </p>
-      <p :if={!@payment_state}>Úhrada v ABRA zatím nebyla ověřena.</p>
-      <.abra_balance_freshness
-        :if={@status.payment_checked_at}
-        id={"abra-freshness-#{@status.document_id}"}
-        checked_at={@status.payment_checked_at}
-        error={@status.payment_error}
-      />
+      <div class="flex flex-wrap items-center gap-x-1">
+        <p :if={@payment_state} class="font-semibold">
+          Úhrada dokladu v ABRA: {CozyCheckout.Billing.BookingSummary.label(@payment_state)} · {Presentation.balance_label(
+            @status.payment_remaining
+          )}: {Presentation.balance_amount(@status.payment_remaining)}
+        </p>
+        <p :if={!@payment_state}>Úhrada v ABRA zatím nebyla ověřena.</p>
+        <.abra_balance_freshness
+          :if={@status.payment_checked_at}
+          show_info={@show_info}
+          id={"abra-freshness-#{@status.document_id}"}
+          checked_at={@status.payment_checked_at}
+          error={@status.payment_error}
+        />
+      </div>
       <p :if={@status.payment_error} class="text-amber-700">{@status.payment_error}</p>
     </div>
     """

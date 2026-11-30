@@ -1402,7 +1402,14 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
               class="flex flex-col gap-4 rounded-lg border border-secondary-200 p-4 lg:flex-row lg:items-center lg:justify-between"
             >
               <div class="min-w-0">
-                <p class="font-semibold break-words">{doc.number}</p>
+                <div class="flex items-center gap-1">
+                  <p class="min-w-0 font-semibold break-all">{doc.number}</p>
+                  <CozyCheckoutWeb.BillingComponents.document_info
+                    document={doc}
+                    statuses={Map.get(@abra_transfers, doc.id, [])}
+                    payment_status={Map.get(@abra_payments, doc.id)}
+                  />
+                </div>
                 <p class="mt-1 text-sm text-primary-400">
                   {Billing.kind_label(doc.kind)} · {Presentation.date(doc.issued_on)}
                 </p>
@@ -1416,9 +1423,11 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
                 </p>
                 <CozyCheckoutWeb.BillingComponents.abra_payment_status
                   :if={Map.has_key?(@abra_payments, doc.id)}
+                  show_info={false}
                   status={@abra_payments[doc.id]}
                 />
                 <CozyCheckoutWeb.BillingComponents.abra_status
+                  show_info={false}
                   document={doc}
                   statuses={Map.get(@abra_transfers, doc.id, [])}
                 />
@@ -1754,7 +1763,28 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
         aria-label="Souhrn fakturace"
         class="billing-summary-footer fixed inset-x-0 bottom-0 z-30 border-t border-secondary-200 bg-white p-3 shadow-lg lg:left-60"
       >
-        <p class="text-xs font-semibold mb-1">{@billing_scope.name}</p>
+        <div class="mb-1 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 items-center gap-1">
+            <p class="min-w-0 break-words text-xs font-semibold">{@billing_scope.name}</p>
+
+            <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
+              :if={@payment_summary.abra_checked_at}
+              checked_at={@payment_summary.abra_checked_at}
+              error={@payment_summary.abra_error}
+            />
+          </div>
+
+          <button
+            :if={@abra_payments_enabled?}
+            id="check-abra-payments"
+            type="button"
+            class="btn btn-xs"
+            phx-click="check-abra-payments"
+            phx-disable-with="Zařazuji…"
+          >
+            Ověřit úhrady
+          </button>
+        </div>
 
         <div
           id="payer-financial-summary"
@@ -1774,12 +1804,13 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
           </p>
         </div>
 
-        <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-          <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
-            :if={@payment_summary.abra_checked_at}
-            checked_at={@payment_summary.abra_checked_at}
-            error={@payment_summary.abra_error}
-          />
+        <div
+          :if={
+            !@payment_summary.abra_checked_at or length(@accounts) > 1 or
+              is_nil(@group_summary.outstanding)
+          }
+          class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs"
+        >
           <p :if={!@payment_summary.abra_checked_at} class="text-primary-400">
             Úhrady ABRA neověřeny.
           </p>
@@ -1805,16 +1836,6 @@ defmodule CozyCheckoutWeb.BillingLive.Booking do
           <p :if={is_nil(@group_summary.outstanding)} id="booking-total-outstanding">
             Zůstatek celého pobytu zatím nelze určit pro všechny plátce.
           </p>
-          <button
-            :if={@abra_payments_enabled?}
-            id="check-abra-payments"
-            type="button"
-            class="btn btn-xs"
-            phx-click="check-abra-payments"
-            phx-disable-with="Zařazuji…"
-          >
-            Ověřit úhrady
-          </button>
         </div>
       </footer>
     </Layouts.app>

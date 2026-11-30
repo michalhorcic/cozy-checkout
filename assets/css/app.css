@@ -484,7 +484,7 @@ h1, h2, h3, h4, h5, h6,
   padding-bottom: max(.75rem, env(safe-area-inset-bottom));
 }
 
-.billing-info { position: relative; display: inline-block; vertical-align: middle; }
+.billing-info { position: relative; display: inline-block; flex-shrink: 0; vertical-align: middle; }
 .billing-info > summary::-webkit-details-marker { display: none; }
 .billing-info-content {
   position: absolute;
