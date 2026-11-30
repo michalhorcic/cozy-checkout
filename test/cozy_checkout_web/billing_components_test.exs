@@ -17,6 +17,21 @@ defmodule CozyCheckoutWeb.BillingComponentsTest do
     :ok
   end
 
+  test "document info renders before any ABRA transfer or payment check exists" do
+    for kind <- ["advance", "final", "tax_receipt", "correction"] do
+      html =
+        render_component(&BillingComponents.document_info/1,
+          document: %{id: "new-#{kind}", kind: kind}
+        )
+
+      doc = LazyHTML.from_fragment(html)
+      assert Enum.count(LazyHTML.query(doc, "summary[aria-label]")) == 1
+
+      assert LazyHTML.query(doc, ".billing-info-content") |> LazyHTML.text() =~
+               "Přenos do ABRA není evidován."
+    end
+  end
+
   test "a document combines payment provenance and both transfers into one icon" do
     document = %{id: "combined-doc", kind: "advance"}
     statuses = Enum.map(["document", "payment"], &%{category: &1, state: "synced", error: nil})

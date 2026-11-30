@@ -84,7 +84,7 @@ defmodule CozyCheckoutWeb.BillingComponents do
           status.state
         )}
       </p>
-      <p :if={@statuses == [] and (@show_info or @document.kind != "tax_receipt")}>
+      <p :if={@statuses == []}>
         Přenos do ABRA není evidován.
       </p>
     </.billing_info>
