@@ -79,13 +79,13 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
 
   defp apply_action(socket, :edit, %{"id" => id}) do
     socket
-    |> assign(:page_title, "Edit Booking")
+    |> assign(:page_title, "Upravit rezervaci")
     |> assign(:booking, Bookings.get_booking!(id))
   end
 
   defp apply_action(socket, :new, _params) do
     socket
-    |> assign(:page_title, "New Booking")
+    |> assign(:page_title, "Nová rezervace")
     |> assign(:booking, %Booking{})
   end
 
@@ -266,7 +266,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
       main_class="px-4 py-6 sm:px-6"
       content_class="w-full"
     >
-      <div id="bookings-page" class="mx-auto w-full">
+      <div :if={@live_action not in [:new, :edit]} id="bookings-page" class="mx-auto w-full">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <.link
@@ -737,23 +737,25 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
             booking={@bank_booking}
           />
         </.modal>
-
-        <.modal
-          :if={@live_action in [:new, :edit]}
-          id="booking-modal"
-          show
-          on_cancel={JS.patch(build_path_with_params(~p"/admin/bookings", @current_params))}
-        >
-          <.live_component
-            module={CozyCheckoutWeb.BookingLive.FormComponent}
-            id={@booking.id || :new}
-            title={@page_title}
-            action={@live_action}
-            booking={@booking}
-            patch={build_path_with_params(~p"/admin/bookings", @current_params)}
-          />
-        </.modal>
       </div>
+      <section
+        :if={@live_action in [:new, :edit]}
+        id="booking-editor-page"
+        class="mx-auto max-w-3xl rounded-xl bg-white p-4 sm:p-6"
+      >
+        <.link
+          patch={build_path_with_params(~p"/admin/bookings", @current_params)}
+          class="link mb-4 inline-block"
+        >← Zpět na rezervace</.link>
+        <.live_component
+          module={CozyCheckoutWeb.BookingLive.FormComponent}
+          id={@booking.id || :new}
+          title={@page_title}
+          action={@live_action}
+          booking={@booking}
+          patch={build_path_with_params(~p"/admin/bookings", @current_params)}
+        />
+      </section>
     </Layouts.app>
     """
   end
