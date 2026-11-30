@@ -32,7 +32,10 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     assert has_element?(view, "#billing-action-documents[aria-selected=true].btn-primary")
     assert has_element?(view, "#billing-action-content > #billing-payment-panel[hidden]")
-    assert has_element?(view, "#billing-summary-footer #payer-financial-summary")
+    assert has_element?(view, "#billing-summary-footer.fixed.bottom-0 #payer-financial-summary")
+    refute has_element?(view, "#billing-workspace #billing-summary-footer")
+    assert has_element?(view, "#calculation-options #billing-pricing-info")
+    refute has_element?(view, "#calculation-options[open]")
     view |> element("#billing-action-payment") |> render_click()
     assert has_element?(view, "#billing-action-payment[aria-selected=true].btn-primary")
     refute has_element?(view, "#billing-payment-panel[hidden]")
@@ -59,7 +62,13 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     item = Enum.find(Billing.calculation(booking.id).items, &(&1.name == "Dospělí"))
     row = "#billing-item-#{item.id}"
-    assert has_element?(view, "#{row} button[phx-click=remove-item][aria-label]")
+
+    assert has_element?(
+             view,
+             "#{row} .billing-line-grid > button.billing-line-delete[phx-click=remove-item][aria-label]"
+           )
+
+    refute has_element?(view, "#{row} .billing-line-name button[phx-click=remove-item]")
     refute has_element?(view, "#{row} details button[phx-click=remove-item]")
     view |> element("#{row} button[phx-click=remove-item]") |> render_click()
     assert has_element?(view, row, "Bude odstraněno po uložení")

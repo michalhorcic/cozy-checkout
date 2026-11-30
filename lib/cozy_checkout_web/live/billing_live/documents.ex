@@ -224,7 +224,14 @@ defmodule CozyCheckoutWeb.BillingLive.Documents do
               </thead><tbody>
                 <tr :for={doc <- @documents}>
                   <td>
-                    <.link class="link" navigate={~p"/admin/billing/documents/#{doc.id}"}>{doc.number}</.link>
+                    <div class="flex items-center gap-1">
+                      <.link class="link" navigate={~p"/admin/billing/documents/#{doc.id}"}>{doc.number}</.link>
+                      <CozyCheckoutWeb.BillingComponents.document_info
+                        document={doc}
+                        statuses={Map.get(@abra_transfers, doc.id, [])}
+                        payment_status={Map.get(@abra_payments, doc.id)}
+                      />
+                    </div>
                   </td><td>{Billing.kind_label(doc.kind)}</td><td>
                     {doc.snapshot["customer"]["name"]}
                   </td><td>{Presentation.date(doc.issued_on)}</td><td>
@@ -234,9 +241,11 @@ defmodule CozyCheckoutWeb.BillingLive.Documents do
                   </td><td>
                     <CozyCheckoutWeb.BillingComponents.abra_payment_status
                       :if={Map.has_key?(@abra_payments, doc.id)}
+                      show_info={false}
                       status={@abra_payments[doc.id]}
                     />
                     <CozyCheckoutWeb.BillingComponents.abra_status
+                      show_info={false}
                       document={doc}
                       statuses={Map.get(@abra_transfers, doc.id, [])}
                     />

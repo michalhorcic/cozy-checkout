@@ -930,9 +930,18 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
         ]}
       >
         <div class={["border-b border-secondary-200 bg-secondary-50 px-4 py-3"]}>
-          <p id={"booking-billing-heading-#{@booking.id}"} class={["font-semibold"]}>
-            {BookingSummary.label(@summary.state)}
-          </p>
+          <div class="flex items-center gap-1">
+            <p id={"booking-billing-heading-#{@booking.id}"} class={["font-semibold"]}>
+              {BookingSummary.label(@summary.state)}
+            </p>
+
+            <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
+              :if={@summary.abra_checked_at}
+              id={"booking-freshness-#{@booking.id}"}
+              checked_at={@summary.abra_checked_at}
+              error={@summary.abra_error}
+            />
+          </div>
           <p :if={@summary.final_number} class={["mt-1 break-all font-mono text-xs text-primary-400"]}>
             {@summary.final_number}
           </p>
@@ -962,12 +971,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
               {CozyCheckoutWeb.CurrencyHelper.format_currency(Decimal.abs(@summary.outstanding))}
             </span>
           </p>
-          <CozyCheckoutWeb.BillingComponents.abra_balance_freshness
-            :if={@summary.abra_checked_at}
-            id={"booking-freshness-#{@booking.id}"}
-            checked_at={@summary.abra_checked_at}
-            error={@summary.abra_error}
-          />
+
           <p :if={@summary.abra_account_count > 0} class="text-xs text-primary-400">
             Úhrady ABRA ověřeny pro {@summary.abra_account_count}/{@summary.account_count} plátců.
           </p>
