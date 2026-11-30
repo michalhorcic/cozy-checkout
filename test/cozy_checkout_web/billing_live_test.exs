@@ -1084,7 +1084,7 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     default = Billing.account(booking.id)
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
     tab = "#payer-tab-#{payer.id}"
-    assert has_element?(view, "#billing-calculation #{tab}")
+    assert has_element?(view, "nav[aria-label='Plátci rezervace'] #{tab}")
     assert has_element?(view, "#payer-tab-#{default.id}[aria-pressed='true']")
     assert has_element?(view, "#{tab}[aria-pressed='false']", payer.name)
 
@@ -1141,6 +1141,15 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     conn: conn,
     booking: booking
   } do
+    # Tabs are shown only when there is more than one payer.
+    {:ok, _other_payer} =
+      Billing.save_account(booking.id, %{
+        "name" => "Druhá rodina",
+        "adults" => "1",
+        "infants" => "0",
+        "children" => "0"
+      })
+
     payer = Billing.account(booking.id)
     tab = "#payer-tab-#{payer.id}"
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")
@@ -1188,6 +1197,15 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     conn: conn,
     booking: booking
   } do
+    # Tabs are shown only when there is more than one payer.
+    {:ok, _other_payer} =
+      Billing.save_account(booking.id, %{
+        "name" => "Druhá rodina",
+        "adults" => "1",
+        "infants" => "0",
+        "children" => "0"
+      })
+
     payer = Billing.account(booking.id)
     final = issue!(booking, "final")
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/billing")

@@ -63,7 +63,8 @@ defmodule CozyCheckoutWeb.AbraPaymentStatusLiveTest do
     expected = CozyCheckout.Billing.Presentation.amount(Decimal.sub(calc.total_price, 1000))
     assert has_element?(view, "#payer-financial-summary", "Částečně uhrazeno")
     assert has_element?(view, "#payer-financial-summary", expected)
-    assert has_element?(view, "#booking-total-outstanding", expected)
+    # A single payer uses the main summary; a second identical group total is omitted.
+    refute has_element?(view, "#booking-total-outstanding")
     assert has_element?(view, "#abra-payment-#{doc.id}", "Uhrazeno")
 
     assert has_element?(
