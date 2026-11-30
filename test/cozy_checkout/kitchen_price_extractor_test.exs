@@ -108,6 +108,45 @@ defmodule CozyCheckout.KitchenPriceExtractorTest do
     assert Repo.aggregate(PriceObservation, :count) == 0
   end
 
+  test "an empty catalogue retains unmatched food rows for manual ingredient creation" do
+    doc = price_import_fixture()
+    {:ok, queued} = PriceImports.enqueue(doc.id, doc.revision)
+    data = proposal(%{id: nil})
+    [line] = data["lines"]
+
+    incomplete =
+      Map.merge(line, %{
+        "source_name" => "Neznámá potravina",
+        "quantity" => nil,
+        "line_total" => nil
+      })
+
+    data = Map.put(data, "lines", [line, incomplete])
+
+    Req.Test.expect(__MODULE__, fn conn ->
+      {request, conn} = body(conn)
+      [context | _] = hd(request["input"])["content"]
+      assert Jason.decode!(context["text"])["catalog"] == []
+      completed(conn, data)
+    end)
+
+    assert :ok = run(queued)
+    saved = PriceImports.get!(doc.id)
+    assert saved.state == "review"
+    [retained, uncertain] = saved.draft["lines"]
+    assert retained["ingredient_id"] == nil
+    assert retained["source_name"] == "Smetana"
+    assert retained["quantity"] == "500"
+    assert retained["unit"] == "ml"
+    assert retained["line_total"] == "79.80"
+    refute retained["selected"]
+    assert uncertain["source_name"] == "Neznámá potravina"
+    assert uncertain["quantity"] == nil
+    refute uncertain["selected"]
+    assert Repo.aggregate(PriceObservation, :count) == 0
+    assert CozyCheckout.Recipes.list_ingredients() == []
+  end
+
   test "unknown and archived IDs, nulls, conflicts, uncertain lines and global coupon are never preselected" do
     ingredient = ingredient_fixture(%{base_unit: "l"})
     other = ingredient_fixture(%{base_unit: "l"})

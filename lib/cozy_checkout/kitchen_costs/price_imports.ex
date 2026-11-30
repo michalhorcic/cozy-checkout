@@ -3,7 +3,16 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
   import Ecto.Query
   import Ecto.Changeset
   alias CozyCheckout.{Repo, Recipes, KitchenCosts}
-  alias CozyCheckout.KitchenCosts.{PriceImport, PriceObservation, Purchase, PurchaseLine, Mapping}
+
+  alias CozyCheckout.KitchenCosts.{
+    PriceImport,
+    PriceObservation,
+    Purchase,
+    PurchaseLine,
+    Mapping,
+    PriceExtractor
+  }
+
   alias CozyCheckout.Recipes.Ingredient
 
   @editable ~w(draft review failed)
@@ -177,7 +186,7 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
             error: nil,
             metadata: %{
               "model" => config()[:openai_model],
-              "prompt_version" => 1,
+              "prompt_version" => PriceExtractor.prompt_version(),
               "attempts" => 0
             }
           )

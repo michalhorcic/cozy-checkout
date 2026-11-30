@@ -244,7 +244,10 @@ skladu, účetní doklad ani evidenci celé útraty.
 3. Zkontrolujte datum nákupu, obchod, měnu CZK a relevantní řádky. Nejasné
    datum se nenahrazuje dneškem. Suroviny se hledají sdíleným našeptávačem;
    samotný napsaný text není přiřazení. Novou surovinu lze výslovně založit
-   přímo u řádku, AI katalog nikdy nemění.
+   přímo u řádku, AI katalog nikdy nemění. Potravinové řádky bez shody v katalogu
+   zůstávají v návrhu s prázdným přiřazením, i když je katalog zatím prázdný.
+   **Založit novou surovinu** převezme název z dokladu a zachová množství i cenu;
+   po založení řádek vyberte k uložení.
 4. Uveďte skutečně zakoupené množství a konečnou cenu řádku včetně DPH.
    Dvě balení po 250 ml za 79,80 Kč znamenají 500 ml a cenu 159,60 Kč/l.
    Volitelné údaje o balení musí s množstvím souhlasit. Podporované převody

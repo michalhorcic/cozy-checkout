@@ -174,15 +174,22 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     assert Repo.aggregate(PriceObservation, :count) == 0
   end
 
-  test "searchable ingredient picker and explicit ingredient creation preserve draft amounts", %{
+  test "an unmatched row can create an ingredient and save its original quantity and price", %{
     conn: conn
   } do
-    ingredient = ingredient_fixture(%{base_unit: "l"})
     doc = price_import_fixture()
-    {:ok, _} = PriceImports.save(doc.id, 1, price_draft([price_line(ingredient)]))
+    unmatched = price_line(%{id: nil}, %{"selected" => false})
+    {:ok, _} = PriceImports.save(doc.id, doc.revision, price_draft([unmatched]))
     {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(view, "#price-row-0")
     assert has_element?(view, "#price-line-0_ingredient_id-search")
+    assert has_element?(view, "input[name='price_draft[lines][0][source_name]'][value='Smetana']")
     view |> element("button[phx-click=new_ingredient]") |> render_click()
+
+    assert has_element?(
+             view,
+             "#new-price-ingredient-form input[name='ingredient[name]'][value='Smetana']"
+           )
 
     view
     |> form("#new-price-ingredient-form",
@@ -190,13 +197,23 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     )
     |> render_submit()
 
-    draft = PriceImports.get!(doc.id).draft
-    [row] = draft["lines"]
-    refute row["ingredient_id"] == ingredient.id
+    [row] = PriceImports.get!(doc.id).draft["lines"]
+    assert row["ingredient_id"] not in [nil, ""]
     assert row["quantity"] == "500"
     assert row["line_total"] == "79.80"
     assert row["unit"] == "ml"
+    refute row["selected"]
     assert Repo.aggregate(PriceObservation, :count) == 0
+
+    view
+    |> form("#price-draft-form", price_draft: %{lines: %{"0" => %{selected: "true"}}})
+    |> render_submit()
+
+    [observation] = Repo.all(PriceObservation)
+    assert observation.ingredient_id == row["ingredient_id"]
+    assert observation.ingredient_name == "Nová smetana"
+    assert Decimal.equal?(observation.base_quantity, "0.5")
+    assert Decimal.equal?(observation.line_total, "79.80")
   end
 
   test "new routes and original require admin PIN", %{conn: conn} do
