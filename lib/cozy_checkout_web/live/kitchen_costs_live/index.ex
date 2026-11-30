@@ -1,92 +1,167 @@
 defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
   use CozyCheckoutWeb, :live_view
   alias CozyCheckout.{KitchenCosts, Recipes}
-  alias CozyCheckout.KitchenCosts.{Import, Purchase}
+  alias CozyCheckout.KitchenCosts.PriceImports
   alias CozyCheckout.Recipes.Ingredient
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
+  import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
+  import CozyCheckoutWeb.BillingComponents, only: [billing_info: 1]
   import CozyCheckoutWeb.KitchenComponents, only: [ingredient_picker: 1]
-
-  @receipt_fields ~w(merchant purchased_on document_number total_paid rounding)
-  @line_fields ~w(line_number source_name classification ingredient_id quantity unit package_count package_quantity package_unit line_total confirmed_ingredient_id remember)
 
   @impl true
   def mount(_, _, socket) do
     {:ok,
      socket
-     |> assign(:page_title, "Nákupy kuchyně")
+     |> assign(:page_title, "Nákupy a ceny")
      |> assign(:food_context, %{})
      |> assign(:ingredients, Recipes.list_ingredients())
      |> assign(:ingredient_queries, %{})
      |> assign(:active_ingredient, nil)
      |> assign(:new_ingredient_line, nil)
-     |> assign(:mapping_editor, nil)}
+     |> assign(:error, nil)
+     |> assign(:line_errors, %{})
+     |> assign(:preview, false)
+     |> allow_upload(:receipt,
+       accept: ~w(.pdf .jpg .jpeg .png),
+       max_entries: 1,
+       max_file_size: 10_000_000
+     )}
   end
 
   @impl true
   def handle_params(params, _, socket) do
-    purchase = if params["id"], do: KitchenCosts.get_purchase!(params["id"])
-    attrs = if purchase, do: purchase_attrs(purchase), else: blank_purchase()
+    case socket.assigns.live_action do
+      :review ->
+        PriceImports.reconcile(params["id"])
+        doc = PriceImports.get!(params["id"])
 
-    attrs =
-      if socket.assigns.live_action == :edit,
-        do: Map.put(attrs, "import_id", Ecto.UUID.generate()),
-        else: attrs
-
-    {:noreply,
-     socket
-     |> assign(:purchase, purchase)
-     |> assign(:replaces_id, if(socket.assigns.live_action == :edit, do: purchase.id))
-     |> assign(:purchases, KitchenCosts.list_purchases())
-     |> assign(:mappings, KitchenCosts.list_mappings())
-     |> assign(:unassigned, KitchenCosts.list_unassigned_lines())
-     |> assign(:error, nil)
-     |> assign(:import_form, to_form(%{"json" => ""}, as: :import))
-     |> assign(:import_items, [])
-     |> assign(:warnings, [])
-     |> assign(:discount, "0")
-     |> assign_draft(attrs, true)}
-  end
-
-  @impl true
-  def handle_event("import", %{"import" => %{"json" => json}}, socket) do
-    case Import.parse(json) do
-      {:ok, parsed} ->
-        lines =
-          Enum.map(parsed.attrs["lines"], fn line ->
-            case KitchenCosts.mapping_for(parsed.attrs["merchant"], line["source_name"]) do
-              nil ->
-                line
-
-              mapping ->
-                line
-                |> Map.put("ingredient_id", mapping.ingredient_id)
-                |> Map.put("classification", "ingredient")
-            end
-          end)
-
-        attrs = Map.put(parsed.attrs, "lines", lines)
-
-        attrs =
-          if socket.assigns.replaces_id,
-            do: Map.put(attrs, "import_id", Ecto.UUID.generate()),
-            else: attrs
+        if connected?(socket) and doc.state in ~w(queued processing),
+          do: Process.send_after(self(), {:poll, doc.id}, 2000)
 
         {:noreply,
          socket
-         |> assign(:error, nil)
-         |> assign(:warnings, parsed.warnings)
-         |> assign(:import_items, parsed.items)
-         |> assign(:discount, parsed.shared_discount)
-         |> assign(:import_form, to_form(%{"json" => json}, as: :import))
-         |> assign_draft(attrs, true)}
+         |> assign(:purchase, nil)
+         |> assign(:imports, [])
+         |> assign(:purchases, [])
+         |> assign(:source_doc, PriceImports.source_info!(doc.id))
+         |> load_doc(doc)}
+
+      action ->
+        {:noreply,
+         socket
+         |> assign(:doc, nil)
+         |> assign(:source_doc, nil)
+         |> assign(
+           :purchase,
+           if(action in [:show, :edit], do: KitchenCosts.get_purchase!(params["id"]))
+         )
+         |> assign(:imports, PriceImports.list())
+         |> assign(:purchases, KitchenCosts.list_purchase_headers())}
+    end
+  end
+
+  @impl true
+  def handle_event("upload_validate", _, socket), do: {:noreply, socket}
+
+  def handle_event("upload", _, socket) do
+    results =
+      consume_uploaded_entries(socket, :receipt, fn %{path: path}, entry ->
+        {:ok, PriceImports.upload(File.read!(path), entry.client_name)}
+      end)
+
+    case results do
+      [{:ok, doc}] ->
+        {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-costs/imports/#{doc.id}")}
+
+      [{:error, reason}] ->
+        {:noreply, assign(socket, :error, error(reason))}
+
+      _ ->
+        {:noreply, assign(socket, :error, "Vyberte jeden PDF nebo obrázek.")}
+    end
+  end
+
+  def handle_event("cancel_upload", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :receipt, ref)}
+
+  def handle_event("photo_error", _, socket),
+    do:
+      {:noreply,
+       assign(socket, :error, "Fotku nelze převést. Vyberte JPEG, PNG nebo PDF do 10 MB.")}
+
+  def handle_event("validate", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
+  def handle_event("save_draft", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
+
+  def handle_event("refresh_mappings", _, socket),
+    do:
+      result(
+        socket,
+        PriceImports.refresh_mappings(socket.assigns.doc.id, socket.assigns.doc.revision)
+      )
+
+  def handle_event("extract", _, socket) do
+    response =
+      result(socket, PriceImports.enqueue(socket.assigns.doc.id, socket.assigns.doc.revision))
+
+    if elem(response, 1).assigns.doc.state == "queued",
+      do: Process.send_after(self(), {:poll, socket.assigns.doc.id}, 2000)
+
+    response
+  end
+
+  def handle_event("confirm", %{"price_draft" => attrs}, socket) do
+    case PriceImports.confirm(socket.assigns.doc.id, socket.assigns.doc.revision, attrs,
+           allow_duplicate: attrs["allow_duplicate"] == "true"
+         ) do
+      {:ok, doc} ->
+        {:noreply,
+         socket
+         |> load_doc(doc)
+         |> put_flash(:success, "Vybrané ceny byly uloženy.")}
+
+      {:error, {:line, number, cs}} ->
+        {:noreply,
+         socket
+         |> assign(:attrs, attrs_with_lines(attrs))
+         |> assign(:form, to_form(attrs, as: :price_draft))
+         |> assign(:line_errors, %{number => error(cs)})}
 
       {:error, reason} ->
         {:noreply, assign(socket, :error, error(reason))}
     end
   end
 
-  def handle_event("validate", %{"purchase" => attrs}, socket) do
-    {:noreply, socket |> assign(:error, nil) |> assign_draft(merge_attrs(socket, attrs))}
+  def handle_event("replace", _, socket),
+    do: replacement(socket, PriceImports.replace(socket.assigns.doc.id))
+
+  def handle_event("withdraw", _, socket),
+    do: replacement(socket, PriceImports.replace(socket.assigns.doc.id, :price_import, true))
+
+  def handle_event("replace_legacy", _, socket),
+    do: replacement(socket, PriceImports.replace(socket.assigns.purchase.id, :legacy_purchase))
+
+  def handle_event("withdraw_legacy", _, socket),
+    do:
+      replacement(
+        socket,
+        PriceImports.replace(socket.assigns.purchase.id, :legacy_purchase, true)
+      )
+
+  def handle_event("archive", _, socket) do
+    case PriceImports.archive(socket.assigns.doc.id, socket.assigns.doc.revision) do
+      {:ok, _} -> {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-costs")}
+      {:error, reason} -> {:noreply, assign(socket, :error, error(reason))}
+    end
+  end
+
+  def handle_event("preview", _, socket), do: {:noreply, update(socket, :preview, &(!&1))}
+
+  def handle_event("add_line", _, socket) do
+    lines =
+      socket.assigns.attrs["lines"] ++
+        [%{"selected" => false, "source_name" => "", "unit" => "kg"}]
+
+    save_draft(socket, Map.put(socket.assigns.attrs, "lines", lines))
   end
 
   def handle_event("open_ingredient_search", %{"index" => index}, socket),
@@ -108,331 +183,150 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
       )
       |> assign(:active_ingredient, index)
 
-    if index == "mapping" do
-      {:noreply, assign(socket, :mapping_form, to_form(%{"ingredient_id" => ""}, as: :mapping))}
-    else
-      {:noreply,
-       update_ingredient_line(socket, index, fn line ->
-         line
-         |> Map.put("ingredient_id", "")
-         |> Map.delete("confirmed_ingredient_id")
-         |> Map.put("remember", "false")
-       end)}
-    end
+    update_line(
+      socket,
+      index,
+      &Map.merge(&1, %{"ingredient_id" => "", "selected" => false, "remember" => false})
+    )
   end
 
   def handle_event("select_ingredient", %{"index" => index, "id" => id}, socket) do
-    case Enum.find(socket.assigns.ingredients, &(&1.id == id && is_nil(&1.archived_at))) do
-      nil -> {:noreply, socket}
-      ingredient -> {:noreply, select_ingredient(socket, index, ingredient)}
+    if Enum.any?(socket.assigns.ingredients, &(&1.id == id)) do
+      socket =
+        socket
+        |> assign(:active_ingredient, nil)
+        |> assign(:ingredient_queries, Map.delete(socket.assigns.ingredient_queries, index))
+
+      update_line(socket, index, &Map.merge(&1, %{"ingredient_id" => id, "remember" => false}))
+    else
+      {:noreply, socket}
     end
   end
 
   def handle_event("new_ingredient", %{"index" => index}, socket) do
-    case ingredient_line(socket, index) do
-      nil ->
-        {:noreply, socket}
+    line = Enum.at(socket.assigns.attrs["lines"], String.to_integer(index))
 
-      line ->
-        unit =
-          case line["unit"] do
-            u when u in ["kg", "g"] -> "kg"
-            u when u in ["l", "ml"] -> "l"
-            _ -> "ks"
-          end
+    unit =
+      case line["unit"] do
+        u when u in ["g", "kg"] -> "kg"
+        u when u in ["ml", "l"] -> "l"
+        _ -> "ks"
+      end
 
-        name = socket.assigns.ingredient_queries[index] || line["source_name"] || ""
-
-        {:noreply,
-         socket
-         |> assign(:new_ingredient_line, index)
-         |> assign(:active_ingredient, nil)
-         |> assign(
-           :new_ingredient_form,
-           to_form(Ingredient.changeset(%Ingredient{}, %{name: name, base_unit: unit}))
-         )}
-    end
+    {:noreply,
+     socket
+     |> assign(:new_ingredient_line, index)
+     |> assign(
+       :new_ingredient_form,
+       to_form(Ingredient.changeset(%Ingredient{}, %{name: line["source_name"], base_unit: unit}))
+     )}
   end
 
   def handle_event("close_new_ingredient", _, socket),
     do: {:noreply, assign(socket, :new_ingredient_line, nil)}
 
   def handle_event("save_new_ingredient", %{"ingredient" => attrs}, socket) do
-    index = socket.assigns.new_ingredient_line
-
-    if ingredient_line(socket, index) do
-      case Recipes.create_ingredient(attrs) do
-        {:ok, ingredient} ->
-          {:noreply,
-           socket
-           |> assign(:ingredients, Recipes.list_ingredients())
-           |> select_ingredient(index, ingredient)
-           |> assign(:new_ingredient_line, nil)
-           |> put_flash(:success, "Surovina vytvořena a vybrána v nákupu. Potvrďte přiřazení.")}
-
-        {:error, cs} ->
-          {:noreply, assign(socket, :new_ingredient_form, to_form(cs))}
-      end
+    if editable?(socket.assigns.doc) and socket.assigns.new_ingredient_line do
+      create_ingredient(socket, attrs)
     else
-      {:noreply, assign(socket, :new_ingredient_line, nil)}
+      {:noreply, assign(socket, :error, error(:not_editable))}
     end
   end
 
-  def handle_event("refresh_mappings", _, socket) do
-    attrs =
-      Map.update!(socket.assigns.attrs, "lines", fn lines ->
-        Enum.map(lines, &Map.delete(&1, "confirmed_ingredient_id"))
-      end)
+  defp create_ingredient(socket, attrs) do
+    case Recipes.create_ingredient(attrs) do
+      {:ok, ingredient} ->
+        index = socket.assigns.new_ingredient_line
 
-    {:noreply, socket |> assign(:error, nil) |> assign_draft(attrs, true)}
-  end
-
-  def handle_event("add_line", _, socket) do
-    lines = socket.assigns.attrs["lines"]
-
-    next =
-      Enum.map(lines, &(to_string(&1["line_number"]) |> String.to_integer()))
-      |> Enum.max(fn -> 0 end)
-      |> Kernel.+(1)
-
-    {:noreply,
-     assign_draft(socket, Map.put(socket.assigns.attrs, "lines", lines ++ [blank_line(next)]))}
-  end
-
-  def handle_event("remove_line", %{"index" => index}, socket) do
-    removed = Enum.at(socket.assigns.attrs["lines"], String.to_integer(index))
-
-    socket =
-      if removed,
-        do:
+        socket =
           socket
-          |> assign(
-            :ingredient_queries,
-            Map.delete(socket.assigns.ingredient_queries, to_string(removed["line_number"]))
-          )
-          |> assign(:active_ingredient, nil)
-          |> assign(:new_ingredient_line, nil),
-        else: socket
+          |> assign(:ingredients, Recipes.list_ingredients())
+          |> assign(:new_ingredient_line, nil)
 
-    {:noreply,
-     assign_draft(
-       socket,
-       Map.update!(socket.assigns.attrs, "lines", &List.delete_at(&1, String.to_integer(index)))
-     )}
-  end
+        update_line(socket, index, &Map.put(&1, "ingredient_id", ingredient.id))
 
-  def handle_event("distribute_discount", %{"discount" => %{"amount" => amount}}, socket) do
-    case Import.distribute_discount(socket.assigns.attrs["lines"], amount) do
-      {:ok, lines} ->
-        {:noreply,
-         socket
-         |> assign(:discount, "0")
-         |> assign(:error, nil)
-         |> assign_draft(Map.put(socket.assigns.attrs, "lines", lines))}
-
-      {:error, reason} ->
-        {:noreply, assign(socket, :error, error(reason))}
+      {:error, cs} ->
+        {:noreply, assign(socket, :new_ingredient_form, to_form(cs))}
     end
   end
 
-  def handle_event("discount_applied", _, socket), do: {:noreply, assign(socket, :discount, "0")}
+  @impl true
+  def handle_info({:poll, id}, socket) do
+    if socket.assigns.doc && socket.assigns.doc.id == id do
+      {:ok, status} = PriceImports.reconcile(id)
+      doc = socket.assigns.doc
 
-  def handle_event("save", %{"purchase" => params}, socket) do
-    attrs = merge_attrs(socket, params)
-    discount_applied? = match?({%Decimal{coef: 0}, ""}, Decimal.parse(socket.assigns.discount))
+      socket =
+        if status.revision != doc.revision or status.state != doc.state,
+          do: load_doc(socket, PriceImports.get!(id)),
+          else: socket
 
-    result =
-      if discount_applied?,
-        do:
-          KitchenCosts.confirm_reviewed_purchase(attrs,
-            replaces_id: socket.assigns.replaces_id,
-            allow_duplicate: params["allow_duplicate"] == "true",
-            mapping_versions: socket.assigns.mapping_versions
-          ),
-        else: {:error, "Nejprve vyřešte společnou slevu."}
-
-    case result do
-      {:ok, purchase} ->
-        {:noreply,
-         socket
-         |> put_flash(:success, "Nákup potvrzen.")
-         |> push_navigate(to: ~p"/admin/kitchen-costs/#{purchase.id}")}
-
-      {:error, reason} ->
-        {:noreply, socket |> assign_draft(attrs) |> assign(:error, error(reason))}
+      if status.state in ~w(queued processing), do: Process.send_after(self(), {:poll, id}, 2000)
+      {:noreply, socket}
+    else
+      {:noreply, socket}
     end
   end
 
-  def handle_event("edit_mapping", %{"id" => id}, socket) do
-    mapping = Enum.find(socket.assigns.mappings, &(&1.id == id))
+  defp save_draft(socket, attrs),
+    do:
+      result(socket, PriceImports.save(socket.assigns.doc.id, socket.assigns.doc.revision, attrs))
 
-    {:noreply,
-     socket
-     |> assign(:mapping_editor, mapping)
-     |> assign(:ingredient_queries, Map.delete(socket.assigns.ingredient_queries, "mapping"))
-     |> assign(:active_ingredient, nil)
-     |> assign(:mapping_form, to_form(%{"ingredient_id" => mapping.ingredient_id}, as: :mapping))}
+  defp update_line(socket, index, fun) do
+    lines = List.update_at(socket.assigns.attrs["lines"], String.to_integer(index), fun)
+    save_draft(socket, Map.put(socket.assigns.attrs, "lines", lines))
   end
 
-  def handle_event("save_mapping", %{"mapping" => p}, socket) do
-    m = socket.assigns.mapping_editor
+  defp result(socket, {:ok, doc}), do: {:noreply, load_doc(socket, doc)}
+  defp result(socket, {:error, reason}), do: {:noreply, assign(socket, :error, error(reason))}
 
-    case KitchenCosts.set_mapping(
-           m.merchant_key,
-           m.source_name,
-           p["ingredient_id"],
-           m.lock_version
-         ) do
-      {:ok, _} ->
-        {:noreply,
-         socket
-         |> assign(:mapping_editor, nil)
-         |> assign(:mappings, KitchenCosts.list_mappings())
-         |> put_flash(:success, "Slovník upraven pro další nákupy.")}
+  defp replacement(socket, {:ok, doc}),
+    do: {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-costs/imports/#{doc.id}")}
 
-      {:error, reason} ->
-        {:noreply, assign(socket, :error, error(reason))}
-    end
-  end
+  defp replacement(socket, {:error, reason}),
+    do: {:noreply, assign(socket, :error, error(reason))}
 
-  defp assign_draft(socket, attrs, refresh \\ false) do
-    socket =
-      if refresh,
-        do:
-          socket
-          |> assign(:ingredient_queries, %{})
-          |> assign(:active_ingredient, nil)
-          |> assign(:new_ingredient_line, nil),
-        else: socket
-
-    mappings =
-      Map.new(attrs["lines"], fn line ->
-        {to_string(line["line_number"]),
-         KitchenCosts.mapping_for(attrs["merchant"], line["source_name"])}
-      end)
-
-    versions = KitchenCosts.mapping_versions(attrs)
-
-    versions =
-      if refresh,
-        do: versions,
-        else: Map.merge(versions, Map.get(socket.assigns, :mapping_versions, %{}))
+  defp load_doc(socket, doc) do
+    attrs = Map.put_new(doc.draft, "lines", [])
 
     socket
+    |> assign(:doc, doc)
     |> assign(:attrs, attrs)
-    |> assign(:form, to_form(attrs, as: :purchase))
-    |> assign(:line_mappings, mappings)
-    |> assign(:mapping_versions, versions)
+    |> assign(:form, to_form(attrs, as: :price_draft))
+    |> assign(:error, doc.error)
+    |> assign(:line_errors, %{})
+    |> assign(:configured, PriceImports.configured?())
   end
 
-  defp ingredient_line(socket, index),
-    do: Enum.find(socket.assigns.attrs["lines"], &(to_string(&1["line_number"]) == index))
+  defp attrs_with_lines(attrs), do: Map.update(attrs, "lines", [], &KitchenCosts.review_lines/1)
+  defp editable?(doc), do: doc.state in ~w(draft review failed)
+  defp checked?(v), do: v in [true, "true"]
 
-  defp update_ingredient_line(socket, index, fun) do
-    attrs =
-      Map.update!(socket.assigns.attrs, "lines", fn lines ->
-        Enum.map(lines, fn line ->
-          if to_string(line["line_number"]) == index, do: fun.(line), else: line
-        end)
-      end)
+  defp line_form(line, index),
+    do: to_form(line, as: "price_draft[lines][#{index}]", id: "price-line-#{index}")
 
-    assign_draft(socket, attrs)
-  end
-
-  defp select_ingredient(socket, index, ingredient) do
-    socket =
-      socket
-      |> assign(:ingredient_queries, Map.delete(socket.assigns.ingredient_queries, index))
-      |> assign(:active_ingredient, nil)
-
-    if index == "mapping" do
-      assign(socket, :mapping_form, to_form(%{"ingredient_id" => ingredient.id}, as: :mapping))
+  defp calculated_price(line, ingredients) do
+    with true <- PriceImports.decimal?(line["quantity"]),
+         true <- PriceImports.decimal?(line["line_total"]),
+         ingredient when not is_nil(ingredient) <-
+           Enum.find(ingredients, &(&1.id == line["ingredient_id"])),
+         {:ok, quantity} <-
+           Recipes.to_base(Decimal.new(line["quantity"]), line["unit"], ingredient.base_unit),
+         true <- Decimal.positive?(quantity) do
+      money(Decimal.div(Decimal.new(line["line_total"]), quantity)) <>
+        " / " <> ingredient.base_unit
     else
-      update_ingredient_line(socket, index, fn line ->
-        line
-        |> Map.put("ingredient_id", ingredient.id)
-        |> Map.put("classification", "ingredient")
-        |> Map.delete("confirmed_ingredient_id")
-        |> Map.put("remember", "false")
-      end)
+      _ -> nil
     end
   end
 
-  defp merge_attrs(socket, params) do
-    lines =
-      KitchenCosts.review_lines(params["lines"] || [])
-      |> Enum.map(&Map.take(&1, @line_fields))
-      |> Enum.map(fn line ->
-        if line["classification"] in ["other", "unassigned"],
-          do:
-            line
-            |> Map.put("ingredient_id", "")
-            |> Map.delete("confirmed_ingredient_id")
-            |> Map.put("remember", "false"),
-          else: line
-      end)
-
-    socket.assigns.attrs
-    |> Map.merge(Map.take(params, @receipt_fields))
-    |> Map.put("allow_duplicate", params["allow_duplicate"] || "false")
-    |> Map.put("lines", lines)
-  end
-
-  defp blank_purchase,
-    do: %{
-      "import_id" => Ecto.UUID.generate(),
-      "merchant" => "",
-      "purchased_on" => Date.to_iso8601(Date.utc_today()),
-      "document_number" => "",
-      "currency" => "CZK",
-      "total_paid" => "",
-      "rounding" => "0",
-      "lines" => [blank_line(1)]
-    }
-
-  defp blank_line(number),
-    do: %{
-      "line_number" => number,
-      "source_name" => "",
-      "classification" => "unassigned",
-      "ingredient_id" => "",
-      "quantity" => "",
-      "unit" => "kg",
-      "line_total" => ""
-    }
-
-  defp purchase_attrs(p) do
-    attrs =
-      Map.new(@receipt_fields ++ ~w(import_id currency original_json), fn key ->
-        value = Map.get(p, String.to_existing_atom(key))
-
-        {key,
-         if(is_struct(value, Decimal) or is_struct(value, Date),
-           do: to_string(value),
-           else: value
-         )}
-      end)
-
-    lines =
-      Enum.map(p.lines, fn line ->
-        Map.new(
-          ~w(line_number source_name classification ingredient_id quantity unit package_count package_quantity package_unit line_total),
-          fn key ->
-            v = Map.get(line, String.to_existing_atom(key))
-            {key, if(is_struct(v, Decimal), do: to_string(v), else: v)}
-          end
-        )
-      end)
-
-    Map.put(attrs, "lines", lines)
-  end
-
-  defp proposal(items, number),
-    do:
-      Enum.find(
-        items,
-        &(&1["line_number"] == number or to_string(&1["line_number"]) == to_string(number))
-      )
-
-  defp validation_errors(attrs), do: Purchase.changeset(%Purchase{}, attrs)
+  defp state("draft"), do: "Nový podklad"
+  defp state("queued"), do: "Čeká na čtení"
+  defp state("processing"), do: "Čtení podkladu…"
+  defp state("review"), do: "Ke kontrole"
+  defp state("failed"), do: "Čtení se nezdařilo"
+  defp state("confirmed"), do: "Potvrzené ceny"
+  defp upload_error(:too_large), do: "Soubor je větší než 10 MB."
+  defp upload_error(:not_accepted), do: "Vyberte PDF, JPEG nebo PNG."
+  defp upload_error(_), do: "Nahrání se nezdařilo. Vyberte znovu jeden soubor."
 end

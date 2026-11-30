@@ -7,10 +7,25 @@ defmodule CozyCheckout.KitchenCosts.Reports do
 
   def generate(first, last, booking_id \\ nil) do
     with {:ok, result} <- ShoppingList.generate(first, last, booking_id) do
-      {meals, _cache} =
-        Enum.map_reduce(result.meal_services, %{}, fn service, cache ->
-          {recipes, cache} =
-            Enum.map_reduce(service.recipes, cache, fn recipe, cache ->
+      pairs =
+        for service <- result.meal_services,
+            recipe <- service.recipes,
+            row <-
+              Recipes.Consumption.calculate(
+                [recipe],
+                service.counts.adults,
+                service.counts.children,
+                service.factor
+              ).quantities,
+            not Decimal.equal?(row.quantity, 0),
+            do: {row.id, service.date}
+
+      prices = KitchenCosts.prices_for(pairs)
+
+      meals =
+        Enum.map(result.meal_services, fn service ->
+          recipes =
+            Enum.map(service.recipes, fn recipe ->
               consumption =
                 Recipes.Consumption.calculate(
                   [recipe],
@@ -19,65 +34,61 @@ defmodule CozyCheckout.KitchenCosts.Reports do
                   service.factor
                 )
 
-              {lines, cache} =
-                Enum.map_reduce(
+              lines =
+                Enum.map(
                   Enum.reject(consumption.quantities, &Decimal.equal?(&1.quantity, 0)),
-                  cache,
-                  fn row, cache ->
+                  fn row ->
                     key = {row.id, service.date}
 
-                    price =
-                      Map.get_lazy(cache, key, fn ->
-                        KitchenCosts.price_for(row.id, service.date)
-                      end)
+                    price = Map.fetch!(prices, key)
 
                     cost = if price.unit_price, do: Decimal.mult(row.quantity, price.unit_price)
 
-                    {%{
-                       ingredient_id: row.id,
-                       ingredient_name: row.ingredient.name,
-                       quantity: row.quantity,
-                       unit: row.unit,
-                       cost: cost,
-                       price: price
-                     }, Map.put(cache, key, price)}
+                    %{
+                      ingredient_id: row.id,
+                      ingredient_name: row.ingredient.name,
+                      quantity: row.quantity,
+                      unit: row.unit,
+                      cost: cost,
+                      price: price
+                    }
                   end
                 )
 
-              {%{
-                 id: recipe.id,
-                 name: recipe.name,
-                 base_servings: recipe.base_servings,
-                 source_lines:
-                   Enum.map(recipe.lines, fn line ->
-                     %{
-                       ingredient_id: line.ingredient_id,
-                       ingredient_name: line.ingredient.name,
-                       quantity: line.quantity,
-                       unit: line.unit,
-                       base_unit: line.ingredient.base_unit
-                     }
-                   end),
-                 lines: lines,
-                 known_total: Enum.reduce(lines, Decimal.new(0), &Decimal.add(&1.cost || 0, &2)),
-                 issues: consumption.issues
-               }, cache}
+              %{
+                id: recipe.id,
+                name: recipe.name,
+                base_servings: recipe.base_servings,
+                source_lines:
+                  Enum.map(recipe.lines, fn line ->
+                    %{
+                      ingredient_id: line.ingredient_id,
+                      ingredient_name: line.ingredient.name,
+                      quantity: line.quantity,
+                      unit: line.unit,
+                      base_unit: line.ingredient.base_unit
+                    }
+                  end),
+                lines: lines,
+                known_total: Enum.reduce(lines, Decimal.new(0), &Decimal.add(&1.cost || 0, &2)),
+                issues: consumption.issues
+              }
             end)
 
-          {%{
-             booking_id: service.booking.id,
-             booking_name: service.booking.guest.name,
-             date: service.date,
-             meal_type: service.meal_type,
-             item_id: service.item.id,
-             adults: service.counts.adults,
-             children: service.counts.children,
-             portions: service.counts.total,
-             factor: service.factor,
-             recipes: recipes,
-             known_total: Enum.reduce(recipes, Decimal.new(0), &Decimal.add(&1.known_total, &2)),
-             issues: service.issues
-           }, cache}
+          %{
+            booking_id: service.booking.id,
+            booking_name: service.booking.guest.name,
+            date: service.date,
+            meal_type: service.meal_type,
+            item_id: service.item.id,
+            adults: service.counts.adults,
+            children: service.counts.children,
+            portions: service.counts.total,
+            factor: service.factor,
+            recipes: recipes,
+            known_total: Enum.reduce(recipes, Decimal.new(0), &Decimal.add(&1.known_total, &2)),
+            issues: service.issues
+          }
         end)
 
       menu_issues =

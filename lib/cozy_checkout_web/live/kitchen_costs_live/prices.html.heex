@@ -1,10 +1,13 @@
 <Layouts.app food_section={:costs} food_context={@food_context} flash={@flash} show_header={false}>
   <div class="space-y-6">
-    <h1 class="text-2xl font-bold">Historie a ceny surovin</h1>
-    <.link navigate={~p"/admin/kitchen-costs"} class="text-tertiary-700">Zpět na nákupy</.link>
-    <p>
-      Ceny včetně DPH za základní jednotku k dnešnímu dni. Starší ceny a ruční odhady jsou označené.
-    </p>
+    <.costs_header active={:prices} />
+    <div class="flex items-center gap-2">
+      <h2 class="text-xl font-bold">Ceny a ruční odhady</h2>
+      <.billing_info id="ingredient-prices-info" label="Jak se vybírá cena">
+        Ceny včetně DPH za základní jednotku k dnešku: vážený průměr za 90 dní,
+        pak poslední starší nákupní den a nakonec platný ruční odhad.
+      </.billing_info>
+    </div>
     <p :if={@error} id="price-error" role="alert" class="rounded-lg bg-red-50 p-4 text-red-800">
       {@error}
     </p>
@@ -45,10 +48,11 @@
                 ~p"/admin/kitchen-costs/prices?#{%{ingredient: row.ingredient.id, category: @category, search: @search}}"
               }>{row.ingredient.name}</.link><span :if={row.ingredient.archived_at}> (archiv)</span>
             </td>
-            <td>{money(row.price.unit_price)} / {row.ingredient.base_unit}</td>
+            <td>
+              {if row.price.unit_price, do: money(row.price.unit_price), else: "—"} / {row.ingredient.base_unit}
+            </td>
             <td>
               {source(row.price.source)}
-              <p :for={warning <- row.price.warnings} class="text-xs text-amber-800">{warning}</p>
             </td>
           </tr>
         </tbody>
@@ -60,9 +64,9 @@
       class="space-y-4 rounded-lg border bg-white p-5"
     >
       <h2 class="text-xl font-bold">{@selected.name} — historie nákupních cen</h2>
-      <p :if={@history == []}>Zatím žádný potvrzený nákup.</p>
+      <.price_chart chart={@chart} ingredient={@selected} />
       <div :for={{line, index} <- Enum.with_index(@history)} class="border-b py-3">
-        <.link navigate={~p"/admin/kitchen-costs/#{line.purchase_id}"}>{line.purchase.purchased_on} · {line.purchase.merchant} · {line.source_name}</.link>
+        <.link navigate={price_source_path(line)}>{line.purchase.purchased_on} · {line.purchase.merchant} · {line.source_name}</.link>
         <p>
           {number(line.base_quantity)} {line.base_unit} · {money(line.line_total)} · {money(
             unit_price(line)
@@ -80,18 +84,20 @@
         phx-submit="manual_price"
         class="space-y-3 border-t pt-4"
       >
-        <h3 class="font-bold">Datovaný ruční odhad ceny</h3>
-        <p class="text-sm">
-          Použije se jen bez předchozího nákupu. Nový odhad přidejte s novým datem platnosti.
-        </p>
+        <div class="flex items-center gap-2">
+          <h3 class="font-bold">Ruční odhad</h3>
+          <.billing_info id="manual-price-info" label="Kdy se použije ruční odhad">
+            Použije se jen bez předchozího nákupu. Nový odhad přidejte s novým datem platnosti.
+          </.billing_info>
+        </div>
         <.input field={@manual_form[:valid_from]} type="date" label="Platí od" required />
         <.input
           field={@manual_form[:unit_price]}
-          label={"Cena s DPH v CZK za 1 #{@selected.base_unit}"}
+          label={"Cena s DPH (Kč) / #{@selected.base_unit}"}
           required
         />
-        <.input field={@manual_form[:note]} label="Podklad / poznámka k odhadu" required />
-        <button class="btn btn-primary">Uložit označený odhad</button>
+        <.input field={@manual_form[:note]} label="Poznámka" required />
+        <button class="btn btn-primary">Uložit odhad</button>
       </.form>
     </section>
   </div>

@@ -12,6 +12,9 @@
 Následující plán a záznamy zachovávají historii realizace. Tehdejší pokyny
 ponechat změny ve větvi a neslučovat PR již nepopisují aktuální stav.
 
+Od 30. 11. 2026 nový příjem cen nahrazuje [samostatný upload PDF/fotek a výběr cen](2026-11-30-ai-ceny-surovin-z-nakupu.md).
+Původní JSON postup níže zachovává historii; aktuální obsluha je v návodu ke stravování.
+
 ## Cíl a rozsah
 
 Vytvořit samostatný modul **Nákupy a náklady kuchyně**, který eviduje položkové

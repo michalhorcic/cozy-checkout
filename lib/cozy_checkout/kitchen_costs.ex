@@ -94,12 +94,21 @@ defmodule CozyCheckout.KitchenCosts do
   end
 
   def mapping_versions(attrs) do
-    Map.new(review_lines(attrs["lines"] || []), fn line ->
-      mapping = mapping_for(attrs["merchant"], line["source_name"])
+    merchant = normalize_purchase_name(attrs["merchant"])
 
-      {{normalize_purchase_name(attrs["merchant"]), normalize_purchase_name(line["source_name"])},
-       mapping && mapping.lock_version}
-    end)
+    names =
+      review_lines(attrs["lines"] || [])
+      |> Enum.map(&normalize_purchase_name(&1["source_name"]))
+      |> Enum.uniq()
+
+    mappings =
+      Repo.all(
+        from m in Mapping,
+          where: m.merchant_key == ^merchant and m.source_key in ^names and is_nil(m.archived_at)
+      )
+      |> Map.new(&{&1.source_key, &1.lock_version})
+
+    Map.new(names, &{{merchant, &1}, mappings[&1]})
   end
 
   @doc "Explicit dictionary edit; expected_version is nil for a previously unknown name."
@@ -190,25 +199,20 @@ defmodule CozyCheckout.KitchenCosts do
   def review_lines(lines) when is_map(lines),
     do: lines |> Enum.sort_by(fn {key, _} -> String.to_integer(key) end) |> Enum.map(&elem(&1, 1))
 
-  def price_history(ingredient_id) do
-    Repo.all(
-      from l in PurchaseLine,
-        join: p in subquery(current_purchases()),
-        on: p.id == l.purchase_id,
-        where: l.ingredient_id == ^ingredient_id,
-        order_by: [desc: p.purchased_on, asc: l.line_number],
-        preload: :purchase
-    )
-  end
+  defdelegate price_history(id), to: CozyCheckout.KitchenCosts.Prices, as: :history
 
   def recipe_cost(recipe, date, factor) do
-    adult =
-      recipe |> then(&Recipes.Consumption.calculate([&1], 1, 0, factor)) |> cost_consumption(date)
+    adult = Recipes.Consumption.calculate([recipe], 1, 0, factor)
+    child = Recipes.Consumption.calculate([recipe], 0, 1, factor)
 
-    child =
-      recipe |> then(&Recipes.Consumption.calculate([&1], 0, 1, factor)) |> cost_consumption(date)
+    prices =
+      prices_for(
+        for row <- adult.quantities ++ child.quantities,
+            not Decimal.equal?(row.quantity, 0),
+            do: {row.id, date}
+      )
 
-    %{adult: adult, child: child}
+    %{adult: cost_consumption(adult, date, prices), child: cost_consumption(child, date, prices)}
   end
 
   def get_purchase!(id), do: Purchase |> Repo.get!(id) |> Repo.preload(:lines)
@@ -217,6 +221,15 @@ defmodule CozyCheckout.KitchenCosts do
   def list_purchases do
     Repo.all(
       from p in Purchase, order_by: [desc: p.purchased_on, desc: p.inserted_at], preload: :lines
+    )
+  end
+
+  def list_purchase_headers do
+    Repo.all(
+      from p in Purchase,
+        order_by: [desc: p.purchased_on, desc: p.inserted_at],
+        limit: 100,
+        select: map(p, [:id, :merchant, :purchased_on, :total_paid, :replaces_id])
     )
   end
 
@@ -251,117 +264,23 @@ defmodule CozyCheckout.KitchenCosts do
     end
   end
 
-  @doc "90 inclusive calendar days; falls back to latest earlier purchase day, then dated estimate."
-  def price_for(ingredient_id, %Date{} = date) do
-    ingredient = Recipes.get_ingredient!(ingredient_id)
-    first = Date.add(date, -89)
-    query = price_lines(ingredient_id, date)
-    window = Repo.all(from [l, p] in query, where: p.purchased_on >= ^first)
+  @doc "90 inclusive calendar days, older purchase day, then dated estimate."
+  def price_for(id, date), do: Map.fetch!(prices_for([{id, date}]), {id, date})
+  defdelegate prices_for(pairs), to: CozyCheckout.KitchenCosts.Prices, as: :for_pairs
 
-    case window do
-      [] -> older_or_manual(query, ingredient, date)
-      lines -> purchase_price(lines, "weighted_average", [])
-    end
-  end
-
-  @doc """
-  Aggregate prices for an already loaded catalogue, using at most three queries.
-  This overview omits source lines; use price_for/2 for the full calculation trail.
-  """
-  def price_summaries([], %Date{}), do: %{}
-
-  def price_summaries(ingredients, %Date{} = date) do
-    ids = Enum.map(ingredients, & &1.id)
-    first = Date.add(date, -89)
-
-    recent =
-      purchase_totals(ids, date)
-      |> where([_l, p], p.purchased_on >= ^first)
-      |> Repo.all()
-      |> Map.new(&{&1.ingredient_id, &1})
-
-    older_ids = Enum.reject(ids, &Map.has_key?(recent, &1))
-
-    older =
-      if older_ids == [] do
-        %{}
-      else
-        latest =
-          from l in PurchaseLine,
-            join: p in subquery(current_purchases()),
-            on: p.id == l.purchase_id,
-            where: l.ingredient_id in ^older_ids and p.purchased_on < ^first,
-            group_by: l.ingredient_id,
-            select: %{ingredient_id: l.ingredient_id, purchased_on: max(p.purchased_on)}
-
-        purchase_totals(older_ids, date)
-        |> join(:inner, [l, p], last in subquery(latest),
-          on: last.ingredient_id == l.ingredient_id and last.purchased_on == p.purchased_on
-        )
-        |> Repo.all()
-        |> Map.new(&{&1.ingredient_id, &1})
-      end
-
-    manual_ids = Enum.reject(older_ids, &Map.has_key?(older, &1))
-
-    manual =
-      if manual_ids == [],
-        do: %{},
-        else:
-          Repo.all(
-            from m in ManualPrice,
-              where:
-                m.ingredient_id in ^manual_ids and m.valid_from <= ^date and is_nil(m.archived_at),
-              distinct: m.ingredient_id,
-              order_by: [asc: m.ingredient_id, desc: m.valid_from]
-          )
-          |> Map.new(&{&1.ingredient_id, &1})
-
-    Map.new(ingredients, fn ingredient ->
-      price =
-        cond do
-          totals = recent[ingredient.id] ->
-            summary_price(totals, ingredient, "weighted_average", [])
-
-          totals = older[ingredient.id] ->
-            summary_price(totals, ingredient, "older_purchase", older_price_warnings(ingredient))
-
-          true ->
-            manual_price_result(manual[ingredient.id], ingredient) |> Map.delete(:lines)
-        end
-
-      {ingredient.id, price}
-    end)
-  end
-
-  defp purchase_totals(ids, date) do
-    from l in PurchaseLine,
-      join: p in subquery(current_purchases()),
-      on: p.id == l.purchase_id,
-      where: l.ingredient_id in ^ids and p.purchased_on <= ^date,
-      group_by: l.ingredient_id,
-      select: %{
-        ingredient_id: l.ingredient_id,
-        quantity: sum(l.base_quantity),
-        total: sum(l.line_total)
-      }
-  end
-
-  defp summary_price(totals, ingredient, source, warnings),
-    do: %{
-      unit_price: Decimal.div(totals.total, totals.quantity),
-      quantity: totals.quantity,
-      total: totals.total,
-      unit: ingredient.base_unit,
-      source: source,
-      warnings: warnings
-    }
-
-  defp older_price_warnings(ingredient),
-    do: ["Cena #{ingredient.name} pochází z nákupu staršího než 90 dní"]
+  defdelegate price_summaries(ingredients, date),
+    to: CozyCheckout.KitchenCosts.Prices,
+    as: :summaries
 
   @doc "Adds costs to Recipes.Consumption output; missing prices keep the known subtotal incomplete."
   def cost_consumption(consumption, %Date{} = date) do
+    pairs =
+      for row <- consumption.quantities, not Decimal.equal?(row.quantity, 0), do: {row.id, date}
+
+    cost_consumption(consumption, date, prices_for(pairs))
+  end
+
+  defp cost_consumption(consumption, date, prices) do
     rows =
       Enum.map(consumption.quantities, fn row ->
         zero? = Decimal.equal?(row.quantity, 0)
@@ -375,7 +294,7 @@ defmodule CozyCheckout.KitchenCosts do
               lines: [],
               warnings: []
             },
-            else: price_for(row.id, date)
+            else: Map.fetch!(prices, {row.id, date})
 
         cost =
           cond do
@@ -404,85 +323,11 @@ defmodule CozyCheckout.KitchenCosts do
     from p in Purchase,
       left_join: replacement in Purchase,
       on: replacement.replaces_id == p.id,
-      where: is_nil(replacement.id)
-  end
-
-  defp price_lines(ingredient_id, date) do
-    from l in PurchaseLine,
-      join: p in subquery(current_purchases()),
-      on: p.id == l.purchase_id,
-      where: l.ingredient_id == ^ingredient_id and p.purchased_on <= ^date,
-      order_by: [asc: p.purchased_on, asc: l.id],
-      select: %{
-        line_id: l.id,
-        purchase_id: p.id,
-        purchased_on: p.purchased_on,
-        quantity: l.base_quantity,
-        total: l.line_total,
-        unit: l.base_unit
-      }
-  end
-
-  defp older_or_manual(query, ingredient, date) do
-    latest =
-      query
-      |> exclude(:select)
-      |> exclude(:order_by)
-      |> select([l, p], max(p.purchased_on))
-      |> Repo.one()
-
-    if latest do
-      lines = Repo.all(from [l, p] in query, where: p.purchased_on == ^latest)
-
-      purchase_price(lines, "older_purchase", older_price_warnings(ingredient))
-    else
-      manual =
-        Repo.one(
-          from m in ManualPrice,
-            where:
-              m.ingredient_id == ^ingredient.id and m.valid_from <= ^date and
-                is_nil(m.archived_at),
-            order_by: [desc: m.valid_from],
-            limit: 1
-        )
-
-      manual_price_result(manual, ingredient)
-    end
-  end
-
-  defp manual_price_result(nil, ingredient),
-    do: %{
-      unit_price: nil,
-      unit: ingredient.base_unit,
-      source: "missing",
-      lines: [],
-      warnings: ["Chybí cena: #{ingredient.name}"]
-    }
-
-  defp manual_price_result(manual, ingredient),
-    do: %{
-      unit_price: manual.unit_price,
-      unit: manual.base_unit,
-      source: "manual_estimate",
-      valid_from: manual.valid_from,
-      manual_price_id: manual.id,
-      lines: [],
-      warnings: ["Ruční odhad ceny: #{ingredient.name}"]
-    }
-
-  defp purchase_price(lines, source, warnings) do
-    quantity = Enum.reduce(lines, Decimal.new(0), &Decimal.add(&1.quantity, &2))
-    total = Enum.reduce(lines, Decimal.new(0), &Decimal.add(&1.total, &2))
-
-    %{
-      unit_price: Decimal.div(total, quantity),
-      unit: hd(lines).unit,
-      source: source,
-      quantity: quantity,
-      total: total,
-      lines: lines,
-      warnings: warnings
-    }
+      left_join: price_replacement in CozyCheckout.KitchenCosts.PriceImport,
+      on:
+        price_replacement.replaces_purchase_id == p.id and
+          not is_nil(price_replacement.confirmed_at),
+      where: is_nil(replacement.id) and is_nil(price_replacement.id)
   end
 
   defp snapshot_lines(cs) do
@@ -537,7 +382,11 @@ defmodule CozyCheckout.KitchenCosts do
       is_nil(purchase) ->
         Repo.rollback(:purchase_not_found)
 
-      Repo.exists?(from p in Purchase, where: p.replaces_id == ^id) ->
+      Repo.exists?(from p in Purchase, where: p.replaces_id == ^id) or
+          Repo.exists?(
+            from p in CozyCheckout.KitchenCosts.PriceImport,
+              where: p.replaces_purchase_id == ^id and not is_nil(p.confirmed_at)
+          ) ->
         Repo.rollback(:already_replaced)
 
       true ->

@@ -228,3 +228,9 @@ config :cozy_checkout, :incoming_documents,
   openai_api_key: System.get_env("OPENAI_API_KEY"),
   openai_model: System.get_env("INCOMING_DOCUMENTS_OPENAI_MODEL"),
   batch_max_files: String.to_integer(System.get_env("INCOMING_DOCUMENTS_BATCH_MAX_FILES", "50"))
+
+# Ingredient prices are independent of incoming accounting documents and ABRA.
+config :cozy_checkout, :kitchen_price_imports,
+  enabled: System.get_env("KITCHEN_PRICE_IMPORTS_ENABLED", "false") == "true",
+  openai_api_key: System.get_env("OPENAI_API_KEY"),
+  openai_model: System.get_env("KITCHEN_PRICES_OPENAI_MODEL")

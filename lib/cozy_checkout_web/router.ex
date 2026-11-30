@@ -50,8 +50,7 @@ defmodule CozyCheckoutWeb.Router do
     get "/incoming-documents/:id/original", IncomingDocumentController, :show
     get "/incoming-documents/:id/draft.xml", IncomingDocumentController, :xml
     get "/billing/documents/:id/pdf", BillingDocumentController, :show
-    get "/kitchen-costs/catalog.json", KitchenCostsController, :catalog
-    get "/kitchen-costs/contract/:file", KitchenCostsController, :contract
+    get "/kitchen-costs/imports/:id/original", KitchenPriceImportController, :show
 
     import Phoenix.LiveDashboard.Router
 
@@ -181,6 +180,7 @@ defmodule CozyCheckoutWeb.Router do
       live "/kitchen-shopping/print", ShoppingLive.Index, :print
       live "/kitchen-costs", KitchenCostsLive.Index, :index
       live "/kitchen-costs/new", KitchenCostsLive.Index, :new
+      live "/kitchen-costs/imports/:id", KitchenCostsLive.Index, :review
       live "/kitchen-costs/prices", KitchenCostsLive.Prices, :index
       live "/kitchen-costs/reports", KitchenCostsLive.Reports, :index
       live "/kitchen-costs/reports/:id", KitchenCostsLive.Reports, :show

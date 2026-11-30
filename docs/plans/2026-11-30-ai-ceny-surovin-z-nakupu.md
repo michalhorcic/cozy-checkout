@@ -1,6 +1,6 @@
 # Ceny surovin z nákupů přes OpenAI
 
-- Stav: **návrh k implementaci; rozsah vyjasněn, implementace nezahájena**
+- Stav: **implementováno ve větvi; čeká na ověření CI uživatelem a provozní pilot**
 - Vytvořeno a aktualizováno: 2026-11-30
 - Ověřený základ: `origin/main`, commit `1b135ac` (PR #160).
 - Zadání: samostatně nahrávat relevantní nákupy jako PDF nebo fotky; OpenAI
@@ -317,22 +317,22 @@ dotazy; filtr a hledání již načteného přehledu se mají dál obejít bez S
 
 ## Postup realizace pro dalšího agenta
 
-- [ ] Znovu fetch `origin/main`, porovnat tento audit s aktuálním kódem a založit
+- [x] Znovu fetch `origin/main`, porovnat tento audit s aktuálním kódem a založit
   implementační větev. Zkontrolovat reference starých zapisovacích funkcí
   a testovacích fixtures; nepřenášet uživatelské lokální změny.
-- [ ] Přidat dvě tabulky, constraints, samostatný context pro koncepty
+- [x] Přidat dvě tabulky, constraints, samostatný context pro koncepty
   a atomické potvrzení výběru; nejprve ověřit cenový tok bez živého API.
-- [ ] Zavést jednotné cenové dotazy nad novými i starými zdroji, historii,
+- [x] Zavést jednotné cenové dotazy nad novými i starými zdroji, historii,
   bezpečné opravy a ochranu jednotek v `Recipes`. Zachovat regresní čísla.
-- [ ] Nahradit schválené N+1 v příjmu i cenových kalkulacích; přidat měření
+- [x] Nahradit schválené N+1 v příjmu i cenových kalkulacích; přidat měření
   počtu dotazů přes existující `QueryRecorder`.
-- [ ] Přidat vlastní schema/prompt, `Req` klient, Oban worker, oddělenou
+- [x] Přidat vlastní schema/prompt, `Req` klient, Oban worker, oddělenou
   konfiguraci a obnovu přerušených běhů. Veškeré HTTP testovat přes `Req.Test`.
-- [ ] Přidat upload PDF/fotek, chráněný náhled/download, trvalý editor
+- [x] Přidat upload PDF/fotek, chráněný náhled/download, trvalý editor
   návrhů, výběr řádků a jediné potvrzení. Využít sdílené komponenty a layout.
-- [ ] Přepnout hlavní obrazovku na nový tok, zpřístupnit historické podklady,
+- [x] Přepnout hlavní obrazovku na nový tok, zpřístupnit historické podklady,
   odstranit aktivní závislost na ChatGPT/JSON a starý zápisový proces.
-- [ ] Aktualizovat `docs/features/CATERING.md`, konfiguraci/nasazení a stav
+- [x] Aktualizovat `docs/features/CATERING.md`, konfiguraci/nasazení a stav
   tohoto plánu. Původní plán zachovat jako historii s odkazem na náhradu.
 - [ ] Projít CI dle pravidel níže a udělat samostatný pilot na skutečných
   relevantních účtenkách; neoznačit odhad nákladovosti za skladovou spotřebu.
@@ -391,26 +391,33 @@ Nemazat potvrzené zdroje kvůli úklidu opuštěných konceptů. Nepřebírat d
 binární data, plné odpovědi, osobní údaje ani klíče. `store: false` nenahrazuje
 ověření nastavení zpracování dat poskytovatelem, pokud je později potřeba.
 
-## Průběh a předání dalšímu chatu
+## Průběh implementace a předání
 
-- Hotovo: audit uvedených kontextů, UI, migrací, testů a existujícího OpenAI
-  klienta; vyjasněn výběrový rozsah a schváleny obě skupiny N+1 oprav.
-  Doplněn požadavek na PDF a fotky z telefonu. Uložen pouze plán a jeho rozcestník.
-- Zbývá: všechny implementační kroky a pilot; žádný nový runtime kód ani
-  migrace v tomto plánovacím chatu nevznikly.
-- Otevřené provozní body: konkrétní telefon/formát fotek, nutnost více fotek
-  jedné účtenky a vhodný model ověřit pilotem. Nejsou důvodem spojit modul
-  s účetním vytěžováním nebo blokovat základní PDF/JPEG/PNG postup.
-- Ověření tohoto dokumentu: lokální testy nebyly spuštěny; výsledky CI
-  ověří uživatel. Kontrola `MIX_ENV=test mix format --check-formatted`
-  prošla na dostupném Homebrew Elixir 1.20.5 / OTP 29.1.3. Pinned toolchain
-  Elixir 1.20.4 / OTP 29.1 není lokálně dostupný; formátování proto nebylo
-  ověřeno shodným toolchainem jako CI. Kontrola lokálních Markdown odkazů
-  a `git diff --check` prošly. Změny jsou pouze dokumentační.
-- Nejbližší další krok: přečíst tento plán a aktuální `AGENTS.md`, ověřit
-  změny na `origin/main` od `1b135ac`, poté implementovat datový a potvrzovací
-  tok výběrových cen s regresními testy; teprve potom připojit OpenAI a upload.
-
-Pro nový chat: „Přečti plán `docs/plans/2026-11-30-ai-ceny-surovin-z-nakupu.md`,
-ověř současný kód a implementuj samostatné načítání vybraných cen z PDF/fotek.
-Zachovej historii, cenová pravidla a oddělení od účetních dokladů.“
+- Implementováno na základě `origin/main` (`bfd5224`) ve větvi
+  `feat/ai-ingredient-prices`: dva nové datové modely, transakční výběr,
+  revize, neměnné opravy a stažení včetně přechodu ze starých nákupů.
+- Společný SQL view zachovává původní vážení a fallbacky; dávková cenová
+  vrstva načítá nejvýše 500 dvojic surovina–datum na tři dotazy s úplnými
+  zdroji. Recept sdílí ceny pro dospělé a děti, report je načítá společně.
+  Cenový přehled zachovává limit tří souhrnných dotazů.
+- Nový editor průběžně ukládá koncept, používá vyhledávací picker a jedno
+  konečné potvrzení. Originál je soukromý a opravy na něj odkazují přímo,
+  bez kopírování binárních dat nebo dotazů po řetězci všech předchozích verzí.
+- Vlastní Responses API schéma, Oban fronta, maximálně tři pokusy přechodných
+  chyb a obnova terminálních i osiřelých jobů jsou nezávislé na účetním modulu.
+  Čistá příprava obrazových/PDF vstupů je sdílená v `ReceiptSourceImages`;
+  původní účetní entry point deleguje a zachovává svůj kontrakt.
+- JPEG/PNG/PDF zůstávají v originální kvalitě. Volitelný HEIC převod je
+  bez zmenšení a výsledný JPEG má v názvu `-prevedeno`; plná podpora HEIC
+  vyžaduje pilot na konkrétním telefonu. Více samostatných fotek není součástí v1.
+- Doplněny regresní testy výběru, cenových zdrojů, souběhu na oddělených DB
+  spojeních, počtů SQL, Responses API přes `Req.Test` a nového LiveView.
+  Staré finanční testy a legacy parser zůstávají. Původní JSON formulář
+  nahradily scénáře uploadu a nového výběru.
+- Ověření: dostupný pinned Elixir 1.20.4 / OTP 29.1; kompilace s
+  `--warnings-as-errors`, projektový formatter a kontrola diffu.
+  Lokální testy nebyly spuštěny podle `AGENTS.md`; výsledky CI ověří uživatel.
+  Živé API, skutečné účtenky a mobilní pilot nebyly provedeny.
+- Před zapnutím nastavit samostatný model a klíč, nasadit migraci a provést
+  pilot z akceptačních scénářů výše. Počítat s růstem DB a záloh.
+  Vypnutí AI zachová ceny; rollback na starý kód vyžaduje zastavení přepočtů.

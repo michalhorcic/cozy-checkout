@@ -81,6 +81,7 @@ config :cozy_checkout, Oban,
     booking_emails: 5,
     billing: 2,
     incoming_extraction: 2,
+    kitchen_prices: 1,
     economics_sync: 1,
     adventure: 1
   ],
@@ -89,6 +90,7 @@ config :cozy_checkout, Oban,
      crontab: [
        {"* * * * *", CozyCheckout.Workers.AbraPdfScanWorker},
        {"* * * * *", CozyCheckout.Workers.IncomingBatchReconcileWorker},
+       {"* * * * *", CozyCheckout.KitchenCosts.PriceImportReconcileWorker},
        {"0 * * * *", CozyCheckout.Workers.AbraBankDownloadWorker},
        {"*/15 * * * *", CozyCheckout.Workers.AbraBankWorker},
        {"*/15 * * * *", CozyCheckout.Workers.AbraPaymentStatusWorker},
@@ -101,7 +103,7 @@ config :cozy_checkout,
   email_from_address: "jindrichuvdum@jindrichuvdum.cz"
 
 # Received-document corrections must not appear in Phoenix event parameter logs.
-config :phoenix, :filter_parameters, ["password", "token", "secret", "fields"]
+config :phoenix, :filter_parameters, ["password", "token", "secret", "fields", "price_draft"]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.
