@@ -1,7 +1,42 @@
 defmodule CozyCheckoutWeb.BillingComponentsTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   import Phoenix.LiveViewTest
   alias CozyCheckoutWeb.BillingComponents
+
+  setup do
+    previous = Application.fetch_env(:cozy_checkout, :abra_accommodation)
+    Application.put_env(:cozy_checkout, :abra_accommodation, enabled: true)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:cozy_checkout, :abra_accommodation, config)
+        :error -> Application.delete_env(:cozy_checkout, :abra_accommodation)
+      end
+    end)
+
+    :ok
+  end
+
+  test "disabled ABRA keeps the warning visible even with a recent check" do
+    Application.put_env(:cozy_checkout, :abra_accommodation, enabled: false)
+
+    html =
+      render_component(&BillingComponents.abra_balance_freshness/1,
+        checked_at: DateTime.utc_now()
+      )
+
+    assert html =~ "Údaje mohou být neaktuální"
+  end
+
+  test "a failed recent check keeps the warning visible" do
+    html =
+      render_component(&BillingComponents.abra_balance_freshness/1,
+        checked_at: DateTime.utc_now(),
+        error: "timeout"
+      )
+
+    assert html =~ "Údaje mohou být neaktuální"
+  end
 
   test "fresh payment provenance is available through an initially closed info icon" do
     html =
@@ -25,8 +60,7 @@ defmodule CozyCheckoutWeb.BillingComponentsTest do
     html =
       render_component(&BillingComponents.abra_balance_freshness/1,
         id: "stale-info",
-        checked_at: DateTime.add(DateTime.utc_now(), -86400),
-        error: "timeout"
+        checked_at: DateTime.add(DateTime.utc_now(), -86400)
       )
 
     doc = LazyHTML.from_fragment(html)
