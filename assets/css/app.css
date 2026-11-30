@@ -483,7 +483,7 @@ h1, h2, h3, h4, h5, h6,
   z-index: 30;
   padding-bottom: max(.75rem, env(safe-area-inset-bottom));
 }
-#billing-workspace:has(> #billing-summary-footer) { padding-bottom: 16rem; }
+
 .billing-info { position: relative; display: inline-block; vertical-align: middle; }
 .billing-info > summary::-webkit-details-marker { display: none; }
 .billing-info-content {
@@ -507,4 +507,15 @@ h1, h2, h3, h4, h5, h6,
 @media print {
   .billing-summary-footer { position: static; width: auto !important; }
   #billing-workspace { padding-bottom: 0 !important; }
+}
+
+/* Delete is a real final column, not a float that can wrap above the name. */
+.billing-line-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 2.75rem; }
+.billing-line-name { grid-column: 1 / -1; }
+.billing-line-delete { grid-column: 3; grid-row: 3; align-self: center; justify-self: end; min-height: 2.75rem; }
+.billing-line-heading { display: none; }
+@media (min-width: 768px) {
+  .billing-line-grid, .billing-line-heading { grid-template-columns: minmax(140px, 2fr) 80px 100px 130px 110px 2.75rem; }
+  .billing-line-heading { display: grid; }
+  .billing-line-name, .billing-line-delete { grid-column: auto; grid-row: auto; }
 }

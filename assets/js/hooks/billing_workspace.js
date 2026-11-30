@@ -2,7 +2,7 @@
 // Reserve its measured height so it never covers the final inputs on mobile.
 export const BillingSummaryFooter = {
   mounted() {
-    this.workspace = this.el.closest("#billing-workspace")
+    this.workspace = document.getElementById("billing-workspace")
     this.measure = () => {
       const bounds = this.workspace.getBoundingClientRect()
       this.el.style.left = `${bounds.left}px`
