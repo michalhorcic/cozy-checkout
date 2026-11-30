@@ -15,6 +15,10 @@ defmodule CozyCheckout.MenuFixtures do
         overrides
       )
 
+    # Recipes have a unique name. Each sandbox transaction must own its default
+    # soup instead of waiting on a recipe inserted by another parallel test.
+    soup_name = "Zeleninová polévka #{System.unique_integer([:positive])}"
+
     items =
       Enum.map(
         SlotSchedule.slots(
@@ -28,7 +32,7 @@ defmodule CozyCheckout.MenuFixtures do
             day_number: day,
             meal_type: type,
             menu_text: "#{settings.name} – den #{day} #{type}",
-            supplements: if(type == "lunch", do: "Zeleninová polévka", else: nil)
+            supplements: if(type == "lunch", do: soup_name, else: nil)
           }
         end
       )

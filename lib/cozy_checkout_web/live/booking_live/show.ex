@@ -109,7 +109,11 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
               </div>
               <div id="booking-stay-rooms" class="mt-3">
                 <p class="text-sm text-primary-400">Pokoje</p>
-                <p :if={@rooms == []} class="text-sm text-primary-500">Zatím nepřiřazeny</p>
+                <.link navigate={~p"/admin/bookings/occupancy"} class="text-tertiary-700">Obsazenost a přiřazení pokojů →</.link>
+                <p :if={@booking.whole_property}>Celý objekt</p>
+                <p :if={@rooms == [] and not @booking.whole_property} class="text-sm text-primary-500">
+                  Zatím nepřiřazeny
+                </p>
                 <div :if={@rooms != []} class="flex flex-wrap gap-2 mt-1">
                   <span
                     :for={room <- @rooms}

@@ -66,37 +66,8 @@ defmodule CozyCheckout.Rooms do
   Returns true if the room is available, false if it's already booked.
   """
   def room_available?(room_id, check_in_date, check_out_date, exclude_booking_id \\ nil) do
-    # Build base query
-    query =
-      from br in CozyCheckout.Bookings.BookingRoom,
-        join: b in assoc(br, :booking),
-        where: br.room_id == ^room_id,
-        where: is_nil(b.deleted_at),
-        where: b.status in ["upcoming", "active"]
-
-    # Add date overlap check - handle nil check_out_date
-    query =
-      if check_out_date do
-        # If check_out_date is provided, check for overlap
-        from [br, b] in query,
-          where:
-            b.check_in_date < ^check_out_date and
-              (is_nil(b.check_out_date) or b.check_out_date > ^check_in_date)
-      else
-        # If no check_out_date (open-ended booking), check if check_in conflicts
-        from [br, b] in query,
-          where: is_nil(b.check_out_date) or b.check_out_date > ^check_in_date
-      end
-
-    # Exclude specific booking if provided
-    query =
-      if exclude_booking_id do
-        where(query, [br, b], b.id != ^exclude_booking_id)
-      else
-        query
-      end
-
-    Repo.aggregate(query, :count) == 0
+    CozyCheckout.RoomOccupancy.conflicts(check_in_date, check_out_date, exclude_booking_id)
+    |> Enum.all?(fn b -> not b.whole_property and Enum.all?(b.rooms, &(&1.id != room_id)) end)
   end
 
   @doc """

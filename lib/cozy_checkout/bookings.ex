@@ -277,8 +277,11 @@ defmodule CozyCheckout.Bookings do
   """
   def create_booking(attrs \\ %{}) do
     Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+
       case %Booking{}
            |> Booking.changeset(attrs)
+           |> CozyCheckout.RoomOccupancy.validate()
            |> Ecto.Changeset.put_change(
              :allocation_completed_at,
              DateTime.utc_now() |> DateTime.truncate(:second)
@@ -315,9 +318,18 @@ defmodule CozyCheckout.Bookings do
   Updates a booking.
   """
   def update_booking(%Booking{} = booking, attrs) do
-    booking
-    |> Booking.changeset(attrs)
-    |> Repo.update()
+    Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+      fresh = Repo.get!(Booking, booking.id)
+
+      case fresh
+           |> Booking.changeset(attrs)
+           |> CozyCheckout.RoomOccupancy.validate()
+           |> Repo.update() do
+        {:ok, saved} -> saved
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   @doc """
@@ -359,9 +371,7 @@ defmodule CozyCheckout.Bookings do
       end
 
     if new_status != booking.status do
-      booking
-      |> Ecto.Changeset.change(status: new_status)
-      |> Repo.update()
+      update_booking(booking, %{status: new_status})
     else
       {:ok, booking}
     end
@@ -469,31 +479,48 @@ defmodule CozyCheckout.Bookings do
   Adds a room to a booking with validation to prevent double-booking.
   """
   def add_room_to_booking(booking_id, room_id) do
-    booking = get_booking!(booking_id)
+    Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+      booking = get_booking!(booking_id)
+      if booking.whole_property, do: Repo.rollback(:room_not_available)
 
-    # Check if room is available for this booking's dates
-    check_out_date = booking.check_out_date || Date.add(booking.check_in_date, 365)
+      ids =
+        Repo.all(from br in BookingRoom, where: br.booking_id == ^booking_id, select: br.room_id)
 
-    if Rooms.room_available?(room_id, booking.check_in_date, check_out_date, booking_id) do
-      %BookingRoom{}
-      |> BookingRoom.changeset(%{
-        booking_id: booking_id,
-        room_id: room_id
-      })
-      |> Repo.insert()
-    else
-      {:error, :room_not_available}
-    end
+      cs =
+        booking
+        |> Booking.changeset(%{whole_property: false})
+        |> CozyCheckout.RoomOccupancy.validate(Enum.uniq([room_id | ids]))
+
+      if not cs.valid?, do: Repo.rollback(:room_not_available)
+
+      case %BookingRoom{}
+           |> BookingRoom.changeset(%{booking_id: booking_id, room_id: room_id})
+           |> Repo.insert() do
+        {:ok, row} -> row
+        {:error, reason} -> Repo.rollback(reason)
+      end
+    end)
   end
 
   @doc """
   Removes a room from a booking.
   """
   def remove_room_from_booking(booking_id, room_id) do
-    case Repo.get_by(BookingRoom, booking_id: booking_id, room_id: room_id) do
-      nil -> {:error, :not_found}
-      booking_room -> Repo.delete(booking_room)
-    end
+    Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+
+      case Repo.get_by(BookingRoom, booking_id: booking_id, room_id: room_id) do
+        nil ->
+          Repo.rollback(:not_found)
+
+        row ->
+          from(b in Booking, where: b.id == ^booking_id)
+          |> Repo.update_all(set: [room_assignment_complete: false])
+
+          Repo.delete!(row)
+      end
+    end)
   end
 
   @doc """
@@ -501,40 +528,32 @@ defmodule CozyCheckout.Bookings do
   Validates that all rooms are available for the booking dates.
   """
   def set_booking_rooms(booking_id, room_ids) do
-    booking = get_booking!(booking_id)
-    check_out_date = booking.check_out_date || Date.add(booking.check_in_date, 365)
+    Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+      booking = get_booking!(booking_id)
+      ids = if booking.whole_property, do: [], else: Enum.uniq(room_ids)
+      cs = booking |> Booking.changeset(%{}) |> CozyCheckout.RoomOccupancy.validate(ids)
+      if not cs.valid?, do: Repo.rollback({:rooms_not_available, ids})
+      from(br in BookingRoom, where: br.booking_id == ^booking_id) |> Repo.delete_all()
 
-    # Validate all rooms are available
-    unavailable_rooms =
-      Enum.reject(room_ids, fn room_id ->
-        Rooms.room_available?(room_id, booking.check_in_date, check_out_date, booking_id)
+      Enum.each(ids, fn id ->
+        Repo.insert!(
+          BookingRoom.changeset(%BookingRoom{}, %{booking_id: booking_id, room_id: id})
+        )
       end)
 
-    if Enum.empty?(unavailable_rooms) do
-      Repo.transaction(fn ->
-        # Remove existing room associations
-        from(br in BookingRoom, where: br.booking_id == ^booking_id)
-        |> Repo.delete_all()
-
-        # Add new room associations
-        Enum.each(room_ids, fn room_id ->
-          %BookingRoom{}
-          |> BookingRoom.changeset(%{
-            booking_id: booking_id,
-            room_id: room_id
-          })
-          |> Repo.insert!()
-        end)
-
-        :ok
-      end)
-    else
-      {:error, {:rooms_not_available, unavailable_rooms}}
-    end
+      :ok
+    end)
   end
 
   def save_booking_with_rooms(booking, attrs, room_ids) do
     Repo.transaction(fn ->
+      CozyCheckout.RoomOccupancy.lock!()
+
+      if booking.id do
+        from(br in BookingRoom, where: br.booking_id == ^booking.id) |> Repo.delete_all()
+      end
+
       # Serialise assignment and date edits for selected rooms in a stable order.
       selected_rooms =
         Repo.all(
