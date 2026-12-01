@@ -80,9 +80,14 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
            )
 
     refute has_element?(view, "#older-price-documents #{draft_link}")
-    assert has_element?(view, draft_link, "30.11. 2026")
+    # Draft headers are published only on confirmation; the list uses the filename.
+    assert has_element?(view, "section > #{draft_link}", draft.filename)
+    refute has_element?(view, "section > #{confirmed_link}")
     refute has_element?(view, "#price-review-queue #{confirmed_link}")
     assert has_element?(view, "#price-review-queue #{draft_link}")
+
+    {:ok, draft_detail, _} = live(conn, "/admin/kitchen-costs/imports/#{draft.id}")
+    assert has_element?(draft_detail, "input[type='date'][value='2026-11-30']")
 
     {:ok, detail, _} = live(conn, "/admin/kitchen-costs/imports/#{confirmed.id}")
     assert has_element?(detail, "#price-import")
