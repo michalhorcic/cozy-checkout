@@ -827,12 +827,7 @@ defmodule CozyCheckoutWeb.AdventureLive.OperationComponents do
     """
   end
 
-  defp short_date(%Date{} = day) do
-    Calendar.strftime(
-      day,
-      if(day.year == Operation.today().year, do: "%-d. %-m.", else: "%-d. %-m. %Y")
-    )
-  end
+  defp short_date(%Date{} = day), do: czech_date(day)
 
   defp short_date(value) when is_binary(value) do
     case Date.from_iso8601(value) do
@@ -914,7 +909,7 @@ defmodule CozyCheckoutWeb.AdventureLive.OperationComponents do
       }[status]
 
   defp date(nil), do: "neznámý"
-  defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
+  defp date(date), do: Calendar.strftime(date, "%d.%m. %Y")
   defp summary("reception", nil), do: "Provoz zatím neznámý"
   defp summary("reception", data), do: "#{data.arrivals} příjezdů · #{data.departures} odjezdů"
   defp summary("rooms", nil), do: "Kalendář zatím neznámý"

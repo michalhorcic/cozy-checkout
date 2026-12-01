@@ -131,7 +131,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
   end
 
   defp date(nil), do: "odjezd neuveden"
-  defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
+  defp date(date), do: Calendar.strftime(date, "%d.%m. %Y")
 
   attr :capacity, :integer, required: true
 
@@ -169,9 +169,9 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
           <.button phx-click="move" phx-value-days="-7" aria-label="Posunout o týden zpět">← Týden</.button>
           <.button phx-click="move" phx-value-days="today">Dnes</.button>
           <.button phx-click="move" phx-value-days="7" aria-label="Posunout o týden vpřed">Týden →</.button>
-          <span>{Calendar.strftime(@start, "%d. %m.")} – {Calendar.strftime(
+          <span>{Calendar.strftime(@start, "%d.%m. %Y")} – {Calendar.strftime(
             List.last(@dates),
-            "%d. %m. %Y"
+            "%d.%m. %Y"
           )}</span>
           <.button navigate={~p"/admin/bookings/new"} variant="primary"><.icon
             name="hero-plus"
@@ -191,7 +191,7 @@ defmodule CozyCheckoutWeb.BookingLive.Occupancy do
                     :for={day <- @dates}
                     class="min-w-24 p-2"
                   >
-                    {Calendar.strftime(day, "%d. %m.")}
+                    {Calendar.strftime(day, "%d.%m. %Y")}
                   </th>
                 </tr>
               </thead>

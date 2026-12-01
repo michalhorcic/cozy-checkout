@@ -123,7 +123,7 @@ defmodule CozyCheckoutWeb.BookingLive.TimelineComponent do
                   )
                 ]}
               >
-                <span class="block">{Calendar.strftime(day, "%d.%m.")}</span>
+                <span class="block">{Calendar.strftime(day, "%d.%m. %Y")}</span>
                 <span :if={day == @today} class="block">Dnes</span>
                 <span class="mt-1 block font-normal" title="Obsazenost / kapacita">{Map.get(
                   @occupancy,
@@ -214,7 +214,7 @@ defmodule CozyCheckoutWeb.BookingLive.TimelineComponent do
   end
 
   defp date(nil), do: "bez data odjezdu"
-  defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
+  defp date(date), do: Calendar.strftime(date, "%d.%m. %Y")
 
   defp rooms(%{whole_property: true}), do: "Celý objekt"
 

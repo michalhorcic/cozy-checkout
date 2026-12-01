@@ -10,7 +10,7 @@ defmodule CozyCheckout.Billing.Presentation do
 
   def date(nil), do: "—"
   def date(value) when is_binary(value), do: value |> Date.from_iso8601!() |> date()
-  def date(value), do: Calendar.strftime(value, "%d.%m.%Y")
+  def date(value), do: Calendar.strftime(value, "%d.%m. %Y")
 
   def country_name("CZ"), do: "Česká Republika"
   def country_name(country), do: country

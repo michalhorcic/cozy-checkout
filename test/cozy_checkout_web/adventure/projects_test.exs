@@ -260,7 +260,7 @@ defmodule CozyCheckoutWeb.AdventureProjectsLiveTest do
 
     {:ok, view, _} = live(conn, "/admin/adventure/quests?section=projects&project_id=#{p.id}")
     render_click(view, "restore-profile", %{"id" => actor.id})
-    assert has_element?(view, "#project-detail", "12. 11. 2026")
+    assert has_element?(view, "#project-detail", "12.11. 2026")
     refute has_element?(view, "#project-new-stage-form")
     refute has_element?(view, "#project-detail", "Plánovaný rozpočet nezadán")
 
@@ -353,15 +353,15 @@ defmodule CozyCheckoutWeb.AdventureProjectsLiveTest do
   test "Czech project dates and explicit UTC audit times are pure presentation" do
     {_, queries} =
       CozyCheckout.QueryRecorder.record(fn ->
-        assert ProjectComponents.format_project_date(~D[2026-11-12]) == "12. 11. 2026"
-        assert ProjectComponents.format_project_date("2026-11-12T17:24:16Z") == "12. 11. 2026"
-        assert ProjectComponents.format_project_date("2026-01-02") == "2. 1. 2026"
+        assert ProjectComponents.format_project_date(~D[2026-11-12]) == "12.11. 2026"
+        assert ProjectComponents.format_project_date("2026-11-12T17:24:16Z") == "12.11. 2026"
+        assert ProjectComponents.format_project_date("2026-01-02") == "02.01. 2026"
 
         assert ProjectComponents.audit_datetime(~U[2026-11-12 17:24:16Z]) ==
-                 "12. 11. 2026 17:24:16 UTC"
+                 "12.11. 2026 17:24:16 UTC"
 
         assert ProjectComponents.audit_datetime("2026-11-12T18:24:16+01:00") ==
-                 "12. 11. 2026 17:24:16 UTC"
+                 "12.11. 2026 17:24:16 UTC"
 
         assert ProjectComponents.format_project_date(nil) == "Datum neznámé"
         assert ProjectComponents.format_project_date("invalid") == "Datum neznámé"
@@ -442,7 +442,7 @@ defmodule CozyCheckoutWeb.AdventureProjectsLiveTest do
 
     assert switches == []
     assert has_element?(view, "#adventure-area-detail", "Nový výsledek pro hosty")
-    assert has_element?(view, "#adventure-area-detail", "Převzato 12. 11. 2026")
+    assert has_element?(view, "#adventure-area-detail", "Převzato 12.11. 2026")
     refute has_element?(view, "#adventure-area-detail", "2026-11-12T17:24:16Z")
     assert has_element?(view, "#adventure-area-detail", "archiv")
 
@@ -456,7 +456,7 @@ defmodule CozyCheckoutWeb.AdventureProjectsLiveTest do
     assert hd(queries) =~ "adventure_projects"
     assert has_element?(view, "#cabin-outcome-#{p.id}", "Nový výsledek pro hosty")
     assert has_element?(view, "#cabin-outcome-#{p.id}", actor.display_name)
-    assert has_element?(view, "#cabin-outcome-#{p.id}", "Převzato 12. 11. 2026")
+    assert has_element?(view, "#cabin-outcome-#{p.id}", "Převzato 12.11. 2026")
     assert has_element?(view, "#cabin-outcome-#{p.id}", "Funkční výstup")
 
     {_, refresh} =

@@ -602,10 +602,10 @@ defmodule CozyCheckoutWeb.GuestEmailLive.Index do
                         {booking.guest.name}
                       </label>
                       <p class="mt-1 text-sm text-slate-500">
-                        Příjezd {Calendar.strftime(booking.check_in_date, "%d.%m.%Y")}
+                        Příjezd {Calendar.strftime(booking.check_in_date, "%d.%m. %Y")}
                         <span :if={booking.check_out_date}> · odjezd {Calendar.strftime(
                           booking.check_out_date,
-                          "%d.%m.%Y"
+                          "%d.%m. %Y"
                         )}</span>
                         <span class="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{booking.status}</span>
                       </p>
@@ -738,7 +738,7 @@ defmodule CozyCheckoutWeb.GuestEmailLive.Index do
                       value={booking.id}
                       selected={booking.id == @preview_booking_id}
                     >
-                      {booking.guest.name} · {Calendar.strftime(booking.check_in_date, "%d.%m.%Y")}
+                      {booking.guest.name} · {Calendar.strftime(booking.check_in_date, "%d.%m. %Y")}
                     </option>
                   </select>
                 </form>

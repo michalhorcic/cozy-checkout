@@ -615,12 +615,12 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
                           <.icon name="hero-calendar-days" class="size-3.5 shrink-0" />
                           <time datetime={booking.check_in_date}>{Calendar.strftime(
                             booking.check_in_date,
-                            "%d.%m.%Y"
+                            "%d.%m. %Y"
                           )}</time>
                           <span>–</span>
                           <time :if={booking.check_out_date} datetime={booking.check_out_date}>{Calendar.strftime(
                             booking.check_out_date,
-                            "%d.%m.%Y"
+                            "%d.%m. %Y"
                           )}</time>
                           <span :if={is_nil(booking.check_out_date)}>odjezd nevyplněn</span>
                         </span>

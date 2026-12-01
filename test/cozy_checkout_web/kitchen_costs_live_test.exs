@@ -63,6 +63,37 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     )
   end
 
+  test "confirmed documents move to collapsed history while drafts stay visible", %{conn: conn} do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    confirmed = confirm_price(ingredient)
+    draft = price_import_fixture()
+    {:ok, draft} = PriceImports.save(draft.id, draft.revision, price_draft([]))
+
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs")
+    confirmed_link = "a[href='/admin/kitchen-costs/imports/#{confirmed.id}']"
+    draft_link = "a[href='/admin/kitchen-costs/imports/#{draft.id}']"
+
+    assert has_element?(
+             view,
+             "#older-price-documents:not([open]) #{confirmed_link}",
+             "30.11. 2026"
+           )
+
+    refute has_element?(view, "#older-price-documents #{draft_link}")
+    # Draft headers are published only on confirmation; the list uses the filename.
+    assert has_element?(view, "section > #{draft_link}", draft.filename)
+    refute has_element?(view, "section > #{confirmed_link}")
+    refute has_element?(view, "#price-review-queue #{confirmed_link}")
+    assert has_element?(view, "#price-review-queue #{draft_link}")
+
+    {:ok, draft_detail, _} = live(conn, "/admin/kitchen-costs/imports/#{draft.id}")
+    assert has_element?(draft_detail, "input[type='date'][value='2026-11-30']")
+
+    {:ok, detail, _} = live(conn, "/admin/kitchen-costs/imports/#{confirmed.id}")
+    assert has_element?(detail, "#price-import")
+    assert has_element?(detail, "input[type='date'][value='2026-11-30']")
+  end
+
   test "main workflow offers file upload and history without the JSON purchase form", %{
     conn: conn
   } do

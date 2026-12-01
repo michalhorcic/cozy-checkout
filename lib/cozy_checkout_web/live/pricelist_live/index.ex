@@ -265,11 +265,11 @@ defmodule CozyCheckoutWeb.PricelistLive.Index do
                     {pricelist.vat_rate}%
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-primary-400">
-                    {Calendar.strftime(pricelist.valid_from, "%d. %m. %Y")}
+                    {Calendar.strftime(pricelist.valid_from, "%d.%m. %Y")}
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-primary-400">
                     {if pricelist.valid_to,
-                      do: Calendar.strftime(pricelist.valid_to, "%d. %m. %Y"),
+                      do: Calendar.strftime(pricelist.valid_to, "%d.%m. %Y"),
                       else: "—"}
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap">

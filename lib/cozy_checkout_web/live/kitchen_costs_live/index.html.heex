@@ -308,7 +308,7 @@
 
     <section :if={@purchase} id="legacy-purchase" class="space-y-3 rounded border bg-white p-5">
       <h2 class="text-xl font-bold">
-        Historický nákup: {@purchase.merchant} · {@purchase.purchased_on}
+        Historický nákup: {@purchase.merchant} · {czech_date(@purchase.purchased_on)}
       </h2>
       <p>Celkem: {money(@purchase.total_paid)}</p>
       <button phx-click="replace_legacy" class="btn">Opravit výběr cen</button>
@@ -319,22 +319,33 @@
     </section>
 
     <section :if={@live_action == :index} class="space-y-4">
-      <h2 class="text-xl font-bold">Podklady a historie</h2>
-      <p :if={@imports == []}>Zatím žádné podklady.</p>
+      <h2 class="text-xl font-bold">Rozpracované doklady</h2>
+      <p :if={@imports == []}>Žádné rozpracované doklady.</p>
       <.link
         :for={doc <- @imports}
         navigate={~p"/admin/kitchen-costs/imports/#{doc.id}"}
         class="block rounded border bg-white p-4"
       >
-        {doc.merchant || doc.filename || "Oprava výběru"} · {doc.purchased_on} · {state(doc.state)}
+        {doc.merchant || doc.filename || "Oprava výběru"} · {czech_date(doc.purchased_on)} · {state(
+          doc.state
+        )}
       </.link>
-      <details>
-        <summary>Starší nákupy ({length(@purchases)})</summary>
+      <details id="older-price-documents">
+        <summary class="cursor-pointer">
+          Starší doklady ({length(@older_imports) + length(@purchases)})
+        </summary>
+        <.link
+          :for={doc <- @older_imports}
+          navigate={~p"/admin/kitchen-costs/imports/#{doc.id}"}
+          class="block border-b p-3"
+        >{doc.merchant || doc.filename || "Oprava výběru"} · {czech_date(doc.purchased_on)} · {state(
+          doc.state
+        )}</.link>
         <.link
           :for={p <- @purchases}
           navigate={~p"/admin/kitchen-costs/#{p.id}"}
           class="block border-b p-3"
-        >{p.purchased_on} · {p.merchant} · {money(p.total_paid)}</.link>
+        >{czech_date(p.purchased_on)} · {p.merchant} · {money(p.total_paid)}</.link>
       </details>
     </section>
   </div>

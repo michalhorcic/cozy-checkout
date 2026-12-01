@@ -30,7 +30,7 @@ defmodule CozyCheckout.IncomingDocuments.Batches do
       name =
         if name == "",
           do:
-            "#{IncomingDocuments.agenda_label(agenda)} · #{Calendar.strftime(DateTime.utc_now(), "%d. %m. %Y %H:%M UTC")}",
+            "#{IncomingDocuments.agenda_label(agenda)} · #{Calendar.strftime(DateTime.utc_now(), "%d.%m. %Y %H:%M UTC")}",
           else: name
 
       Repo.insert(%Batch{

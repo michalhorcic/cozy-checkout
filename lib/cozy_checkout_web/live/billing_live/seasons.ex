@@ -98,7 +98,7 @@ defmodule CozyCheckoutWeb.BillingLive.Seasons do
               if(day.season, do: "bg-emerald-50", else: "bg-amber-100")
             ]}
           >
-            <b>{Calendar.strftime(day.date, "%d.%m.")}</b>
+            <b>{Calendar.strftime(day.date, "%d.%m. %Y")}</b>
             <p>{if day.season, do: day.season.name, else: "Chybí cena"}</p>
             <p :if={day.season}>{format_currency(day.season.adult)}</p>
           </div>

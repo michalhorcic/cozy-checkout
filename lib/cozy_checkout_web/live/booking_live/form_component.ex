@@ -196,7 +196,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
                 phx-click="calendar_day"
                 phx-value-date={date}
                 phx-target={@myself}
-                aria-label={Calendar.strftime(date, "%d. %m. %Y")}
+                aria-label={Calendar.strftime(date, "%d.%m. %Y")}
                 aria-pressed={if selected_date?(@form, date), do: "true", else: "false"}
                 class={[
                   "min-h-11 rounded text-center",

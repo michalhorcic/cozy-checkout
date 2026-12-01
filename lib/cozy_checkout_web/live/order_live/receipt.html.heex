@@ -107,9 +107,9 @@
         <div style="margin-bottom: 3px;">
           <strong>Datum:</strong>
           <%= if @payments != [] do %>
-            {Calendar.strftime(List.first(@payments).payment_date, "%d.%m.%Y")}
+            {Calendar.strftime(List.first(@payments).payment_date, "%d.%m. %Y")}
           <% else %>
-            {Calendar.strftime(@order.inserted_at, "%d.%m.%Y")}
+            {Calendar.strftime(@order.inserted_at, "%d.%m. %Y")}
           <% end %>
         </div>
         <div style="margin-bottom: 3px;">

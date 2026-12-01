@@ -35,9 +35,9 @@ defmodule CozyCheckout.GuestEmailsTest do
     booking = %{booking | check_out_date: nil}
 
     assert {:ok, rendered} = TemplateCatalog.render("cs_winter", booking)
-    assert rendered.subject =~ "08.10.2026"
+    assert rendered.subject =~ "08.10. 2026"
     assert rendered.html =~ "Dobrý den, &lt;Host&gt;"
-    assert rendered.html =~ "začíná <strong>08.10.2026</strong>"
+    assert rendered.html =~ "začíná <strong>08.10. 2026</strong>"
     assert rendered.html =~ "končí <strong>bude upřesněno</strong>"
     refute rendered.html =~ "{{guest_name}}"
 
@@ -58,7 +58,7 @@ defmodule CozyCheckout.GuestEmailsTest do
     booking = %{booking | check_out_date: nil}
 
     assert {:ok, rendered} = TemplateCatalog.render("de_summer", booking)
-    assert rendered.subject =~ "08.10.2026"
+    assert rendered.subject =~ "08.10. 2026"
     assert rendered.html =~ "wird noch bekannt gegeben"
   end
 
@@ -91,13 +91,13 @@ defmodule CozyCheckout.GuestEmailsTest do
       |> Enum.sort_by(& &1.args["recipient_email"])
 
     assert first_job.args["html_body"] =~ "První hoste"
-    assert first_job.args["html_body"] =~ "08.10.2026"
-    assert first_job.args["subject"] =~ "08.10.2026"
+    assert first_job.args["html_body"] =~ "08.10. 2026"
+    assert first_job.args["subject"] =~ "08.10. 2026"
     refute first_job.args["html_body"] =~ "Second Guest"
 
     assert second_job.args["html_body"] =~ "Second Guest"
-    assert second_job.args["html_body"] =~ "09.11.2026"
-    assert second_job.args["subject"] =~ "09.11.2026"
+    assert second_job.args["html_body"] =~ "09.11. 2026"
+    assert second_job.args["subject"] =~ "09.11. 2026"
     refute second_job.args["html_body"] =~ "First Guest"
   end
 

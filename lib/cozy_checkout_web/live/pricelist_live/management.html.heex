@@ -169,7 +169,7 @@
                   </td>
                   <td class="whitespace-nowrap px-3 py-4 text-sm text-primary-400">
                     <%= if get_last_valid_date(product) do %>
-                      {Calendar.strftime(get_last_valid_date(product), "%Y-%m-%d")}
+                      {Calendar.strftime(get_last_valid_date(product), "%d.%m. %Y")}
                     <% else %>
                       —
                     <% end %>

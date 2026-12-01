@@ -142,7 +142,7 @@ defmodule CozyCheckoutWeb.BookingLive.ManageGuests do
         <p class="text-primary-400 mt-2">
           Booking for {@booking.guest.name} - Check-in: {Calendar.strftime(
             @booking.check_in_date,
-            "%b %d, %Y"
+            "%d.%m. %Y"
           )}
         </p>
       </div>

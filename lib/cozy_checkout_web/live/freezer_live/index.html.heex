@@ -43,7 +43,7 @@
       {item.name} · {Recipes.format_quantity(item.quantity, item.unit)}
     </h2>
     <p>
-      Zamrazeno {Calendar.strftime(item.frozen_on, "%d. %m. %Y")} · {Date.diff(
+      Zamrazeno {Calendar.strftime(item.frozen_on, "%d.%m. %Y")} · {Date.diff(
         Freezer.today(),
         item.frozen_on
       )} dní · {item.location}

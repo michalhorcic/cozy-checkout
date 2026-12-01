@@ -184,11 +184,11 @@ defmodule CozyCheckoutWeb.AdventureLive.TaskComponents do
           ]} XP
         </p>
         <p :if={task.due_on} class="text-sm">
-          Termín: {Calendar.strftime(task.due_on, "%d. %m. %Y")}
+          Termín: {Calendar.strftime(task.due_on, "%d.%m. %Y")}
         </p>
         <details :if={task.first_due_on} class="text-sm">
           <summary>
-            Opakovaný úkol · původní termín {Calendar.strftime(task.first_due_on, "%d. %m. %Y")}
+            Opakovaný úkol · původní termín {Calendar.strftime(task.first_due_on, "%d.%m. %Y")}
           </summary>
           <p :for={shift <- task.schedule_history["shifts"] || []}>
             Posun {due_label(shift["from"])} → {due_label(shift["to"])} (zapsáno {recorded_label(
@@ -203,7 +203,7 @@ defmodule CozyCheckoutWeb.AdventureLive.TaskComponents do
         <p :if={task.status == "completed"} class="text-sm">
           Splnil/a {profile_name(@profiles, task.evidence["actor_profile_id"])} · {Calendar.strftime(
             task.completed_at,
-            "%d. %m. %Y %H:%M"
+            "%d.%m. %Y %H:%M"
           )} UTC
         </p>
         <p :if={task.scope == "shared" and task.status == "completed"} class="text-sm">
@@ -249,14 +249,14 @@ defmodule CozyCheckoutWeb.AdventureLive.TaskComponents do
 
   defp due_label(value) do
     case Date.from_iso8601(value) do
-      {:ok, day} -> Calendar.strftime(day, "%d. %m. %Y")
+      {:ok, day} -> Calendar.strftime(day, "%d.%m. %Y")
       _ -> value
     end
   end
 
   defp recorded_label(value) do
     case DateTime.from_iso8601(value) do
-      {:ok, at, _} -> Calendar.strftime(at, "%d. %m. %Y %H:%M")
+      {:ok, at, _} -> Calendar.strftime(at, "%d.%m. %Y %H:%M")
       _ -> value
     end
   end

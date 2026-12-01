@@ -136,7 +136,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Index do
             · Hospodářský rok {@report.period["from"]} – {@report.period["to"]}
           </p>
           <p>
-            Data zkontrolována: {@report.checked_at} (UTC). MD/Dal souhlasí s předvahou po jednotlivých účtech.
+            Data zkontrolována: {czech_datetime(@report.checked_at)} (UTC). MD/Dal souhlasí s předvahou po jednotlivých účtech.
           </p>
           <p id="economics-completeness">
             Účetní úplnost: {Enum.count(@report.confirmations, & &1.confirmed)} z {length(

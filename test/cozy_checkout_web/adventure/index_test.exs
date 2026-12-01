@@ -454,7 +454,7 @@ defmodule CozyCheckoutWeb.AdventureLiveTest do
     assert has_element?(
              view,
              "#adventure-duty-source",
-             Calendar.strftime(CozyCheckout.Adventure.Sources.Operation.today(), "%-d. %-m.")
+             Calendar.strftime(CozyCheckout.Adventure.Sources.Operation.today(), "%d.%m. %Y")
            )
 
     draft = :sys.get_state(view.pid).socket.assigns.duty_draft
@@ -1703,8 +1703,8 @@ defmodule CozyCheckoutWeb.AdventureLiveTest do
 
     html = render_component(summary, game: game, selected_id: historical.id)
     assert html =~ "Minulá sezóna"
-    assert html =~ "12. 11. 2026 · 10:00 UTC"
-    assert html =~ "01. 10. 2026 — 31. 12. 2026"
+    assert html =~ "12.11. 2026 · 10:00 UTC"
+    assert html =~ "01.10. 2026 — 31.12. 2026"
     refute html =~ "2026-11-12T10:00:00Z"
     assert html =~ CozyCheckoutWeb.CurrencyHelper.format_currency(Decimal.new("12345.50"))
     assert html =~ CozyCheckoutWeb.CurrencyHelper.format_currency(Decimal.new("0.00"))

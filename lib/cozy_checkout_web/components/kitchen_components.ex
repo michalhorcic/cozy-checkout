@@ -376,7 +376,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
         <li :for={item <- @items}>
           {item.name} · {CozyCheckout.Recipes.format_quantity(item.quantity, item.unit)} · zamrazeno {Calendar.strftime(
             item.frozen_on,
-            "%d. %m. %Y"
+            "%d.%m. %Y"
           )} · {Date.diff(CozyCheckout.Kitchen.Freezer.today(), item.frozen_on)} dní
           <span :if={item.location}> · {item.location}</span>
           <span :if={

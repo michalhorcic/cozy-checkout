@@ -590,7 +590,7 @@ defmodule CozyCheckoutWeb.IncomingDocumentsLive do
                 </td>
                 <td>{IncomingDocuments.agenda_label(doc.agenda)}</td><td>{state_label(doc.state)}</td><td>
                   {doc.company_id}
-                </td><td>{doc.inserted_at}</td>
+                </td><td>{czech_datetime(doc.inserted_at)}</td>
               </tr>
             </tbody>
           </table>

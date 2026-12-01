@@ -136,5 +136,6 @@ defmodule CozyCheckoutWeb.EconomicsLive.Components do
     do:
       "Poslední import selhal (#{code}). Zobrazují se poslední úspěšná data, pokud jsou dostupná."
 
-  def run_label(%{state: "succeeded", completed_at: at}), do: "Poslední úspěšný import: #{at}"
+  def run_label(%{state: "succeeded", completed_at: at}),
+    do: "Poslední úspěšný import: #{czech_datetime(at)}"
 end

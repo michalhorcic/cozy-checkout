@@ -95,14 +95,14 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
                 <div>
                   <p class="text-sm text-primary-400">Příjezd</p>
                   <p class="text-sm font-medium text-primary-500">
-                    {Calendar.strftime(@booking.check_in_date, "%d. %m. %Y")}
+                    {Calendar.strftime(@booking.check_in_date, "%d.%m. %Y")}
                   </p>
                 </div>
                 <div>
                   <p class="text-sm text-primary-400">Odjezd</p>
                   <p class="text-sm font-medium text-primary-500">
                     {if @booking.check_out_date,
-                      do: Calendar.strftime(@booking.check_out_date, "%d. %m. %Y"),
+                      do: Calendar.strftime(@booking.check_out_date, "%d.%m. %Y"),
                       else: "Neuveden"}
                   </p>
                 </div>
@@ -276,7 +276,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
                             id={id}
                             class="border-t border-secondary-200"
                           >
-                            <td class="p-2">{Calendar.strftime(day.date, "%d.%m.%Y")}</td>
+                            <td class="p-2">{Calendar.strftime(day.date, "%d.%m. %Y")}</td>
                             <td :for={type <- ["breakfast", "lunch", "dinner"]} class="p-2">
                               <.portion_count
                                 id={"booking-portions-#{day.date}-#{type}"}
@@ -348,7 +348,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
                     <tbody class="bg-white divide-y divide-gray-200">
                       <tr :for={order <- @booking.orders} class="hover:bg-secondary-50">
                         <td class="px-3 py-2 whitespace-nowrap text-sm text-primary-500">
-                          {Calendar.strftime(order.inserted_at, "%b %d, %Y %I:%M %p")}
+                          {Calendar.strftime(order.inserted_at, "%d.%m. %Y %H:%M")}
                         </td>
                         <td class="px-3 py-2 whitespace-nowrap">
                           <span class={[
@@ -418,5 +418,5 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
   defp email_delivery_badge_class(_state), do: "bg-secondary-100 text-primary-500"
 
   defp format_email_datetime(datetime),
-    do: Calendar.strftime(datetime, "%d.%m.%Y %H:%M")
+    do: Calendar.strftime(datetime, "%d.%m. %Y %H:%M")
 end

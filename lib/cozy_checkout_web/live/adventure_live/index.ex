@@ -1843,7 +1843,9 @@ defmodule CozyCheckoutWeb.AdventureLive.Index do
               Profil je vlastní výběr, nikoli ověřená identita. Modul: ADVENTURE_ENABLED=true.
             </p><ul id="adventure-ledger" class="adventure-audit-list">
               <li :for={entry <- @data.ledger}>
-                <strong>{entry.amount} XP</strong><span>{entry.reason}</span><small>{entry.inserted_at} UTC · {entry.attribution}</small>
+                <strong>{entry.amount} XP</strong><span>{entry.reason}</span><small>{czech_datetime(
+                  entry.inserted_at
+                )} UTC · {entry.attribution}</small>
               </li>
             </ul>
           </details>

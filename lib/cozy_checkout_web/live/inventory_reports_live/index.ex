@@ -474,7 +474,7 @@ defmodule CozyCheckoutWeb.InventoryReportsLive.Index do
           <%= for movement <- @movements do %>
             <tr class="hover:bg-gray-50">
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                {Calendar.strftime(movement.date, "%b %d, %Y")}
+                {Calendar.strftime(movement.date, "%d.%m. %Y")}
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
                 <span class={[

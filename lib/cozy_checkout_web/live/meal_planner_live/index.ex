@@ -160,7 +160,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Index do
     )
     |> assign(:dietary_restrictions, dietary_restrictions)
     |> assign(:bookings, bookings)
-    |> assign(:page_title, "Plán jídel · týden od #{Calendar.strftime(week_start, "%d.%m.%Y")}")
+    |> assign(:page_title, "Plán jídel · týden od #{Calendar.strftime(week_start, "%d.%m. %Y")}")
   end
 
   defp day_name(date) do
@@ -168,7 +168,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Index do
   end
 
   defp format_date(date) do
-    Calendar.strftime(date, "%d.%m.")
+    Calendar.strftime(date, "%d.%m. %Y")
   end
 
   defp meal_type_emoji(type) do

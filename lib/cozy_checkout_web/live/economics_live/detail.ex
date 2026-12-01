@@ -58,7 +58,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Detail do
               </tr>
             </thead><tbody>
               <tr :for={row <- Enum.sort_by(@detail.rows, &{&1["date"], &1["journal_id"]})}>
-                <td>{row["date"]}</td><td><.document_identity record={row} /></td><td>
+                <td>{czech_date(row["date"])}</td><td><.document_identity record={row} /></td><td>
                   {row["journal_id"]}
                 </td><td>{money(row["md"])}</td><td>{money(row["dal"])}</td>
               </tr>

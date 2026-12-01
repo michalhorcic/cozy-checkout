@@ -128,7 +128,7 @@ defmodule CozyCheckoutWeb.BillingLive.Bank do
         <div id="bank-status" class="space-y-2">
           <p>
             Poslední úspěšné načtení: {if @status && @status.last_success_at,
-              do: Calendar.strftime(@status.last_success_at, "%d.%m.%Y %H:%M UTC"),
+              do: Calendar.strftime(@status.last_success_at, "%d.%m. %Y %H:%M UTC"),
               else: "dosud neproběhlo"}
           </p>
           <p :if={@status && @status.scan_id}>

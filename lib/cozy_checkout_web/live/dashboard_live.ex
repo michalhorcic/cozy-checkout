@@ -250,7 +250,7 @@ defmodule CozyCheckoutWeb.DashboardLive do
   end
 
   defp date(nil), do: "bez data odjezdu"
-  defp date(date), do: Calendar.strftime(date, "%d. %m. %Y")
+  defp date(date), do: Calendar.strftime(date, "%d.%m. %Y")
 
   defp issue_path(%{kind: :details, booking: booking}), do: ~p"/admin/bookings/#{booking.id}/edit"
   defp issue_path(%{booking: booking}), do: ~p"/admin/bookings/#{booking.id}/menu"

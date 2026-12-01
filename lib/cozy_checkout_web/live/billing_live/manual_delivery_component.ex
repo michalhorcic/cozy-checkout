@@ -168,7 +168,7 @@ defmodule CozyCheckoutWeb.BillingLive.ManualDeliveryComponent do
           <a href={"#delivery-history-#{event.row.replaces_id}"} class="link">Oprava předchozího záznamu.</a>
         </p>
         <p :if={event.type == :manual && event.row.voided_at} class="text-xs text-primary-400">
-          Změněno {Calendar.strftime(event.row.voided_at, "%d.%m.%Y %H:%M UTC")}.
+          Změněno {Calendar.strftime(event.row.voided_at, "%d.%m. %Y %H:%M UTC")}.
         </p>
         <div :if={event.type == :manual && is_nil(event.row.voided_at)} class="flex gap-3 text-sm">
           <button
@@ -191,7 +191,7 @@ defmodule CozyCheckoutWeb.BillingLive.ManualDeliveryComponent do
           Z aplikace · {event.row.recipient} · {delivery_label(event.row.state)} · pokusů {event.row.attempts}
         </p>
         <p class="text-xs text-primary-400">
-          Zaznamenáno {Calendar.strftime(event.row.inserted_at, "%d.%m.%Y %H:%M UTC")}.
+          Zaznamenáno {Calendar.strftime(event.row.inserted_at, "%d.%m. %Y %H:%M UTC")}.
         </p>
         <p
           :if={event.type == :email && event.row.state in ["failed", "retrying"]}
