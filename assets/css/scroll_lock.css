@@ -1,0 +1,6 @@
+/* One shared lock for all overlays. Preserve inline styles and scroll position;
+   lock both scrolling roots for Safari without fixing/repositioning the body. */
+html.cozy-scroll-locked,
+html.cozy-scroll-locked body {
+  overflow: hidden !important;
+}

@@ -134,7 +134,11 @@
 
     <!-- Quick Order Modal -->
     <%= if @show_quick_order_modal do %>
-      <div class="fixed inset-0 bg-primary-900/50 flex items-center justify-center z-50 p-4">
+      <div
+        id="pos-quick-order-overlay"
+        phx-hook="ScrollLock"
+        class="fixed inset-0 bg-primary-900/50 flex items-center justify-center z-50 p-4"
+      >
         <.focus_wrap
           id="pos-quick-order-dialog"
           role="dialog"

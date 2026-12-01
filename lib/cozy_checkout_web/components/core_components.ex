@@ -534,7 +534,7 @@ defmodule CozyCheckoutWeb.CoreComponents do
       transition: {"transition-all ease-out duration-300", "opacity-0", "opacity-100"}
     )
     |> show("##{id}-container")
-    |> JS.add_class("overflow-hidden", to: "body")
+    |> JS.dispatch("cozy:scroll-lock", to: "##{id}")
     |> JS.focus_first(to: "##{id}-content")
   end
 
@@ -546,7 +546,7 @@ defmodule CozyCheckoutWeb.CoreComponents do
     )
     |> hide("##{id}-container")
     |> JS.hide(to: "##{id}", transition: {"block", "block", "hidden"})
-    |> JS.remove_class("overflow-hidden", to: "body")
+    |> JS.dispatch("cozy:scroll-unlock", to: "##{id}")
     |> JS.pop_focus()
   end
 

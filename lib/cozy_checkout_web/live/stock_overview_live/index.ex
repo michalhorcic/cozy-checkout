@@ -460,6 +460,8 @@ defmodule CozyCheckoutWeb.StockOverviewLive.Index do
     <%!-- Quick Restock Modal --%>
     <%= if @restock_modal_open do %>
       <div
+        id="stock-restock-overlay"
+        phx-hook="ScrollLock"
         class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
         phx-click="close_restock_modal"
       >

@@ -2,6 +2,7 @@
    https://tailwindcss.com/docs/configuration */
 
 @import "tailwindcss" source(none);
+@import "./scroll_lock.css";
 @import "./fonts.css";
 @import "./adventure/adventure.css";
 @import "./adventure/game-interface.css";
