@@ -103,8 +103,8 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
           where: m.booking_id in ^ids,
           preload: [
             items: [
-              recipe: [lines: :ingredient],
-              recipe_supplements: [recipe: [lines: :ingredient]]
+              recipe: [lines: [ingredient: ^Recipes.ingredient_query()]],
+              recipe_supplements: [recipe: [lines: [ingredient: ^Recipes.ingredient_query()]]]
             ]
           ]
       )
@@ -189,7 +189,7 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
       |> Map.values()
       |> Enum.map(&purchase/1)
       |> Enum.sort_by(
-        &{Recipes.normalize(&1.ingredient.category), Recipes.normalize(&1.ingredient.name)}
+        &{Recipes.normalize(&1.ingredient.category.name), Recipes.normalize(&1.ingredient.name)}
       )
       |> Enum.map(&Map.put(&1, :fingerprint, fingerprint(&1)))
 

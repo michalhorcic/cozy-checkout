@@ -4,7 +4,7 @@ defmodule CozyCheckout.Recipes.Ingredient do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "kitchen_ingredients" do
     field :name, :string
-    field :category, :string, default: "Ostatní"
+    belongs_to :category, CozyCheckout.Recipes.IngredientCategory, type: :binary_id
     field :base_unit, :string, default: "kg"
     field :purchase_mode, :string
     field :package_size, :decimal
@@ -17,13 +17,13 @@ defmodule CozyCheckout.Recipes.Ingredient do
 
   def changeset(ingredient, attrs) do
     ingredient
-    |> cast(attrs, [:name, :category, :base_unit, :purchase_mode, :package_size, :notes])
-    |> validate_required([:name, :category, :base_unit])
+    |> cast(attrs, [:name, :category_id, :base_unit, :purchase_mode, :package_size, :notes])
+    |> validate_required([:name, :category_id, :base_unit])
     |> validate_inclusion(:base_unit, ["kg", "l", "ks"])
     |> validate_number(:package_size, greater_than: 0)
     |> validate_inclusion(:purchase_mode, ["Sezona", "Průběžně"])
     |> validate_length(:name, max: 200)
-    |> validate_length(:category, max: 100)
+    |> foreign_key_constraint(:category_id)
     |> unique_constraint(:name, name: :kitchen_ingredients_name_index)
   end
 end

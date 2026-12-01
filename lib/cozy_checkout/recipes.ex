@@ -3,13 +3,15 @@ defmodule CozyCheckout.Recipes do
   import Ecto.Query
   import Ecto.Changeset
   alias CozyCheckout.Repo
-  alias CozyCheckout.Recipes.{Recipe, RecipeLine, Ingredient, Settings}
+  alias CozyCheckout.Recipes.{Recipe, RecipeLine, Ingredient, IngredientCategory, Settings}
 
   def normalize(text),
     do: text |> String.downcase() |> String.normalize(:nfd) |> String.replace(~r/\p{Mn}/u, "")
 
   def list_recipes(search \\ "", archived \\ false) do
-    query = from r in Recipe, order_by: r.name, preload: [lines: :ingredient]
+    query =
+      from r in Recipe, order_by: r.name, preload: [lines: [ingredient: ^ingredient_query()]]
+
     query = if archived, do: query, else: where(query, [r], is_nil(r.archived_at))
     query |> matching_recipe_names(search) |> Repo.all()
   end
@@ -67,7 +69,13 @@ defmodule CozyCheckout.Recipes do
       Repo.all(
         from r in Recipe,
           where: r.id in ^ids,
-          preload: [lines: ^from(l in RecipeLine, order_by: l.position, preload: :ingredient)]
+          preload: [
+            lines:
+              ^from(l in RecipeLine,
+                order_by: l.position,
+                preload: [ingredient: ^ingredient_query()]
+              )
+          ]
       )
       |> Map.new(&{&1.id, &1})
 
@@ -86,36 +94,72 @@ defmodule CozyCheckout.Recipes do
     do:
       Recipe
       |> Repo.get!(id)
-      |> Repo.preload(lines: from(l in RecipeLine, order_by: l.position, preload: :ingredient))
+      |> Repo.preload(
+        lines:
+          from(l in RecipeLine, order_by: l.position, preload: [ingredient: ^ingredient_query()])
+      )
 
   def list_ingredients(search \\ "", archived \\ false) do
-    query = from i in Ingredient, order_by: i.name
+    query = ingredient_query() |> order_by([i], i.name)
     query = if archived, do: query, else: where(query, [i], is_nil(i.archived_at))
 
     Repo.all(query)
-    |> Enum.filter(&String.contains?(normalize(&1.name <> " " <> &1.category), normalize(search)))
+    |> Enum.filter(
+      &String.contains?(normalize(&1.name <> " " <> &1.category.name), normalize(search))
+    )
   end
 
-  def get_ingredient!(id), do: Repo.get!(Ingredient, id)
+  @doc "Ingredient query with its category joined, also usable for bulk association preloads."
+  def ingredient_query do
+    from i in Ingredient, join: c in assoc(i, :category), preload: [category: c]
+  end
+
+  def get_ingredient!(id), do: ingredient_query() |> Repo.get!(id)
 
   def search_ingredients(ingredients, query) do
     words = query |> normalize() |> String.split()
 
     Enum.filter(ingredients, fn ingredient ->
       text =
-        normalize(Enum.join([ingredient.name, ingredient.category, ingredient.notes || ""], " "))
+        normalize(
+          Enum.join([ingredient.name, ingredient.category.name, ingredient.notes || ""], " ")
+        )
 
       Enum.all?(words, &String.contains?(text, &1))
     end)
   end
 
-  def create_ingredient(attrs), do: %Ingredient{} |> Ingredient.changeset(attrs) |> Repo.insert()
+  def create_ingredient(attrs) do
+    Repo.transaction(fn ->
+      cs = ingredient_changeset(%Ingredient{}, attrs)
+
+      case Repo.insert(cs) do
+        {:ok, ingredient} -> Repo.preload(ingredient, :category)
+        {:error, cs} -> Repo.rollback(cs)
+      end
+    end)
+  end
+
+  defp ingredient_changeset(ingredient, attrs) do
+    cs = Ingredient.changeset(ingredient, attrs)
+    id = get_field(cs, :category_id)
+
+    if cs.valid? && (is_nil(ingredient.id) || get_change(cs, :category_id)) do
+      category = Repo.one(from c in IngredientCategory, where: c.id == ^id, lock: "FOR SHARE")
+
+      if category && is_nil(category.archived_at),
+        do: cs,
+        else: add_error(cs, :category_id, "Vyberte aktivní kategorii")
+    else
+      cs
+    end
+  end
 
   def update_ingredient(ingredient, attrs) do
     Repo.transaction(fn ->
       current = Repo.one!(from i in Ingredient, where: i.id == ^ingredient.id, lock: "FOR UPDATE")
       if current.lock_version != ingredient.lock_version, do: Repo.rollback(:stale)
-      cs = Ingredient.changeset(current, attrs)
+      cs = ingredient_changeset(current, attrs)
 
       cs =
         if get_change(cs, :base_unit) &&
@@ -129,7 +173,7 @@ defmodule CozyCheckout.Recipes do
            else: cs
 
       case cs |> optimistic_lock(:lock_version) |> Repo.update() do
-        {:ok, result} -> result
+        {:ok, result} -> Repo.preload(result, :category, force: true)
         {:error, cs} -> Repo.rollback(cs)
       end
     end)
@@ -153,6 +197,73 @@ defmodule CozyCheckout.Recipes do
       |> change(archived_at: DateTime.truncate(DateTime.utc_now(), :second))
       |> optimistic_lock(:lock_version)
       |> Repo.update()
+
+  def list_ingredient_categories(archived \\ false) do
+    query = from c in IngredientCategory, order_by: [c.name, c.id]
+    query = if archived, do: query, else: where(query, [c], is_nil(c.archived_at))
+    Repo.all(query)
+  end
+
+  def ingredient_category_counts do
+    Repo.all(from i in Ingredient, group_by: i.category_id, select: {i.category_id, count(i.id)})
+    |> Map.new()
+  end
+
+  def get_ingredient_category!(id), do: Repo.get!(IngredientCategory, id)
+
+  def create_ingredient_category(attrs),
+    do: save_ingredient_category(%IngredientCategory{}, attrs)
+
+  def update_ingredient_category(category, attrs), do: save_ingredient_category(category, attrs)
+
+  defp save_ingredient_category(category, attrs) do
+    Repo.transaction(fn ->
+      # Match the database trigger lock before acquiring row locks on rename.
+      proposed = IngredientCategory.changeset(category, attrs)
+
+      if proposed.valid? do
+        Repo.query!(
+          "SELECT pg_advisory_xact_lock(hashtextextended(kitchen_ingredient_category_key($1), 612011200))",
+          [get_field(proposed, :name)]
+        )
+      end
+
+      current = if category.id, do: Repo.get!(IngredientCategory, category.id), else: category
+      if current.lock_version != category.lock_version, do: Repo.rollback(:stale)
+      cs = IngredientCategory.changeset(current, attrs)
+      cs = if current.id, do: optimistic_lock(cs, :lock_version), else: cs
+
+      case Repo.insert_or_update(cs) do
+        {:ok, saved} -> saved
+        {:error, cs} -> Repo.rollback(cs)
+      end
+    end)
+  rescue
+    Ecto.StaleEntryError -> {:error, :stale}
+  end
+
+  def archive_ingredient_category(category) do
+    Repo.transaction(fn ->
+      current =
+        Repo.one!(from c in IngredientCategory, where: c.id == ^category.id, lock: "FOR UPDATE")
+
+      if current.lock_version != category.lock_version, do: Repo.rollback(:stale)
+
+      if Repo.exists?(from i in Ingredient, where: i.category_id == ^current.id),
+        do: Repo.rollback(:in_use)
+
+      current
+      |> change(archived_at: DateTime.truncate(DateTime.utc_now(), :second))
+      |> optimistic_lock(:lock_version)
+      |> Repo.update!()
+    end)
+  end
+
+  def restore_ingredient_category(category) do
+    category |> change(archived_at: nil) |> optimistic_lock(:lock_version) |> Repo.update()
+  rescue
+    Ecto.StaleEntryError -> {:error, :stale}
+  end
 
   def create_recipe(attrs), do: save_recipe(%Recipe{lines: []}, attrs)
   def update_recipe(recipe, attrs), do: save_recipe(recipe, attrs)

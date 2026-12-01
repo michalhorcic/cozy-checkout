@@ -111,7 +111,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
           name: ingredient.name,
           hint: ingredient.base_unit,
           search_text:
-            Enum.join([ingredient.name, ingredient.category, ingredient.notes || ""], " ")
+            Enum.join([ingredient.name, ingredient.category.name, ingredient.notes || ""], " ")
         }
       end)
 
@@ -150,6 +150,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
 
   attr :field, Phoenix.HTML.FormField, required: true
   attr :options, :list, required: true
+  attr :target, :any, default: nil
   attr :index, :string, default: "0"
   attr :query, :string, default: nil
   attr :open, :boolean, default: false
@@ -190,7 +191,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
     <div
       id={"#{@field.id}-picker"}
       class="relative min-w-0"
-      phx-click-away={@open && @close_event}
+      phx-click-away={@open && JS.push(@close_event, target: @target)}
     >
       <.input
         id={"#{@field.id}-search"}
@@ -200,6 +201,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
         label={@label}
         placeholder={@placeholder}
         autocomplete="off"
+        phx-target={@target}
         phx-change={@search_event}
         phx-debounce="150"
         phx-focus={@open_event}
@@ -223,7 +225,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
           :for={option <- @matches}
           id={"#{@field.id}-option-#{option.id}"}
           type="button"
-          phx-click={picker_select(@select_event, @focus_id)}
+          phx-click={picker_select(@select_event, @focus_id, @target)}
           phx-value-index={@index}
           phx-value-id={option.id}
           class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-primary-500 transition hover:bg-tertiary-50 focus:bg-secondary-100 focus:outline-none"
@@ -261,8 +263,10 @@ defmodule CozyCheckoutWeb.KitchenComponents do
     """
   end
 
-  defp picker_select(event, nil), do: JS.push(event)
-  defp picker_select(event, focus_id), do: JS.push(event) |> JS.focus(to: "##{focus_id}")
+  defp picker_select(event, nil, target), do: JS.push(event, target: target)
+
+  defp picker_select(event, focus_id, target),
+    do: JS.push(event, target: target) |> JS.focus(to: "##{focus_id}")
 
   attr :title, :string, required: true
   attr :subtitle, :string, default: ""

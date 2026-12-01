@@ -14,7 +14,7 @@ defmodule CozyCheckout.Kitchen.Freezer do
       from i in FreezerItem,
         where: ^archived == not is_nil(i.archived_at),
         order_by: [asc: i.frozen_on, asc: i.inserted_at, asc: i.id],
-        preload: [:ingredient, :recipe]
+        preload: [:recipe, ingredient: ^Recipes.ingredient_query()]
     )
     |> Enum.filter(&String.contains?(Recipes.normalize(&1.name), Recipes.normalize(search)))
   end
