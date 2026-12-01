@@ -69,7 +69,10 @@ with sync_playwright() as p:
         assert page.evaluate("getComputedStyle(document.documentElement).overflow !== 'hidden'")
         name = 'Scroll regression ' + str(uuid.uuid4())
         page.locator('#ingredient_name').fill(name)
-        page.locator('#ingredient_category').fill('Browser fixture')
+        page.locator('#ingredient_category_id-search').fill('Browser fixture')
+        page.locator('#ingredient_category_id-options').get_by_role(
+            'button', name='Browser fixture', exact=True
+        ).click()
         page.get_by_role('button', name='Uložit surovinu').click()
         page.wait_for_url('**/admin/ingredients')
         assert_scroll_restored()
