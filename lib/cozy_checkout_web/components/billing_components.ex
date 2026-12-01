@@ -76,7 +76,7 @@ defmodule CozyCheckoutWeb.BillingComponents do
       <p :if={@payment_status && @payment_status.payment_checked_at}>
         Zdroj úhrad: ABRA · poslední ověření {Calendar.strftime(
           @payment_status.payment_checked_at,
-          "%d. %m. %Y %H:%M UTC"
+          "%d.%m. %Y %H:%M UTC"
         )}
       </p>
       <p :for={status <- @statuses}>

@@ -290,15 +290,17 @@ defmodule CozyCheckoutWeb.AdventureLive.CampaignComponents do
           </div>
           <details :if={@settings} class="adventure-audit-details">
             <summary>Důkazy a zdrojová data</summary><p class="adventure-muted">
-              Aktivace {campaign.activated_at} UTC · pravidla {campaign.rules_version} · Europe/Prague
+              Aktivace {czech_datetime(campaign.activated_at)} UTC · pravidla {campaign.rules_version} · Europe/Prague
             </p><.source_details
               :if={campaign.last_evaluation}
               snapshot={campaign.last_evaluation.snapshot}
             /><div :for={unlock <- campaign.unlocks}>
               <strong>{unlock.code} · {status(unlock.status)}</strong><p>
-                Přiznáno {unlock.unlocked_at} UTC · {unlock.evidence["eligible_completed_stays"]} způsobilých pobytů · {unlock.xp} XP
+                Přiznáno {czech_datetime(unlock.unlocked_at)} UTC · {unlock.evidence[
+                  "eligible_completed_stays"
+                ]} způsobilých pobytů · {unlock.xp} XP
               </p><p :if={unlock.revoked_at}>
-                Odvoláno {unlock.revoked_at} UTC · {unlock.revocation_evidence[
+                Odvoláno {czech_datetime(unlock.revoked_at)} UTC · {unlock.revocation_evidence[
                   "eligible_completed_stays"
                 ]} způsobilých pobytů · odměna jednou kompenzována.
               </p>
@@ -410,7 +412,9 @@ defmodule CozyCheckoutWeb.AdventureLive.CampaignComponents do
           />
         </summary><ul id="adventure-shared-ledger" class="adventure-audit-list">
           <li :for={entry <- @game.ledger}>
-            <strong>{entry.amount} XP</strong><span>{entry.reason}</span><small>{entry.inserted_at} UTC · {entry.attribution}</small>
+            <strong>{entry.amount} XP</strong><span>{entry.reason}</span><small>{czech_datetime(
+              entry.inserted_at
+            )} UTC · {entry.attribution}</small>
           </li>
         </ul>
       </details>
@@ -711,7 +715,7 @@ defmodule CozyCheckoutWeb.AdventureLive.CampaignComponents do
       </div><div>
         <dt>Přepočteno</dt><dd>{@snapshot["as_of"]}</dd>
       </div><div>
-        <dt>Hranice realizace</dt><dd>{@snapshot["cutoff_on"]} · Europe/Prague</dd>
+        <dt>Hranice realizace</dt><dd>{czech_date(@snapshot["cutoff_on"])} · Europe/Prague</dd>
       </div><div>
         <dt>
           Dokončené pobyty
@@ -759,12 +763,12 @@ defmodule CozyCheckoutWeb.AdventureLive.CampaignComponents do
 
   defp period(campaign),
     do:
-      Calendar.strftime(campaign.starts_on, "%d. %m. %Y") <>
-        " — " <> Calendar.strftime(campaign.ends_on, "%d. %m. %Y")
+      Calendar.strftime(campaign.starts_on, "%d.%m. %Y") <>
+        " — " <> Calendar.strftime(campaign.ends_on, "%d.%m. %Y")
 
   defp checked_at(value) do
     case DateTime.from_iso8601(value) do
-      {:ok, at, _} -> Calendar.strftime(at, "%d. %m. %Y · %H:%M UTC")
+      {:ok, at, _} -> Calendar.strftime(at, "%d.%m. %Y · %H:%M UTC")
       _ -> value
     end
   end

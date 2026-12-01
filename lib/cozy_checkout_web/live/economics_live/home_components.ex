@@ -65,7 +65,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
       <p class="text-xs text-primary-400">
         {if @data && @data.saldo,
           do:
-            "Saldo k #{@data.saldo.date} · #{if @data.saldo.fresh, do: "dnešní údaje", else: "starší údaje"} · předběžné, čeká na účetní ověření",
+            "Saldo k #{czech_date(@data.saldo.date)} · #{if @data.saldo.fresh, do: "dnešní údaje", else: "starší údaje"} · předběžné, čeká na účetní ověření",
           else: "Denní saldo zatím není dostupné. Chybějící hodnoty nejsou nula."}
       </p>
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -102,7 +102,9 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
           path={~p"/admin/economics?saldo=payables-upcoming" <> "#economics-current-saldo"}
         >
           <p :if={@data && @data.saldo && @data.saldo.supported}>
-            Počet dokladů: {@data.saldo.payables.count} · od {@data.saldo.date} do {@data.saldo.horizon}
+            Počet dokladů: {@data.saldo.payables.count} · od {czech_date(@data.saldo.date)} do {czech_date(
+              @data.saldo.horizon
+            )}
           </p>
           <p>Již prošlé závazky najdete v upozorněních.</p>
         </.card>
@@ -143,10 +145,10 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
       <p :if={!@saldo} class="mt-3">Denní saldo dosud nebylo načteno. Spusťte aktualizaci z ABRY.</p>
       <div :if={@saldo} class="mt-3 space-y-4">
         <p>
-          Stav k {@saldo.date}. Předběžné saldo čeká na účetní ověření; tento stav je oddělený od historického výběru měsíců.
+          Stav k {czech_date(@saldo.date)}. Předběžné saldo čeká na účetní ověření; tento stav je oddělený od historického výběru měsíců.
         </p>
         <p :if={!@saldo.fresh} class="alert alert-warning">
-          Zobrazený stav není dnešní. Od {@saldo.date} mohly přijít další úhrady. Aktualizujte údaje.
+          Zobrazený stav není dnešní. Od {czech_date(@saldo.date)} mohly přijít další úhrady. Aktualizujte údaje.
         </p>
         <p :if={!@saldo.supported} class="alert alert-warning">
           Některé částky nelze bezpečně určit. Souhrnné ukazatele nejsou dostupné.
@@ -166,7 +168,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
           >{label}</.link>
         </nav>
         <p :if={@focus == "payables-upcoming"} class="text-sm">
-          Splatnost od {@saldo.date} do {@saldo.horizon}, včetně obou dnů.
+          Splatnost od {czech_date(@saldo.date)} do {czech_date(@saldo.horizon)}, včetně obou dnů.
         </p>
         <p :if={@items == []}>Pro tento výběr nejsou otevřené položky.</p>
         <div :if={@items != []} class="overflow-x-auto">
@@ -179,7 +181,9 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
               <tr :for={item <- @items}>
                 <td>{if item["kind"] == "receivable", do: "Pohledávka", else: "Závazek"}</td><td>
                   <.document_identity record={item} />
-                </td><td>{item["due"] || "Splatnost neznámá"}</td><td>{money(item["amount"])}</td>
+                </td><td>{if item["due"], do: czech_date(item["due"]), else: "Splatnost neznámá"}</td><td>
+                  {money(item["amount"])}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -261,10 +265,12 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
 
   defp issue_detail(%{kind: kind, date: date})
        when kind in [:overdue_receivables, :upcoming_payables, :overdue_payables],
-       do: "Podle salda k #{date}. Předběžné údaje, bez započtení nesouvisejících dobropisů."
+       do:
+         "Podle salda k #{czech_date(date)}. Předběžné údaje, bez započtení nesouvisejících dobropisů."
 
   defp issue_detail(%{kind: :stale_saldo, date: date}),
-    do: "Poslední stav je k #{date}. Spusťte aktualizaci; mezitím mohly přijít úhrady."
+    do:
+      "Poslední stav je k #{czech_date(date)}. Spusťte aktualizaci; mezitím mohly přijít úhrady."
 
   defp issue_detail(%{kind: :changed_months}),
     do: "Po kontrole změn znovu potvrďte účetní úplnost příslušných měsíců."

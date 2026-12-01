@@ -133,7 +133,7 @@ defmodule CozyCheckoutWeb.OrderLive.Show do
               <h1 class="text-4xl font-bold text-primary-500">Order {@order.order_number}</h1>
             </div>
             <p class="text-primary-400 mt-2">
-              {Calendar.strftime(@order.inserted_at, "%B %d, %Y at %H:%M")}
+              {Calendar.strftime(@order.inserted_at, "%d.%m. %Y %H:%M")}
             </p>
           </div>
           <div class="flex items-center space-x-4">
@@ -201,13 +201,13 @@ defmodule CozyCheckoutWeb.OrderLive.Show do
                 <div :if={@order.booking.check_in_date} class="flex justify-between">
                   <span class="text-primary-400">Check-in:</span>
                   <span class="font-medium">
-                    {Calendar.strftime(@order.booking.check_in_date, "%B %d, %Y")}
+                    {Calendar.strftime(@order.booking.check_in_date, "%d.%m. %Y")}
                   </span>
                 </div>
                 <div :if={@order.booking.check_out_date} class="flex justify-between">
                   <span class="text-primary-400">Check-out:</span>
                   <span class="font-medium">
-                    {Calendar.strftime(@order.booking.check_out_date, "%B %d, %Y")}
+                    {Calendar.strftime(@order.booking.check_out_date, "%d.%m. %Y")}
                   </span>
                 </div>
               </div>
@@ -328,7 +328,7 @@ defmodule CozyCheckoutWeb.OrderLive.Show do
                     {String.replace(payment.payment_method, "_", " ") |> String.capitalize()}
                   </div>
                   <div class="text-sm text-primary-400">
-                    {Calendar.strftime(payment.payment_date, "%B %d, %Y")}
+                    {Calendar.strftime(payment.payment_date, "%d.%m. %Y")}
                   </div>
                   <div :if={payment.notes} class="text-sm text-primary-400 mt-1">
                     {payment.notes}
@@ -444,7 +444,7 @@ defmodule CozyCheckoutWeb.OrderLive.Show do
                 ID: {@order.abra_document_id}
               </div>
               <div :if={@order.abra_synced_at} class="text-sm text-primary-400">
-                {Calendar.strftime(@order.abra_synced_at, "%d.%m.%Y %H:%M")}
+                {Calendar.strftime(@order.abra_synced_at, "%d.%m. %Y %H:%M")}
               </div>
             <% @order.abra_sync_status == "failed" -> %>
               <div class="flex items-center gap-2 text-red-700">

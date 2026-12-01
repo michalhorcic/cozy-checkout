@@ -20,7 +20,7 @@
         <div class="border-b border-gray-200 pb-4">
           <div class="flex justify-between items-baseline mb-3">
             <h3 class="text-xl font-bold text-gray-900 uppercase">
-              {day_name(day.date)}, {Calendar.strftime(day.date, "%B %d")}
+              {day_name(day.date)}, {Calendar.strftime(day.date, "%d.%m. %Y")}
             </h3>
             <span class="text-lg font-semibold text-gray-700">({day.guest_count} hostů)</span>
           </div>
@@ -58,9 +58,9 @@
                   <span class="text-gray-600">(Pokoj {restriction.room_number})</span>
                 <% end %>
                 <span class="text-gray-600">
-                  — {Calendar.strftime(restriction.check_in_date, "%b %d")} to {Calendar.strftime(
+                  — {Calendar.strftime(restriction.check_in_date, "%d.%m. %Y")} to {Calendar.strftime(
                     restriction.check_out_date || Date.utc_today(),
-                    "%b %d"
+                    "%d.%m. %Y"
                   )}
                 </span>
               </div>

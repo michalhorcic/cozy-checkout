@@ -684,7 +684,7 @@ defmodule CozyCheckoutWeb.AdventureLive.ProjectComponents do
   def areas, do: Enum.map(Project.areas(), &{area(&1), &1})
 
   # Pure presentation: never consult the database or the server's local timezone.
-  def format_project_date(%Date{} = date), do: Calendar.strftime(date, "%-d. %-m. %Y")
+  def format_project_date(%Date{} = date), do: Calendar.strftime(date, "%d.%m. %Y")
   def format_project_date(%DateTime{} = date), do: format_project_date(DateTime.to_date(date))
 
   def format_project_date(value) when is_binary(value) do
@@ -703,7 +703,7 @@ defmodule CozyCheckoutWeb.AdventureLive.ProjectComponents do
   def format_project_date(_), do: "Datum neznámé"
 
   def audit_datetime(%DateTime{} = value),
-    do: Calendar.strftime(value, "%-d. %-m. %Y %H:%M:%S UTC")
+    do: Calendar.strftime(value, "%d.%m. %Y %H:%M:%S UTC")
 
   def audit_datetime(value) when is_binary(value) do
     case DateTime.from_iso8601(value) do

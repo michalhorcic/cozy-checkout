@@ -306,7 +306,7 @@ defmodule CozyCheckoutWeb.StockRestockLive do
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Date</label>
             <div class="px-4 py-2.5 rounded-lg bg-gray-50 border border-gray-200 text-gray-500 text-sm">
-              {Date.to_string(Date.utc_today())}
+              {czech_date(Date.utc_today())}
             </div>
           </div>
           <div>

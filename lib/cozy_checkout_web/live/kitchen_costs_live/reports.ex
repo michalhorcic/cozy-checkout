@@ -20,7 +20,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Reports do
       |> assign(:saved_reports, Reports.list())
       |> assign(:booking_options, [
         {"Všechny rezervace", ""}
-        | Enum.map(bookings, &{"#{&1.guest.name} · #{&1.check_in_date}", &1.id})
+        | Enum.map(bookings, &{"#{&1.guest.name} · #{czech_date(&1.check_in_date)}", &1.id})
       ])
       |> assign(:error, nil)
 

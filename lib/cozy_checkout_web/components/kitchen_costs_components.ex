@@ -55,7 +55,7 @@ defmodule CozyCheckoutWeb.KitchenCostsComponents do
     samples =
       Enum.map(assigns.chart.samples, fn sample ->
         %{
-          date: Calendar.strftime(sample.date, "%d. %m. %Y"),
+          date: Calendar.strftime(sample.date, "%d.%m. %Y"),
           purchase:
             chart_money(
               sample.purchase && sample.purchase.unit_price,
@@ -172,10 +172,10 @@ defmodule CozyCheckoutWeb.KitchenCostsComponents do
             data-chart-cursor
           />
           <text x="90" y="268" class="fill-primary-400 text-[12px]">
-            {Calendar.strftime(@chart.first, "%d. %m. %Y")}
+            {Calendar.strftime(@chart.first, "%d.%m. %Y")}
           </text>
           <text x="780" y="268" text-anchor="end" class="fill-primary-400 text-[12px]" data-chart-end>
-            {Calendar.strftime(@chart.last, "%d. %m. %Y")}
+            {Calendar.strftime(@chart.last, "%d.%m. %Y")}
           </text>
         </svg>
         <span id="ingredient-price-chart-controls" class="sr-only">Podrobnosti vyberete klepnutím na datum nebo šipkami vlevo a vpravo. Klávesa Escape je skryje.</span>
@@ -231,7 +231,7 @@ defmodule CozyCheckoutWeb.KitchenCostsComponents do
             x: point.x,
             y: y.(point.sample.purchase.unit_price),
             label:
-              Calendar.strftime(point.sample.date, "%d. %m. %Y") <>
+              Calendar.strftime(point.sample.date, "%d.%m. %Y") <>
                 " · " <>
                 CozyCheckoutWeb.KitchenCostsLive.Helpers.money(point.sample.purchase.unit_price)
           }

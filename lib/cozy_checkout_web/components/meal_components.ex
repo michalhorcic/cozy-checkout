@@ -61,8 +61,8 @@ defmodule CozyCheckoutWeb.MealComponents do
             navigate={~p"/admin/bookings/#{booking.id}/edit"}
             class="text-sm underline hover:text-tertiary-600"
           >
-            {booking.guest.name} ({Calendar.strftime(booking.check_in_date, "%d.%m.%Y")} – {if booking.check_out_date,
-              do: Calendar.strftime(booking.check_out_date, "%d.%m.%Y"),
+            {booking.guest.name} ({Calendar.strftime(booking.check_in_date, "%d.%m. %Y")} – {if booking.check_out_date,
+              do: Calendar.strftime(booking.check_out_date, "%d.%m. %Y"),
               else: "odjezd nevyplněn"})
           </.link>
         </li>

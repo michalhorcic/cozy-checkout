@@ -67,7 +67,7 @@ defmodule CozyCheckoutWeb.PurchaseOrderLive.Show do
             <div>
               <p class="text-sm text-primary-400">Order Date</p>
               <p class="text-lg font-medium text-primary-500">
-                {Calendar.strftime(@purchase_order.order_date, "%B %d, %Y")}
+                {Calendar.strftime(@purchase_order.order_date, "%d.%m. %Y")}
               </p>
             </div>
             <div :if={@purchase_order.supplier_note}>

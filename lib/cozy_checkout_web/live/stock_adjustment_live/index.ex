@@ -99,7 +99,7 @@ defmodule CozyCheckoutWeb.StockAdjustmentLive.Index do
               class="hover:bg-gray-50 transition-colors"
             >
               <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                {Calendar.strftime(adjustment.inserted_at, "%b %d, %Y %H:%M")}
+                {Calendar.strftime(adjustment.inserted_at, "%d.%m. %Y %H:%M")}
               </td>
               <td class="px-6 py-4">
                 <div class="text-sm font-medium text-gray-900">{adjustment.product.name}</div>

@@ -9,7 +9,7 @@
   <div class="w-full space-y-6">
     <.kitchen_header
       title={"Menu rezervace · #{@booking.guest.name}"}
-      subtitle={"#{Calendar.strftime(@booking.check_in_date, "%d.%m.%Y")} – #{if @booking.check_out_date, do: Calendar.strftime(@booking.check_out_date, "%d.%m.%Y"), else: "odjezd nevyplněn"} · #{meal_plan_label(@booking.meal_plan)}"}
+      subtitle={"#{Calendar.strftime(@booking.check_in_date, "%d.%m. %Y")} – #{if @booking.check_out_date, do: Calendar.strftime(@booking.check_out_date, "%d.%m. %Y"), else: "odjezd nevyplněn"} · #{meal_plan_label(@booking.meal_plan)}"}
       back={
         CozyCheckoutWeb.FoodNavigation.back_path(
           @request_context,
@@ -98,7 +98,7 @@
           class="grid gap-3 py-4 sm:grid-cols-[10rem_1fr_10rem]"
         >
           <div class="font-semibold text-primary-500">
-            {Calendar.strftime(row.date, "%d.%m.%Y")}<br />{meal_label(row.meal_type)}
+            {Calendar.strftime(row.date, "%d.%m. %Y")}<br />{meal_label(row.meal_type)}
           </div>
           <div>
             <p class="whitespace-pre-line text-primary-500">{row.menu_text}</p>
@@ -168,7 +168,7 @@
           class="grid gap-3 py-4 sm:grid-cols-[10rem_1fr_10rem]"
         >
           <div class="font-semibold text-primary-500">
-            {Calendar.strftime(item.date, "%d.%m.%Y")}<br />{meal_label(item.meal_type)}
+            {Calendar.strftime(item.date, "%d.%m. %Y")}<br />{meal_label(item.meal_type)}
           </div>
           <div>
             <p class="whitespace-pre-line text-primary-500">

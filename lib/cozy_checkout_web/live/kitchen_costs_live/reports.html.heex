@@ -30,9 +30,9 @@
       <div class="rounded-lg border bg-white p-5">
         <div class="flex items-center gap-2">
           <p :if={@saved} id="saved-cost-report" class="font-bold">
-            Uložený report · {@saved.calculated_at}
+            Uložený report · {czech_datetime(@saved.calculated_at)}
           </p>
-          <p :if={!@saved}>Náhled · {@report["calculated_at"]}</p>
+          <p :if={!@saved}>Náhled · {czech_datetime(@report["calculated_at"])}</p>
           <.billing_info id="cost-report-info" label="O výpočtu a uložení reportu">
             <p>{@report["historical_recipe_notice"]}</p>
             <p>Uložený report se nemění. Přepočet použije aktuální podklady.</p>
@@ -98,7 +98,7 @@
       </section>
       <details :for={meal <- @report["meals"]} class="rounded-lg border bg-white p-5">
         <summary class="cursor-pointer font-bold">
-          {meal["booking_name"]} · {meal["date"]} · {meal_label(meal["meal_type"])} · {meal[
+          {meal["booking_name"]} · {czech_date(meal["date"])} · {meal_label(meal["meal_type"])} · {meal[
             "portions"
           ]} porcí
         </summary>
@@ -139,12 +139,12 @@
                     {source(line["price"]["source"])}<span
                       :if={line["price"]["valid_from"]}
                       class="block text-xs"
-                    >Platí od {line["price"]["valid_from"]}</span><span
+                    >Platí od {czech_date(line["price"]["valid_from"])}</span><span
                       :for={p <- line["price"]["lines"]}
                       class="block text-xs"
-                    ><.link navigate={price_source_path(p)}>{p[
-                      "purchased_on"
-                    ]} · {number(p["quantity"])} {p["unit"]} · {money(p["total"])}</.link></span>
+                    ><.link navigate={price_source_path(p)}>{czech_date(p["purchased_on"])} · {number(
+                      p["quantity"]
+                    )} {p["unit"]} · {money(p["total"])}</.link></span>
                   </td>
                   <td>{money(line["cost"])}</td>
                 </tr>
@@ -164,9 +164,9 @@
     <section class="rounded-lg border bg-white p-5">
       <h2 class="mb-3 text-lg font-bold">Uložené reporty</h2>
       <p :for={r <- @saved_reports} class="border-b py-2">
-        <.link navigate={~p"/admin/kitchen-costs/reports/#{r.id}"}>{r.start_date} – {r.end_date} · {r.calculated_at} · {money(
-          r.snapshot["known_total"]
-        )}</.link>
+        <.link navigate={~p"/admin/kitchen-costs/reports/#{r.id}"}>{czech_date(r.start_date)} – {czech_date(
+          r.end_date
+        )} · {czech_datetime(r.calculated_at)} · {money(r.snapshot["known_total"])}</.link>
       </p>
     </section>
   </div>

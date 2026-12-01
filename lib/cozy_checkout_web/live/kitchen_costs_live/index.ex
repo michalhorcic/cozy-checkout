@@ -59,7 +59,8 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
            :purchase,
            if(action in [:show, :edit], do: KitchenCosts.get_purchase!(params["id"]))
          )
-         |> assign(:imports, PriceImports.list())
+         |> assign(:imports, socket.assigns.review_queue)
+         |> assign(:older_imports, Enum.filter(PriceImports.list(), &(&1.state == "confirmed")))
          |> assign(:purchases, KitchenCosts.list_purchase_headers())}
     end
   end

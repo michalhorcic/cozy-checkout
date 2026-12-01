@@ -180,8 +180,8 @@ defmodule CozyCheckoutWeb.GuestEmailLiveTest do
 
     assert has_element?(view, "#email-preview-booking option[value='#{second.id}'][selected]")
     assert render(view) =~ "Druhý host"
-    assert render(view) =~ "Předmět: Příjezd 09.11.2026"
-    assert render(view) =~ "10.11.2026"
+    assert render(view) =~ "Předmět: Příjezd 09.11. 2026"
+    assert render(view) =~ "10.11. 2026"
     assert has_element?(view, "#email-greeting-name")
 
     view
@@ -202,7 +202,7 @@ defmodule CozyCheckoutWeb.GuestEmailLiveTest do
       )
 
     assert job.args["html_body"] =~ "Dobrý den, Petře Nováku"
-    assert job.args["html_body"] =~ "09.11.2026"
+    assert job.args["html_body"] =~ "09.11. 2026"
   end
 
   test "booking details show the durable recipient-level email history", %{conn: conn} do

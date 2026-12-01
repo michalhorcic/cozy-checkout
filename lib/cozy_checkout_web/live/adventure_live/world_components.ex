@@ -262,7 +262,7 @@ defmodule CozyCheckoutWeb.AdventureLive.WorldComponents do
         <summary>Zadání výpravy</summary><p>{@quest.description}</p>
       </details>
       <p :if={@quest && @quest.due_on} class="adventure-muted">
-        Termín {Calendar.strftime(@quest.due_on, "%d. %m. %Y")}
+        Termín {Calendar.strftime(@quest.due_on, "%d.%m. %Y")}
       </p>
       <p :if={@quest} class="adventure-reward">
         +{@quest.definition_snapshot["xp"]} XP {if @quest.scope == "shared",

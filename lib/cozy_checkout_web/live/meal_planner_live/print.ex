@@ -77,7 +77,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Print do
     )
     |> assign(:dietary_restrictions, dietary_restrictions)
     |> assign(:generated_date, Date.utc_today())
-    |> assign(:page_title, "Týdenní jídelníček · #{Calendar.strftime(week_start, "%d.%m.%Y")}")
+    |> assign(:page_title, "Týdenní jídelníček · #{Calendar.strftime(week_start, "%d.%m. %Y")}")
   end
 
   defp day_name(date) do
@@ -85,7 +85,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Print do
   end
 
   defp format_date(date) do
-    Calendar.strftime(date, "%d.%m.%Y")
+    Calendar.strftime(date, "%d.%m. %Y")
   end
 
   defp meal_type_label(type) do

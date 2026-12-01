@@ -148,7 +148,7 @@ defmodule CozyCheckout.GuestEmails.TemplateCatalog do
   defp guest_fallback("de"), do: "Gast"
   defp guest_fallback(_language), do: "hoste"
 
-  defp date_value(%Date{} = date, _language), do: Calendar.strftime(date, "%d.%m.%Y")
+  defp date_value(%Date{} = date, _language), do: Calendar.strftime(date, "%d.%m. %Y")
   defp date_value(nil, "de"), do: "wird noch bekannt gegeben"
   defp date_value(nil, _language), do: "bude upřesněno"
 

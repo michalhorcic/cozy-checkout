@@ -92,6 +92,7 @@ defmodule CozyCheckoutWeb do
 
       # Currency formatting helper
       import CozyCheckoutWeb.CurrencyHelper
+      import CozyCheckoutWeb.DateHelper
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS

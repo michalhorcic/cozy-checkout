@@ -360,7 +360,7 @@ defmodule CozyCheckoutWeb.OrderLive.Index do
                     </span>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-primary-400">
-                    {Calendar.strftime(order.inserted_at, "%Y-%m-%d %H:%M")}
+                    {Calendar.strftime(order.inserted_at, "%d.%m. %Y %H:%M")}
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm">
                     <div class="flex flex-col gap-1">

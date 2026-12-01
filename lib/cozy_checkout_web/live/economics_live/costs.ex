@@ -536,7 +536,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Costs do
         &%{
           id: &1.id,
           name:
-            "#{&1.period_code} · #{if &1.active, do: "aktuální", else: "historický"} · #{&1.checked_at}",
+            "#{&1.period_code} · #{if &1.active, do: "aktuální", else: "historický"} · #{czech_datetime(&1.checked_at)}",
           hint: ""
         }
       )
@@ -546,7 +546,11 @@ defmodule CozyCheckoutWeb.EconomicsLive.Costs do
       [%{id: "", name: "Aktivní verze", hint: ""}, %{id: "none", name: "Bez pravidel", hint: ""}] ++
         Enum.map(
           data.versions,
-          &%{id: &1.id, name: "v#{&1.number} · #{&1.published_at}", hint: &1.state}
+          &%{
+            id: &1.id,
+            name: "v#{&1.number} · #{czech_datetime(&1.published_at)}",
+            hint: &1.state
+          }
         )
 
   defp visible_items(items, filter, page),
@@ -810,7 +814,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Costs do
                 <div :for={row <- item.rows} class="border-t border-base-200 pt-2">
                   <.document_identity record={row} />
                   <p>
-                    {row["date"]} · zápis {row["journal_id"]} · MD {money(row["md"])} · Dal {money(
+                    {czech_date(row["date"])} · zápis {row["journal_id"]} · MD {money(row["md"])} · Dal {money(
                       row["dal"]
                     )}
                   </p>
@@ -1200,7 +1204,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Costs do
           <section id="cost-history" class="space-y-2">
             <h3 class="font-semibold">Historie publikovaných verzí</h3>
             <p :for={version <- @data.versions}>
-              v{version.number} · {version.published_at} UTC · {version.note} · {version.state}
+              v{version.number} · {czech_datetime(version.published_at)} UTC · {version.note} · {version.state}
             </p>
             <p>
               Historické verze vyberete nahoře spolu s původním snapshotem. Sdílený PIN neprokazuje identitu konkrétní osoby.

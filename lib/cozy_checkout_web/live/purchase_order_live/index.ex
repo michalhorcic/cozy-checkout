@@ -129,7 +129,7 @@ defmodule CozyCheckoutWeb.PurchaseOrderLive.Index do
                     </.link>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                    {Calendar.strftime(purchase_order.order_date, "%B %d, %Y")}
+                    {Calendar.strftime(purchase_order.order_date, "%d.%m. %Y")}
                   </td>
                   <td class="px-6 py-4 text-sm text-gray-900">
                     {purchase_order.supplier_note || "—"}

@@ -35,6 +35,8 @@ and daisyUI; Docker deployment through Coolify.
 - Do not invoke Context7 for trivial edits or changes that
   do not require external documentation.
 
+- V celé aplikaci zobrazuj datum v českém formátu DD.MM. YYYY (např. 01.12. 2026), u data s časem zachovej i čas. Strojové formáty v API, importech, úložišti a hodnotách HTML date inputů ponech beze změny.
+
 ## Financial integrity
 
 - Use `Decimal` and existing financial helpers; format money and numbers with `CozyCheckoutWeb.CurrencyHelper`.

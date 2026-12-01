@@ -93,7 +93,7 @@ defmodule CozyCheckoutWeb.PaymentLive.Index do
           <tbody id="payments" phx-update="stream" class="bg-white divide-y divide-gray-200">
             <tr :for={{id, payment} <- @streams.payments} id={id} class="hover:bg-secondary-50">
               <td class="px-6 py-4 whitespace-nowrap text-sm text-primary-400">
-                {Calendar.strftime(payment.payment_date, "%Y-%m-%d")}
+                {Calendar.strftime(payment.payment_date, "%d.%m. %Y")}
               </td>
               <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                 <.link

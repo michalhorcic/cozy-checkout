@@ -1162,7 +1162,7 @@ defmodule CozyCheckoutWeb.PosLive.OrderManagement do
       Calendar.strftime(datetime, "%H:%M")
     else
       # Other day: show date and time
-      Calendar.strftime(datetime, "%d. %m. %Y, %H:%M")
+      Calendar.strftime(datetime, "%d.%m. %Y %Y, %H:%M")
     end
   end
 

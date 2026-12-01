@@ -56,7 +56,7 @@ defmodule CozyCheckoutWeb.AdventureLive.CampComponents do
               {quest.definition_snapshot["title"]}
             </h3>
             <p :if={quest.due_on} class="adventure-muted">
-              Termín {Calendar.strftime(quest.due_on, "%d. %m.")}
+              Termín {Calendar.strftime(quest.due_on, "%d.%m. %Y")}
             </p>
             <span class="adventure-reward">+{quest.definition_snapshot["xp"]} XP {if @shared,
               do: "chatě"}</span>
@@ -139,7 +139,7 @@ defmodule CozyCheckoutWeb.AdventureLive.CampComponents do
               else: profile_name(@profiles, quest.assigned_profile_id)}
           </p>
           <p :if={quest.due_on} class="adventure-muted">
-            Termín {Calendar.strftime(quest.due_on, "%d. %m. %Y")}
+            Termín {Calendar.strftime(quest.due_on, "%d.%m. %Y")}
           </p>
           <div class="adventure-scroll-card-footer">
             <span class="adventure-reward">+{quest.definition_snapshot["xp"]} XP {if quest.scope ==

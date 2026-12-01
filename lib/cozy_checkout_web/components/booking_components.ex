@@ -41,7 +41,7 @@ defmodule CozyCheckoutWeb.BookingComponents do
     >
       <div class="mb-6">
         <h2 class="text-2xl font-bold text-primary-500">
-          Bookings for {Calendar.strftime(@date, "%B %d, %Y")}
+          Bookings for {Calendar.strftime(@date, "%d.%m. %Y")}
         </h2>
         <p class="mt-1 text-sm text-primary-400">
           {length(@bookings)} {if length(@bookings) == 1, do: "booking", else: "bookings"}
@@ -132,9 +132,9 @@ defmodule CozyCheckoutWeb.BookingComponents do
           <% end %>
           <div class="text-sm text-primary-400 mt-1">
             <.icon name="hero-calendar" class="w-4 h-4 inline-block" />
-            {Calendar.strftime(@booking.check_in_date, "%b %d")}
+            {Calendar.strftime(@booking.check_in_date, "%d.%m. %Y")}
             <%= if @booking.check_out_date do %>
-              → {Calendar.strftime(@booking.check_out_date, "%b %d")}
+              → {Calendar.strftime(@booking.check_out_date, "%d.%m. %Y")}
             <% else %>
               → (ongoing)
             <% end %>

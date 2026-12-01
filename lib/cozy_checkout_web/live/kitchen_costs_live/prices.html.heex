@@ -66,7 +66,7 @@
       <h2 class="text-xl font-bold">{@selected.name} — historie nákupních cen</h2>
       <.price_chart chart={@chart} ingredient={@selected} />
       <div :for={{line, index} <- Enum.with_index(@history)} class="border-b py-3">
-        <.link navigate={price_source_path(line)}>{line.purchase.purchased_on} · {line.purchase.merchant} · {line.source_name}</.link>
+        <.link navigate={price_source_path(line)}>{czech_date(line.purchase.purchased_on)} · {line.purchase.merchant} · {line.source_name}</.link>
         <p>
           {number(line.base_quantity)} {line.base_unit} · {money(line.line_total)} · {money(
             unit_price(line)

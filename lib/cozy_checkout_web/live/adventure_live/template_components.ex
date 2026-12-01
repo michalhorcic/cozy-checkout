@@ -208,13 +208,13 @@ defmodule CozyCheckoutWeb.AdventureLive.TemplateComponents do
           <p class="text-sm">
             {applicability_label(template.applicability)} · od {Calendar.strftime(
               template.starts_on,
-              "%d. %m. %Y"
+              "%d.%m. %Y"
             )}
           </p>
           <p :if={template.description != ""} class="text-sm">{template.description}</p>
           <p :for={quest <- Map.get(@occurrences, template.id, [])} class="text-sm">
             {quest.definition_snapshot["title"]} · termín {if quest.due_on,
-              do: Calendar.strftime(quest.due_on, "%d. %m. %Y"),
+              do: Calendar.strftime(quest.due_on, "%d.%m. %Y"),
               else: "neurčen"}
           </p>
           <p :if={template.cadence == "weekly"} class="text-sm">
@@ -232,7 +232,7 @@ defmodule CozyCheckoutWeb.AdventureLive.TemplateComponents do
           </p>
         </details>
         <p :if={template.next_due_on && template.status == "active"} class="text-sm">
-          Další plánovaný termín: {Calendar.strftime(template.next_due_on, "%d. %m. %Y")}
+          Další plánovaný termín: {Calendar.strftime(template.next_due_on, "%d.%m. %Y")}
         </p>
         <p :if={template.last_check["state"] == "unknown"} class="text-sm">
           Podmínku nelze ověřit. Potřebnou práci můžeš přidat jako vlastní jednorázový úkol.
@@ -310,7 +310,7 @@ defmodule CozyCheckoutWeb.AdventureLive.TemplateComponents do
             do: profile_name(@profiles, version.actor_id),
             else: "Systém"} · {Calendar.strftime(
             version.inserted_at,
-            "%d. %m. %Y %H:%M"
+            "%d.%m. %Y %H:%M"
           )} UTC
         </p>
       </details>

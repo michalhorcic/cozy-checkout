@@ -354,5 +354,5 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
   def label("breakfast"), do: "Snídaně"
   def label("lunch"), do: "Oběd"
   def label("dinner"), do: "Večeře"
-  def date_label(date), do: Calendar.strftime(date, "%d. %m. %Y")
+  def date_label(date), do: Calendar.strftime(date, "%d.%m. %Y")
 end
