@@ -29,8 +29,8 @@ defmodule CozyCheckout.Recipes.CatalogTest do
     assert Repo.aggregate(from(l in RecipeLine, where: not is_nil(l.source_row)), :count) == 600
 
     for source <- snapshot["ingredients"] do
-      item = Repo.get_by!(Ingredient, name: source["name"])
-      assert item.category == source["category"]
+      item = Repo.get_by!(Ingredient, name: source["name"]) |> Repo.preload(:category)
+      assert item.category.name == source["category"]
       assert item.base_unit == source["base_unit"]
       assert item.notes == source["notes"]
       assert item.purchase_mode == source["purchase_mode"]

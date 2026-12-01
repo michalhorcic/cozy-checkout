@@ -1,0 +1,88 @@
+<Layouts.app
+  food_section={:ingredients}
+  food_context={@food_context}
+  flash={@flash}
+  show_header={false}
+  main_class=""
+  content_class=""
+>
+  <div class="food-page">
+    <.kitchen_header
+      title="Kategorie surovin"
+      subtitle="Společný číselník pro katalog, recepty a nákupy."
+      back={~p"/admin/ingredients"}
+      back_label="Suroviny"
+    >
+      <:actions>
+        <.link
+          id="new-ingredient-category"
+          patch={~p"/admin/ingredient-categories/new"}
+          class="btn btn-primary"
+        >Přidat kategorii</.link>
+      </:actions>
+    </.kitchen_header>
+    <p class="mb-4 text-sm text-primary-400">
+      Pro přeřazení suroviny změňte kategorii v její úpravě. Počty zahrnují i archivované suroviny. Používané kategorie nelze archivovat.
+    </p>
+    <div
+      id="ingredient-categories"
+      class="divide-y divide-secondary-200 rounded-lg border border-secondary-200 bg-white"
+    >
+      <article
+        :for={category <- @categories}
+        id={"category-#{category.id}"}
+        class="flex flex-wrap items-center justify-between gap-3 p-4"
+      >
+        <div>
+          <span class="font-semibold">{category.name}</span><span class="ml-3 text-sm text-primary-400">{Map.get(
+            @counts,
+            category.id,
+            0
+          )} surovin</span><span :if={category.archived_at} class="ml-3 badge">Archivovaná</span>
+        </div>
+        <div class="flex gap-2">
+          <.link
+            navigate={~p"/admin/ingredients?#{%{category: category.id, archived: true}}"}
+            class="btn btn-ghost btn-sm"
+          >Suroviny</.link>
+          <.link
+            patch={~p"/admin/ingredient-categories/#{category.id}/edit"}
+            class="btn btn-ghost btn-sm"
+          >Upravit</.link>
+          <button
+            :if={!category.archived_at}
+            type="button"
+            phx-click="archive"
+            phx-value-id={category.id}
+            data-confirm="Archivovat tuto kategorii?"
+            class="btn btn-ghost btn-sm"
+          >Archivovat</button>
+          <button
+            :if={category.archived_at}
+            type="button"
+            phx-click="restore"
+            phx-value-id={category.id}
+            class="btn btn-ghost btn-sm"
+          >Obnovit</button>
+        </div>
+      </article>
+      <p :if={@categories == []} class="p-6 text-primary-400">
+        Zatím nejsou založené žádné kategorie.
+      </p>
+    </div>
+  </div>
+  <.modal
+    :if={@category}
+    id="ingredient-category-modal"
+    show
+    on_cancel={JS.patch(~p"/admin/ingredient-categories")}
+  >
+    <h2 class="mb-5 text-xl font-bold">
+      {if @category.id, do: "Upravit kategorii", else: "Nová kategorie"}
+    </h2>
+    <.form for={@form} id="ingredient-category-form" phx-change="validate" phx-submit="save">
+      <.input field={@form[:name]} label="Název kategorie" required maxlength="100" />
+      <button class="btn btn-primary mt-4" phx-disable-with="Ukládám…">Uložit kategorii</button>
+    </.form>
+  </.modal>
+</Layouts.app>

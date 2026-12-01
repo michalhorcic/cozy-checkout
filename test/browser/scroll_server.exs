@@ -14,11 +14,17 @@ Application.put_env(
 
 {:ok, _} = Application.ensure_all_started(:cozy_checkout)
 
+category =
+  Enum.find(CozyCheckout.Recipes.list_ingredient_categories(), &(&1.name == "Browser fixture")) ||
+    case CozyCheckout.Recipes.create_ingredient_category(%{name: "Browser fixture"}) do
+      {:ok, category} -> category
+    end
+
 for i <- 1..70 do
   {:ok, _} =
     CozyCheckout.Recipes.create_ingredient(%{
       name: "Scroll browser #{i} #{System.unique_integer([:positive])}",
-      category: "Browser fixture",
+      category_id: category.id,
       base_unit: "kg"
     })
 end

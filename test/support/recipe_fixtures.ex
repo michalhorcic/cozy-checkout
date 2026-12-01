@@ -1,13 +1,34 @@
 defmodule CozyCheckout.RecipeFixtures do
   alias CozyCheckout.Recipes
 
+  def ingredient_category_fixture(attrs \\ %{}) do
+    {:ok, category} =
+      Recipes.create_ingredient_category(
+        Map.merge(%{name: "Kategorie #{System.unique_integer([:positive])}"}, attrs)
+      )
+
+    category
+  end
+
   def ingredient_fixture(attrs \\ %{}) do
+    {name, attrs} = Map.pop(attrs, :category, "Test #{System.unique_integer([:positive])}")
+
+    attrs =
+      if Map.has_key?(attrs, :category_id) do
+        attrs
+      else
+        category =
+          Enum.find(Recipes.list_ingredient_categories(), &(&1.name == name)) ||
+            ingredient_category_fixture(%{name: name})
+
+        Map.put(attrs, :category_id, category.id)
+      end
+
     {:ok, ingredient} =
       Recipes.create_ingredient(
         Map.merge(
           %{
             name: "Surovina #{System.unique_integer([:positive])}",
-            category: "Test",
             base_unit: "kg"
           },
           attrs

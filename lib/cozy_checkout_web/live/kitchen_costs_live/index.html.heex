@@ -295,7 +295,11 @@
       class="space-y-4"
     >
       <.input field={@new_ingredient_form[:name]} label="Název" required />
-      <.input field={@new_ingredient_form[:category]} label="Kategorie" required />
+      <.live_component
+        module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
+        id="price-ingredient-category-picker"
+        field={@new_ingredient_form[:category_id]}
+      />
       <.input
         field={@new_ingredient_form[:base_unit]}
         type="select"

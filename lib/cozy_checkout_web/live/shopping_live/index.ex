@@ -227,7 +227,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     |> assign(:range_error, nil)
     |> assign(:booking_id, booking_id || "")
     |> assign(:booking_options, options)
-    |> assign(:categories, result.rows |> Enum.map(& &1.ingredient.category) |> Enum.uniq())
+    |> assign(:categories, result.rows |> Enum.map(& &1.ingredient.category.name) |> Enum.uniq())
     |> assign(:signatures, Map.new(result.rows, &{&1.id, &1.fingerprint}) |> Jason.encode!())
     |> assign(:checklist_scope, "#{result.start_date}:#{result.end_date}:#{booking_id}")
     |> assign(:buffet_recipe, Repo.get_by(Recipe, source_key: "kitchen:breakfast-buffet:v1"))
@@ -241,14 +241,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
           Recipes.normalize(row.ingredient.name),
           Recipes.normalize(socket.assigns.search)
         ) and
-          (socket.assigns.category == "" or row.ingredient.category == socket.assigns.category) and
+          (socket.assigns.category == "" or
+             row.ingredient.category.name == socket.assigns.category) and
           (socket.assigns.mode == "" or row.ingredient.purchase_mode == socket.assigns.mode)
       end)
 
     {rows, _} =
       Enum.map_reduce(rows, nil, fn row, previous ->
-        {Map.put(row, :category_start, row.ingredient.category != previous),
-         row.ingredient.category}
+        {Map.put(row, :category_start, row.ingredient.category.name != previous),
+         row.ingredient.category.name}
       end)
 
     rows = Enum.map(rows, &Map.put(&1, :expanded, MapSet.member?(socket.assigns.expanded, &1.id)))

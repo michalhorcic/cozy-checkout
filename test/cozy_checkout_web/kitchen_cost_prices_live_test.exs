@@ -110,7 +110,7 @@ defmodule CozyCheckoutWeb.KitchenCostPricesLiveTest do
     {:ok, view, _} =
       live(
         conn,
-        "/admin/kitchen-costs/prices?#{URI.encode_query(%{ingredient: ingredient.id, category: ingredient.category})}"
+        "/admin/kitchen-costs/prices?#{URI.encode_query(%{ingredient: ingredient.id, category: ingredient.category.name})}"
       )
 
     assert has_element?(view, "#price-#{ingredient.id}", "Chybí cena")

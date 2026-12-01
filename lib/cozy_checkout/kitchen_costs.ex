@@ -78,7 +78,7 @@ defmodule CozyCheckout.KitchenCosts do
       from m in Mapping,
         where: is_nil(m.archived_at),
         order_by: [m.merchant_key, m.source_key],
-        preload: :ingredient
+        preload: [ingredient: ^Recipes.ingredient_query()]
     )
   end
 

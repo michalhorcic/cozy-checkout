@@ -13,12 +13,17 @@
         subtitle="Jeden katalog pro všechny recepty. Přehledné jednotky a poznámky pro kuchyň."
       >
         <:actions>
+          <.link
+            id="manage-ingredient-categories"
+            navigate={~p"/admin/ingredient-categories"}
+            class="text-tertiary-700"
+          >Kategorie surovin</.link>
           <.link navigate={~p"/admin/kitchen-costs/prices"} class="text-tertiary-700">Ceny a historie nákupů</.link>
           <.link
             id="new-ingredient"
             patch={
               CozyCheckoutWeb.FoodNavigation.with_context(
-                ~p"/admin/ingredients/new",
+                ~p"/admin/ingredients/new?#{@list_filters}",
                 @food_context
               )
             }
@@ -26,6 +31,17 @@
           ><.icon name="hero-plus" class="h-4 w-4" />Nová surovina</.link>
         </:actions>
       </.kitchen_header>
+      <div
+        :if={@list_filters != %{}}
+        class="mb-4 flex flex-wrap items-center gap-3 text-sm text-primary-400"
+      >
+        <span>Zobrazení vybrané kategorie / archivovaných surovin.</span>
+        <.link
+          id="clear-ingredient-filters"
+          patch={CozyCheckoutWeb.FoodNavigation.path(:ingredients, @food_context)}
+          class="text-tertiary-700"
+        >Zobrazit aktivní suroviny všech kategorií</.link>
+      </div>
       <.form
         for={%{}}
         id="ingredient-search-form"
@@ -60,16 +76,19 @@
             class="grid grid-cols-[1fr_6rem_3rem] items-center gap-4 px-5 py-4 transition hover:bg-secondary-50 sm:grid-cols-[1fr_12rem_6rem_4rem]"
           >
             <div>
-              <h2 class="font-semibold text-primary-500">{row.name}</h2><p
+              <h2 class="font-semibold text-primary-500">{row.name}</h2><span
+                :if={row.archived_at}
+                class="badge badge-sm"
+              >Archivovaná</span><p
                 :if={row.notes}
                 class="mt-1 text-xs text-primary-400"
               >
                 {row.notes}
               </p>
-            </div><span class="hidden text-sm text-primary-400 sm:block">{row.category}</span><span class="w-fit rounded-lg bg-secondary-100 px-3 py-1 text-sm font-semibold text-primary-400">{row.base_unit}</span><.link
+            </div><span class="hidden text-sm text-primary-400 sm:block">{row.category.name}</span><span class="w-fit rounded-lg bg-secondary-100 px-3 py-1 text-sm font-semibold text-primary-400">{row.base_unit}</span><.link
               patch={
                 CozyCheckoutWeb.FoodNavigation.with_context(
-                  ~p"/admin/ingredients/#{row.id}/edit",
+                  ~p"/admin/ingredients/#{row.id}/edit?#{@list_filters}",
                   @food_context
                 )
               }
@@ -85,20 +104,16 @@
     :if={@ingredient}
     id="ingredient-modal"
     show
-    on_cancel={
-      JS.patch(CozyCheckoutWeb.FoodNavigation.with_context(~p"/admin/ingredients", @food_context))
-    }
+    on_cancel={JS.patch(@ingredients_path)}
   >
     <h2 class="mb-5 text-xl font-bold text-primary-500">
       {if @ingredient.id, do: "Upravit surovinu", else: "Nová surovina"}
     </h2><.form for={@form} id="ingredient-form" phx-change="validate" phx-submit="save">
       <.input field={@form[:name]} label="Název suroviny" class={field_class()} required /><div class="mt-4 grid grid-cols-2 gap-4">
-        <.input
-          field={@form[:category]}
-          label="Kategorie"
-          placeholder="Např. Zelenina"
-          class={field_class()}
-          required
+        <.live_component
+          module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
+          id="ingredient-category-picker"
+          field={@form[:category_id]}
         /><.input
           field={@form[:base_unit]}
           type="select"

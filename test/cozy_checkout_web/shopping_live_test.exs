@@ -2,6 +2,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
   use CozyCheckoutWeb.ConnCase, async: false
   import Phoenix.LiveViewTest
   import CozyCheckout.MenuFixtures
+  import CozyCheckout.RecipeFixtures, only: [ingredient_category_fixture: 1]
   import CozyCheckout.ShoppingFixtures
   alias CozyCheckout.Recipes
   alias CozyCheckoutWeb.AdminAuth
@@ -96,11 +97,12 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
 
   test "search ignores accents and mode/category filters can be combined", %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()
+    category = Enum.find(Recipes.list_ingredient_categories(), &(&1.name == "Luštěniny"))
 
     {:ok, ingredient} =
       Recipes.update_ingredient(ingredient, %{
         name: "Červená čočka UI",
-        category: "Luštěniny",
+        category_id: category.id,
         purchase_mode: "Průběžně"
       })
 
@@ -273,7 +275,17 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
             %{name: "Červená čočka sezonní", category: "Luštěniny", purchase_mode: "Sezona"}
           ] do
         {ingredient, recipe} = shopping_recipe()
-        attrs = Map.update!(attrs, :name, &"#{&1} #{ingredient.id}")
+        {category_name, attrs} = Map.pop!(attrs, :category)
+
+        category =
+          Enum.find(Recipes.list_ingredient_categories(), &(&1.name == category_name)) ||
+            ingredient_category_fixture(%{name: category_name})
+
+        attrs =
+          attrs
+          |> Map.update!(:name, &"#{&1} #{ingredient.id}")
+          |> Map.put(:category_id, category.id)
+
         {:ok, ingredient} = Recipes.update_ingredient(ingredient, attrs)
         shopping_booking(recipe)
         ingredient

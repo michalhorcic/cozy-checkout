@@ -107,7 +107,11 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
 
     view
     |> form("#ingredient-form",
-      ingredient: %{name: "Nová UI surovina", category: "Zelenina", base_unit: "kg"}
+      ingredient: %{
+        name: "Nová UI surovina",
+        category_id: Enum.find(Recipes.list_ingredient_categories(), &(&1.name == "Zelenina")).id,
+        base_unit: "kg"
+      }
     )
     |> render_submit()
 
@@ -169,7 +173,13 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
   test "recipe and ingredient routes require admin login" do
     conn = Phoenix.ConnTest.build_conn()
 
-    for route <- ["/admin/recipes", "/admin/recipes/new", "/admin/ingredients"] do
+    for route <- [
+          "/admin/recipes",
+          "/admin/recipes/new",
+          "/admin/ingredients",
+          "/admin/ingredient-categories",
+          "/admin/ingredient-categories/new"
+        ] do
       assert {:error, {:redirect, %{to: "/admin/login"}}} = live(conn, route)
     end
   end
@@ -185,7 +195,11 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
 
     view
     |> form("#quick-ingredient-form",
-      ingredient: %{name: "Inline UI surovina", category: "Mléčné", base_unit: "l"}
+      ingredient: %{
+        name: "Inline UI surovina",
+        category_id: Enum.find(Recipes.list_ingredient_categories(), &(&1.name == "Mléčné")).id,
+        base_unit: "l"
+      }
     )
     |> render_submit()
 
@@ -521,5 +535,140 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
     {:ok, editor, _} = live(conn, "/admin/recipes/#{recipe.id}/edit")
     editor |> form("#recipe-form", recipe: %{pictogram: ""}) |> render_submit()
     assert is_nil(Recipes.get_recipe!(recipe.id).pictogram)
+  end
+
+  test "category management supports manual reassignment of archived ingredients without merging",
+       %{conn: conn} do
+    source = ingredient_category_fixture()
+    target = ingredient_category_fixture()
+    ingredient = ingredient_fixture(%{category_id: source.id})
+    assert {:ok, _} = Recipes.archive_ingredient(ingredient)
+    {:ok, view, _} = live(conn, "/admin/ingredient-categories")
+    assert has_element?(view, "#category-#{source.id}", "1 surovin")
+    view |> element("#category-#{source.id} button[phx-click=archive]") |> render_click()
+    assert has_element?(view, "#flash-error", "Nejprve přesuňte")
+
+    {:ok, ingredients, _} =
+      live(conn, "/admin/ingredients?#{URI.encode_query(%{category: source.id, archived: true})}")
+
+    assert has_element?(ingredients, "#ingredients-#{ingredient.id}", "Archivovaná")
+    ingredients |> element("#ingredients-#{ingredient.id} a") |> render_click()
+    assert URI.parse(assert_patch(ingredients)).path == "/admin/ingredients/#{ingredient.id}/edit"
+
+    ingredients
+    |> form("#ingredient-form", ingredient: %{category_id: target.id})
+    |> render_submit()
+
+    path = assert_patch(ingredients)
+    assert URI.parse(path).path == "/admin/ingredients"
+
+    assert URI.decode_query(URI.parse(path).query) == %{
+             "category" => source.id,
+             "archived" => "true"
+           }
+
+    refute has_element?(ingredients, "#ingredients-#{ingredient.id}")
+    assert Recipes.get_ingredient!(ingredient.id).category_id == target.id
+
+    view |> element("#category-#{source.id} button[phx-click=archive]") |> render_click()
+    assert has_element?(view, "#category-#{source.id}", "Archivovaná")
+    view |> element("#category-#{source.id} button[phx-click=restore]") |> render_click()
+    refute has_element?(view, "#category-#{source.id}", "Archivovaná")
+    assert Recipes.get_ingredient_category!(target.id).name == target.name
+  end
+
+  test "categories can be created and renamed; a duplicate keeps the form open", %{conn: conn} do
+    existing = ingredient_category_fixture()
+    {:ok, view, _} = live(conn, "/admin/ingredient-categories/new")
+
+    view
+    |> form("#ingredient-category-form",
+      ingredient_category: %{name: String.upcase(existing.name)}
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#ingredient-category-form", "již existuje")
+    name = "Nová UI kategorie #{System.unique_integer([:positive])}"
+
+    view
+    |> form("#ingredient-category-form", ingredient_category: %{name: name})
+    |> render_submit()
+
+    assert_patch(view, "/admin/ingredient-categories")
+    category = Enum.find(Recipes.list_ingredient_categories(), &(&1.name == name))
+    assert has_element?(view, "#category-#{category.id}", name)
+    view |> element("#category-#{category.id} a", "Upravit") |> render_click()
+
+    view
+    |> form("#ingredient-category-form", ingredient_category: %{name: name <> " upravená"})
+    |> render_submit()
+
+    assert_patch(view, "/admin/ingredient-categories")
+    assert has_element?(view, "#category-#{category.id}", name <> " upravená")
+  end
+
+  test "inline category creation selects it and survives parent validation without losing the ingredient draft",
+       %{conn: conn} do
+    {:ok, view, _} = live(conn, "/admin/ingredients/new")
+
+    view
+    |> form("#ingredient-form", ingredient: %{name: "Rozepsaná surovina UI", base_unit: "l"})
+    |> render_change()
+
+    view |> element("#ingredient-category-picker button", "Přidat kategorii") |> render_click()
+    category_name = "Nová kategorie ve formuláři #{System.unique_integer([:positive])}"
+
+    view
+    |> element("#ingredient-category-picker-new-name")
+    |> render_change(%{"new_category_name" => category_name})
+
+    view |> element("#ingredient-category-picker button", "Vytvořit a vybrat") |> render_click()
+    category = Enum.find(Recipes.list_ingredient_categories(), &(&1.name == category_name))
+    assert has_element?(view, "#ingredient_category_id option[value='#{category.id}'][selected]")
+
+    view
+    |> form("#ingredient-form", ingredient: %{notes: "Poznámka po výběru"})
+    |> render_change()
+
+    assert has_element?(view, "#ingredient_name[value='Rozepsaná surovina UI']")
+    assert has_element?(view, "#ingredient_category_id option[value='#{category.id}'][selected]")
+    view |> form("#ingredient-form") |> render_submit()
+    assert_patch(view, "/admin/ingredients")
+    [saved] = Recipes.list_ingredients("Rozepsaná surovina UI")
+    assert saved.category_id == category.id
+    assert saved.base_unit == "l"
+    assert saved.notes == "Poznámka po výběru"
+  end
+
+  test "category picker searches a large catalogue without accents and requires an actual selection",
+       %{conn: conn} do
+    suffix = System.unique_integer([:positive])
+
+    categories =
+      for index <- 1..31, do: ingredient_category_fixture(%{name: "Výběr #{suffix} #{index}"})
+
+    selected = List.last(categories)
+    {:ok, view, _} = live(conn, "/admin/ingredients/new")
+    view |> element("#ingredient_category_id-search") |> render_focus()
+
+    view
+    |> element("#ingredient_category_id-search")
+    |> render_change(%{"category_search" => %{"0" => Recipes.normalize(selected.name)}})
+
+    assert has_element?(view, "#ingredient_category_id-option-#{selected.id}")
+    refute has_element?(view, "#ingredient_category_id-option-#{hd(categories).id}")
+    view |> element("#ingredient_category_id-option-#{selected.id}") |> render_click()
+    assert has_element?(view, "#ingredient_category_id option[value='#{selected.id}'][selected]")
+
+    view
+    |> element("#ingredient_category_id-search")
+    |> render_change(%{"category_search" => %{"0" => "Neexistující kategorie"}})
+
+    view
+    |> form("#ingredient-form", ingredient: %{name: "Surovina bez výběru"})
+    |> render_submit()
+
+    assert has_element?(view, "#ingredient-category-picker", "Vyberte aktivní kategorii")
+    assert Recipes.list_ingredients("Surovina bez výběru") == []
   end
 end

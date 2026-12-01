@@ -1,5 +1,6 @@
 defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
   use CozyCheckoutWeb.ConnCase, async: false
+  alias CozyCheckout.Recipes
   import Phoenix.LiveViewTest
   import CozyCheckout.RecipeFixtures
   import CozyCheckout.ShoppingFixtures
@@ -193,7 +194,11 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
 
     view
     |> form("#new-price-ingredient-form",
-      ingredient: %{name: "Nová smetana", category: "Mléčné", base_unit: "l"}
+      ingredient: %{
+        name: "Nová smetana",
+        category_id: Enum.find(Recipes.list_ingredient_categories(), &(&1.name == "Mléčné")).id,
+        base_unit: "l"
+      }
     )
     |> render_submit()
 

@@ -16,7 +16,20 @@ defmodule CozyCheckoutWeb.RecipeLive.Ingredients do
         _ -> nil
       end
 
-    rows = Recipes.list_ingredients(socket.assigns.search)
+    filters = Map.take(params, ["category", "archived"])
+
+    socket =
+      socket
+      |> assign(:list_filters, filters)
+      |> assign(
+        :ingredients_path,
+        CozyCheckoutWeb.FoodNavigation.with_context(
+          ~p"/admin/ingredients?#{filters}",
+          socket.assigns.food_context
+        )
+      )
+
+    rows = rows(socket, socket.assigns.search)
 
     {:noreply,
      socket
@@ -29,7 +42,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Ingredients do
 
   @impl true
   def handle_event("search", %{"search" => search}, socket) do
-    rows = Recipes.list_ingredients(search)
+    rows = rows(socket, search)
 
     {:noreply,
      socket
@@ -58,9 +71,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Ingredients do
         {:noreply,
          socket
          |> put_flash(:success, "Surovina uložena")
-         |> push_patch(
-           to: CozyCheckoutWeb.FoodNavigation.path(:ingredients, socket.assigns.food_context)
-         )}
+         |> push_patch(to: socket.assigns.ingredients_path)}
 
       {:error, %Ecto.Changeset{} = cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
@@ -68,5 +79,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Ingredients do
       _ ->
         {:noreply, put_flash(socket, :error, "Surovina se mezitím změnila. Znovu ji otevřete.")}
     end
+  end
+
+  defp rows(socket, search) do
+    filters = socket.assigns.list_filters
+
+    Recipes.list_ingredients(search, filters["archived"] == "true")
+    |> Enum.filter(&(filters["category"] in [nil, ""] || &1.category_id == filters["category"]))
   end
 end

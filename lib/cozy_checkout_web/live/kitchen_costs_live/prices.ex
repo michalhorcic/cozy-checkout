@@ -83,7 +83,10 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
     |> assign(:prices_date, date)
     |> assign(
       :categories,
-      ingredients |> Enum.map(& &1.category) |> Enum.uniq() |> Enum.sort_by(&Recipes.normalize/1)
+      ingredients
+      |> Enum.map(& &1.category.name)
+      |> Enum.uniq()
+      |> Enum.sort_by(&Recipes.normalize/1)
     )
   end
 
@@ -123,7 +126,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Prices do
       Enum.filter(
         rows,
         &(String.contains?(Recipes.normalize(&1.ingredient.name), Recipes.normalize(search)) and
-            (category == "" or &1.ingredient.category == category))
+            (category == "" or &1.ingredient.category.name == category))
       )
 
   defp unit_price(line), do: Decimal.div(line.line_total, line.base_quantity)

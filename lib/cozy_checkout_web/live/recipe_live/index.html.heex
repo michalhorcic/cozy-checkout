@@ -314,11 +314,10 @@
         required
       />
       <div class="mt-4 grid grid-cols-2 gap-4">
-        <.input
-          field={@quick_ingredient_form[:category]}
-          label="Kategorie"
-          class={field_class()}
-          required
+        <.live_component
+          module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
+          id="quick-ingredient-category-picker"
+          field={@quick_ingredient_form[:category_id]}
         />
         <.input
           field={@quick_ingredient_form[:base_unit]}
