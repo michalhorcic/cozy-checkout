@@ -239,7 +239,15 @@ defmodule CozyCheckoutWeb.FreezerLive.Index do
         name: item.name,
         hint: label <> if(item.archived_at, do: " · archivováno", else: ""),
         search_text:
-          Enum.join([item.name, label, Map.get(item, :category, ""), item.notes || ""], " ")
+          Enum.join(
+            [
+              item.name,
+              label,
+              if(prefix == "ingredient:", do: item.category.name, else: ""),
+              item.notes || ""
+            ],
+            " "
+          )
       }
     end
   end

@@ -19,6 +19,12 @@ defmodule CozyCheckout.Recipes.Ingredient do
     ingredient
     |> cast(attrs, [:name, :category_id, :base_unit, :purchase_mode, :package_size, :notes])
     |> validate_required([:name, :category_id, :base_unit])
+    |> validate_change(:category_id, fn field, value ->
+      case Ecto.UUID.dump(value) do
+        {:ok, _} -> []
+        :error -> [{field, "Vyberte existující kategorii"}]
+      end
+    end)
     |> validate_inclusion(:base_unit, ["kg", "l", "ks"])
     |> validate_number(:package_size, greater_than: 0)
     |> validate_inclusion(:purchase_mode, ["Sezona", "Průběžně"])

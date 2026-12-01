@@ -106,10 +106,24 @@ defmodule CozyCheckout.Recipes.IngredientCategoriesTest do
     for extra <- [
           %{category: "Volný text"},
           %{category_id: Ecto.UUID.generate()},
-          %{category_id: "invalid"}
+          %{category_id: "invalid"},
+          %{category_id: "warehouse worker"}
         ] do
       assert {:error, cs} = Recipes.create_ingredient(Map.merge(attrs, extra))
       assert errors_on(cs).category_id != []
+    end
+  end
+
+  test "malformed category IDs are changeset errors on create and update" do
+    ingredient = ingredient_fixture()
+
+    for id <- ["invalid", "warehouse worker"] do
+      cs = Ingredient.changeset(ingredient, %{category_id: id})
+      refute cs.valid?
+      assert errors_on(cs).category_id != []
+      assert {:error, cs} = Recipes.update_ingredient(ingredient, %{category_id: id})
+      assert errors_on(cs).category_id != []
+      assert Recipes.get_ingredient!(ingredient.id).category_id == ingredient.category_id
     end
   end
 
