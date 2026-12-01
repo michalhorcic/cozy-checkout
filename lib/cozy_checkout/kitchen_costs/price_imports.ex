@@ -36,6 +36,26 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     )
   end
 
+  def review_queue do
+    Repo.all(
+      from p in PriceImport,
+        where: is_nil(p.archived_at) and p.state != "confirmed",
+        order_by: [asc: p.inserted_at, asc: p.id]
+    )
+  end
+
+  # Each file is committed independently, so a bad file cannot discard the others.
+  # Reusing a queued, reviewed or confirmed document must never restart AI reading.
+  def upload_for_review(bytes, filename) do
+    Repo.transaction(fn ->
+      doc = upload(bytes, filename) |> unwrap!()
+
+      if configured?() and doc.state == "draft" and doc.revision == 1,
+        do: enqueue(doc.id, doc.revision) |> unwrap!(),
+        else: doc
+    end)
+  end
+
   def get!(id),
     do:
       Repo.one!(

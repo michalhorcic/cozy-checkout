@@ -98,6 +98,126 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     assert get_resp_header(original, "cache-control") == ["private, no-store"]
   end
 
+  test "multiple files are prepared separately and remain in the review queue after reload", %{
+    conn: conn
+  } do
+    configure_batch_ai()
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
+    assert has_element?(view, "input[type=file][multiple]")
+
+    files =
+      file_input(view, "#price-upload-form", :receipt, [
+        %{name: "first.pdf", content: "%PDF-1.7 first", type: "application/pdf"},
+        %{name: "second.pdf", content: "%PDF-1.7 second", type: "application/pdf"}
+      ])
+
+    render_upload(files, "first.pdf")
+    render_upload(files, "second.pdf")
+    result = view |> form("#price-upload-form") |> render_submit()
+    docs = PriceImports.review_queue()
+    assert length(docs) == 2
+    assert Enum.all?(docs, &(&1.state == "queued" && &1.job_id))
+    assert Repo.aggregate(PriceObservation, :count) == 0
+    assert {:error, {:live_redirect, _}} = result
+
+    {:ok, reloaded, _} = live(conn, "/admin/kitchen-costs")
+    assert has_element?(reloaded, "#price-review-queue", "Doklady k projití: 2")
+
+    for doc <- docs do
+      assert has_element?(
+               reloaded,
+               "#price-review-queue a[href='/admin/kitchen-costs/imports/#{doc.id}']"
+             )
+    end
+  end
+
+  test "a corrupt file reports its filename without losing the other uploaded documents", %{
+    conn: conn
+  } do
+    configure_batch_ai()
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/new")
+
+    files =
+      file_input(view, "#price-upload-form", :receipt, [
+        %{name: "good.pdf", content: "%PDF-1.7 good", type: "application/pdf"},
+        %{name: "bad.pdf", content: "invalid PDF", type: "application/pdf"}
+      ])
+
+    render_upload(files, "good.pdf")
+    render_upload(files, "bad.pdf")
+    view |> form("#price-upload-form") |> render_submit()
+    assert has_element?(view, "#price-upload-failures", "bad.pdf")
+    assert has_element?(view, "#price-upload-successes a", "good.pdf")
+    [doc] = PriceImports.review_queue()
+    assert doc.filename == "good.pdf"
+    assert doc.state == "queued"
+    assert Repo.aggregate(PriceObservation, :count) == 0
+  end
+
+  test "confirmation advances to the next document while unconfirmed prices stay unpublished", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    first = price_import_fixture()
+    second = price_import_fixture()
+    attrs = price_draft([price_line(ingredient)])
+    {:ok, first} = PriceImports.save(first.id, first.revision, attrs)
+    {:ok, second} = PriceImports.save(second.id, second.revision, attrs)
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{first.id}")
+    assert has_element?(view, "#confirm-prices", "Potvrdit a další")
+
+    # Invalid confirmation must keep the current document open and publish nothing.
+    view |> form("#price-draft-form", price_draft: %{merchant: ""}) |> render_submit()
+    assert has_element?(view, "#kitchen-cost-error")
+    assert Repo.aggregate(PriceObservation, :count) == 0
+    assert PriceImports.get!(first.id).state == "review"
+
+    result =
+      view
+      |> form("#price-draft-form", price_draft: %{merchant: "Test obchod"})
+      |> render_submit()
+
+    {:ok, next, _} = follow_redirect(result, conn, "/admin/kitchen-costs/imports/#{second.id}")
+    assert Repo.aggregate(PriceObservation, :count) == 1
+    assert PriceImports.get!(second.id).state == "review"
+    assert has_element?(next, "#confirm-prices", "Uložit vybrané ceny")
+    next |> form("#price-draft-form") |> render_submit()
+    assert Repo.aggregate(PriceObservation, :count) == 2
+    refute has_element?(next, "#price-review-queue")
+  end
+
+  test "moving to another document preserves the current draft without confirming it", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    first = price_import_fixture()
+    second = price_import_fixture()
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{first.id}")
+    attrs = price_draft([price_line(ingredient)])
+    view |> form("#price-draft-form", price_draft: Map.drop(attrs, ["lines"])) |> render_change()
+    result = view |> element("#next-price-import") |> render_click()
+    {:ok, _, _} = follow_redirect(result, conn, "/admin/kitchen-costs/imports/#{second.id}")
+    assert PriceImports.get!(first.id).draft["merchant"] == "Test obchod"
+    assert PriceImports.get!(first.id).state == "review"
+    assert Repo.aggregate(PriceObservation, :count) == 0
+  end
+
+  defp configure_batch_ai do
+    previous = Application.get_env(:cozy_checkout, :kitchen_price_imports)
+
+    Application.put_env(:cozy_checkout, :kitchen_price_imports,
+      enabled: true,
+      openai_api_key: "test-key",
+      openai_model: "test-model"
+    )
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:cozy_checkout, :kitchen_price_imports, previous),
+        else: Application.delete_env(:cozy_checkout, :kitchen_price_imports)
+    end)
+  end
+
   test "selected prices save without a receipt total and appear in history, recipes and immutable reports",
        %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()

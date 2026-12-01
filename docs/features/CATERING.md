@@ -231,16 +231,25 @@ skladu, účetní doklad ani evidenci celé útraty.
 
 ### Načtení vybraných cen z PDF nebo fotky
 
-1. Nahrajte jeden PDF, JPEG nebo PNG do 10 MB. Vícestránkové PDF musí patřit
-   k jednomu nákupu. JPEG/PNG se ukládají v původní kvalitě; fotografie z telefonu
-   lze vybrat přes samostatný výběr fotky. U HEIC/HEIF se prohlížeč pokusí
+1. Vyberte nebo přetáhněte až 20 souborů PDF, JPEG nebo PNG najednou, každý do
+   10 MB. Jeden soubor vytvoří jeden doklad. Vícestránkové PDF musí patřit
+   k jednomu nákupu; společný sken více dokladů předem rozdělte. JPEG/PNG se
+   ukládají v původní kvalitě; fotografie z telefonu
+   lze hromadně vybrat přes samostatný výběr fotek. U HEIC/HEIF se prohlížeč pokusí
    o převod bez zmenšení; uložený pracovní JPEG má v názvu `-prevedeno`.
    Pokud prohlížeč formát neumí přečíst, použijte JPEG/PDF. Úplná podpora HEIC
    bez dalšího dekodéru není zaručená.
-2. **Uložit podklad** založí soukromý koncept v databázi. **Navrhnout ceny**
-   spustí čtení přes OpenAI na pozadí. Stránku lze zavřít a vrátit se později;
+2. **Nahrát a připravit ke kontrole** založí pro každý soubor soukromý koncept
+   v databázi a při zapnuté AI automaticky spustí čtení přes OpenAI na pozadí.
+   Chyba jednoho souboru nezruší ostatní; u chyby se zobrazí název souboru.
+   Bez AI zůstanou koncepty k ručnímu doplnění. **Navrhnout ceny** umožní čtení
+   spustit později nebo zopakovat. Stránku lze zavřít a vrátit se později;
    výsledek i ruční změny přežijí restart. Během čtení je editor zamknutý.
    Originál je dostupný jen s admin PINem, vedle návrhu a s možností zvětšení.
+   Fronta dokladů je dostupná i v historii. **Potvrdit a další** uloží pouze
+   zkontrolované ceny aktuálního dokladu a otevře další, přednostně již připravený.
+   **Přejít na další doklad** ponechá koncept rozpracovaný a ceny nepublikuje.
+   Fronta zahrnuje všechny nearchivované nepotvrzené podklady, i z dřívějších nahrání.
 3. Zkontrolujte datum nákupu, obchod, měnu CZK a relevantní řádky. Nejasné
    datum se nenahrazuje dneškem. Suroviny se hledají sdíleným našeptávačem;
    samotný napsaný text není přiřazení. Novou surovinu lze výslovně založit

@@ -287,6 +287,7 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
     {_, queries} =
       QueryRecorder.record(fn ->
         PriceImports.list()
+        PriceImports.review_queue()
         PriceImports.reconcile(doc.id)
       end)
 
@@ -295,6 +296,19 @@ defmodule CozyCheckout.KitchenPriceImportsTest do
       refute query =~ ".\"proposal\""
       refute query =~ ".\"draft\""
     end
+  end
+
+  test "review queue loads all pending headers in one query and excludes archived and confirmed documents" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    confirmed = confirm_price(ingredient)
+    archived = price_import_fixture()
+    {:ok, _} = PriceImports.archive(archived.id, archived.revision)
+    pending = for _ <- 1..3, do: price_import_fixture()
+
+    {queue, queries} = QueryRecorder.record(fn -> PriceImports.review_queue() end)
+    assert length(queries) == 1
+    assert MapSet.new(Enum.map(queue, & &1.id)) == MapSet.new(Enum.map(pending, & &1.id))
+    refute Enum.any?(queue, &(&1.id in [confirmed.id, archived.id]))
   end
 
   test "content detection checks bytes and size, not filename" do
