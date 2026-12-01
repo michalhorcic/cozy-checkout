@@ -5,6 +5,10 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Převody kusů, hmotnosti a objemu při načítání cen surovin](2026-12-01-prevody-jednotek-pri-nacitani-cen.md)
+  — **připraveno k implementaci v jiném chatu**; doložené i AI odhadnuté převody,
+  výslovné schvalování, volitelné zapamatování a zachování historie cen.
+
 - [Ceny surovin z nákupů přes OpenAI](2026-11-30-ai-ceny-surovin-z-nakupu.md)
   — **implementováno ve větvi, čeká na CI a pilot**; samostatný upload PDF/fotek,
   nabídka a potvrzení pouze vybraných cen, bez kontroly celé útraty
