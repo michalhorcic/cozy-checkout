@@ -1,3 +1,5 @@
+import {initScrollLock} from "../scroll_lock"
+
 // Native modal dialog supplies focus trapping, Escape and background inertness.
 export const AdventureHelp = {
   mounted() {
@@ -5,6 +7,7 @@ export const AdventureHelp = {
       if (this.el.open) return
       this.opener = document.activeElement
       this.el.showModal()
+      initScrollLock().lock(this.el)
       document.getElementById('adventure-help-open')?.setAttribute('aria-expanded', 'true')
     }
     this.onCloseRequest = () => this.el.close()
@@ -12,6 +15,9 @@ export const AdventureHelp = {
       if (event.target === this.el) this.el.close()
     }
     this.onClosed = () => {
+      // A queued close event may arrive after the dialog was opened again.
+      if (this.el.open) return
+      initScrollLock().unlock(this.el)
       document.getElementById('adventure-help-open')?.setAttribute('aria-expanded', 'false')
       if (this.opener?.isConnected) this.opener.focus()
     }
@@ -37,6 +43,7 @@ export const AdventureHelp = {
     this.el.addEventListener('keydown', this.onKeyDown)
   },
   destroyed() {
+    initScrollLock().unlock(this.el)
     if (this.el.open) this.el.close()
     this.el.removeEventListener('adventure:open-help', this.onOpen)
     this.el.removeEventListener('adventure:close-help', this.onCloseRequest)

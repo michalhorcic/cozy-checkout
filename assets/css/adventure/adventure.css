@@ -246,7 +246,6 @@
 .adventure-overlay:not([open]) { display: none; }
 .adventure-overlay[open] { display: flex; }
 .adventure-overlay::backdrop { background: transparent; }
-body:has(#adventure-help[open]) { overflow: hidden; }
 .adventure-help-button { min-height: 40px; }
 .adventure-nav a { min-height: 40px; }
 .adventure-finish { min-height: 40px; font-size: 11px; }

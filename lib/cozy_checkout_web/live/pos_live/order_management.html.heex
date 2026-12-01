@@ -625,6 +625,8 @@
     <!-- Unit Amount Modal -->
     <div
       :if={@show_unit_modal && @selected_product}
+      id="pos-unit-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
       phx-click="cancel_unit_modal"
     >
@@ -695,6 +697,8 @@
     <!-- Custom Quantity Modal -->
     <div
       :if={@show_quantity_modal && @quantity_product}
+      id="pos-quantity-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
       phx-click="cancel_quantity_modal"
     >
@@ -762,6 +766,8 @@
     <!-- Delete Confirmation Modal -->
     <div
       :if={@show_delete_confirm && @item_to_delete}
+      id="pos-delete-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
       phx-click="cancel_delete"
     >
@@ -814,6 +820,8 @@
     <!-- Recalculation Modal -->
     <div
       :if={@show_recalculate_modal}
+      id="pos-recalculate-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
       phx-click="close_recalculate_modal"
     >
@@ -926,6 +934,8 @@
     <!-- Payment PIN Modal -->
     <div
       :if={@show_payment_pin}
+      id="pos-payment-pin-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       phx-click="cancel_payment_pin"
     >
@@ -991,6 +1001,8 @@
     <!-- Empty Order Delete Confirmation Modal -->
     <div
       :if={@show_empty_order_delete_confirm}
+      id="pos-empty-order-delete-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       phx-click="cancel_empty_order_delete"
     >
@@ -1029,6 +1041,8 @@
     <!-- Payment Modal -->
     <div
       :if={@show_payment_modal}
+      id="pos-payment-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50"
       phx-click="close_payment_modal"
     >

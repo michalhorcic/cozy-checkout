@@ -113,6 +113,8 @@
     <!-- Guest Selection Modal -->
     <div
       :if={@show_guest_modal}
+      id="pos-guest-overlay"
+      phx-hook="ScrollLock"
       class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
       phx-click="hide_guest_modal"
     >

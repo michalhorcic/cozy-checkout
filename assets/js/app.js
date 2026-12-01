@@ -24,6 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/cozy_checkout"
 import topbar from "../vendor/topbar"
+import {initScrollLock, ScrollLock} from "./scroll_lock"
 import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
@@ -61,6 +62,7 @@ function liveViewStorage(name) {
 
 // Custom hooks
 const Hooks = {
+  ScrollLock,
   BillingActions,
   BillingDraftForm,
   BillingInfo,
@@ -263,6 +265,10 @@ const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, ...Hooks},
+  dom: {
+    onPatchStart: () => initScrollLock().beforePatch(),
+    onPatchEnd: () => initScrollLock().afterPatch()
+  },
   heartbeatIntervalMs: 30000,  // Send heartbeat every 30 seconds
   timeout: 60000,              // Wait 60s for server response
   reconnectAfterMs: function(tries) {
@@ -294,6 +300,9 @@ window.addEventListener("phx:download_csv", (event) => {
 })
 
 window.addEventListener("kitchen:print", () => window.print())
+
+// Install before phx-mounted commands can dispatch scroll-lock events.
+initScrollLock()
 
 // connect if there are any LiveViews on the page
 liveSocket.connect()

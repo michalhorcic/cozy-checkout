@@ -2,6 +2,7 @@
    https://tailwindcss.com/docs/configuration */
 
 @import "tailwindcss" source(none);
+@import "./scroll_lock.css";
 @import "./fonts.css";
 @import "./adventure/adventure.css";
 @import "./adventure/game-interface.css";
@@ -225,11 +226,6 @@
 /* Modal backdrop */
 .fixed.inset-0 {
   backdrop-filter: blur(2px);
-}
-
-/* Prevent body scroll when modal is open */
-body:has(.fixed.inset-0) {
-  overflow: hidden;
 }
 
 /* ============================================

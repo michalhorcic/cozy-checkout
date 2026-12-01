@@ -1,3 +1,5 @@
+import {initScrollLock} from "../scroll_lock"
+
 // On a phone the contextual panel is a full-screen dialog; desktop keeps it inline.
 export const AdventureContext = {
   mounted() {
@@ -40,8 +42,7 @@ export const AdventureContext = {
     if (modal === this.modal) return
     this.modal = modal
     if (modal) {
-      this.previousOverflow = document.body.style.overflow
-      document.body.style.overflow = "hidden"
+      initScrollLock().lock(this.el)
       this.el.setAttribute("role", "dialog")
       this.el.setAttribute("aria-modal", "true")
       // Make the rest of the game inert while leaving this panel interactive.
@@ -66,10 +67,7 @@ export const AdventureContext = {
     this.inertElements = []
     this.el.removeAttribute("role")
     this.el.removeAttribute("aria-modal")
-    if (this.previousOverflow !== undefined) {
-      document.body.style.overflow = this.previousOverflow
-      this.previousOverflow = undefined
-    }
+    initScrollLock().unlock(this.el)
   },
   destroyed() {
     this.releasePanel()

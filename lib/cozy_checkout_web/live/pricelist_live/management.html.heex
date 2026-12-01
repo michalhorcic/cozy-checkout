@@ -270,7 +270,13 @@
 
 <!-- Add/Edit Price Modal -->
 <%= if @show_add_modal && @selected_product do %>
-  <div class="relative z-10" role="dialog" aria-modal="true">
+  <div
+    id="pricelist-price-dialog"
+    phx-hook="ScrollLock"
+    class="relative z-10"
+    role="dialog"
+    aria-modal="true"
+  >
     <div class="fixed inset-0 bg-secondary-500 bg-opacity-75 transition-opacity"></div>
     <div class="fixed inset-0 z-10 w-screen overflow-y-auto">
       <div class="flex min-h-full items-end justify-center p-4 text-center sm:items-center sm:p-0">
