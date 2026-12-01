@@ -1,11 +1,11 @@
 # Převody kusů, hmotnosti a objemu při načítání cen surovin
 
-- Stav: připraveno k implementaci v jiném chatu
+- Stav: implementováno; čeká na ověření CI uživatelem a provozní kontrolu
 - Vytvořeno: 2026-12-01
 - Aktualizováno: 2026-12-01
 - Podklady: aktuální `origin/main`, commit `9d871a0`, a rozhodnutí uživatele v tomto chatu.
 - Související návod: [Nákupy a kalkulované náklady surovin](../features/CATERING.md#nákupy-a-kalkulované-náklady-surovin).
-- Tento PR obsahuje pouze plán a jeho zápis do přehledu; nezavádí funkci, migrace ani konfiguraci.
+- Plánovací PR #168 byl sloučen do `origin/main` (`e8ae61b`). Implementace vychází z tohoto main; přidává migraci, UI, AI kontrakt a regresní testy.
 
 ## Problém a očekávaný výsledek
 
@@ -198,16 +198,16 @@ bez nových veřejných endpointů. Oprava ceny jde přes novou potvrzenou verzi
 
 ## Postup realizace
 
-- [ ] Ověřit aktuální main proti plánu a případné změny zapsat do průběhu.
-- [ ] Implementovat čistý výpočet, normalizaci, limity a společný výsledek pro náhled/uložení.
-- [ ] Přidat migraci snapshotu, pravidel a view; Ecto schémata, constraints a indexy.
-- [ ] Zapojit životní cyklus návrhu/schválení a stabilní ID řádků do save/confirm/replace.
-- [ ] Doplnit hromadné načítání, opt-in zápis, archivaci a souběžné verze pravidel.
-- [ ] Rozšířit AI kontrakt, prompt a validaci; zachovat staré koncepty a běhy.
-- [ ] Doplnit panel, odmítnutí, reset schválení, cenu a historii odhadů v LiveView.
-- [ ] Přenést označení odhadu do zdrojů cen a nově vytvářených reportů.
-- [ ] Doplnit regresní testy níže a aktualizovat CATERING.md podle dodané funkce.
-- [ ] Otevřít implementační PR s migracemi a kontrolami; CI ověří uživatel.
+- [x] Ověřit aktuální main proti plánu a případné změny zapsat do průběhu.
+- [x] Implementovat čistý výpočet, normalizaci, limity a společný výsledek pro náhled/uložení.
+- [x] Přidat migraci snapshotu, pravidel a view; Ecto schémata, constraints a indexy.
+- [x] Zapojit životní cyklus návrhu/schválení a stabilní ID řádků do save/confirm/replace.
+- [x] Doplnit hromadné načítání, opt-in zápis, archivaci a souběžné verze pravidel.
+- [x] Rozšířit AI kontrakt, prompt a validaci; zachovat staré koncepty a běhy.
+- [x] Doplnit panel, odmítnutí, reset schválení, cenu a historii odhadů v LiveView.
+- [x] Přenést označení odhadu do zdrojů cen a nově vytvářených reportů.
+- [x] Doplnit regresní testy níže a aktualizovat CATERING.md podle dodané funkce.
+- [x] Otevřít implementační PR s migracemi a kontrolami; CI ověří uživatel.
 
 ## Ověření a podmínky dokončení
 
@@ -264,14 +264,24 @@ Konkrétní názvy polí a strukturu validačních funkcí lze upřesnit při im
 změna rozsahu nebo odstranění explicitního schvalování vyžaduje domluvu.
 Referenční databáze hustot, EAN a převody v recepturách jsou případná další etapa.
 
-## Průběh a předání dalšímu chatu
+## Průběh implementace
 
-- Hotovo: kontrola toku na `9d871a0`, schémat, migrace, AI kontraktu a testovacích
-  scénářů; tři volby potvrzeny uživatelem.
-- Zbývá: všechny implementační kroky výše; tento PR nemění aplikační kód.
-- Blokuje: nic pro zahájení implementace.
-- Nejbližší další krok: ověřit nejnovější main a začít čistým převodovým modulem
-  a datovým modelem se zachováním hranice potvrzení.
-- Zadání pro nový chat: „Implementuj plán v
-  `docs/plans/2026-12-01-prevody-jednotek-pri-nacitani-cen.md`.
-  Ověř aktuální main, zachovej potvrzená rozhodnutí a otevři implementační PR.“
+- Ověřen nejnovější `origin/main` po fetch: `e8ae61b`, včetně sloučeného PR #168.
+  Související tok se od podkladů plánu významně nezměnil.
+- Dodáno: čistý Decimal výpočet a limity, aditivní migrace s vratným view,
+  snapshoty, kontextová pravidla, hromadné lookupy, opt-in a archivace,
+  serverové schválení vázané na ID a otisk, obnovení pravidel, AI schéma v2
+  a prompt v3 se zpětným čtením v1, panel v editoru, historie a upozornění
+  ve zdrojích cen a nových reportech. PIN a stará nákupní cesta zůstávají zachované.
+- Regresní testy: směry, limity, balení, souhlas/podvržení/změny/pořadí,
+  oddělené zapamatování, konflikty/verze/archivace, konstantní lookupy,
+  dvě DB spojení, Req.Test, LiveView, neměnný report a migrace up/down
+  v izolovaném schématu. Nejsou tvrzením o provedeném testovacím běhu.
+- Ověření implementace: formatter s verzemi z `.tool-versions`, projektová
+  kontrola formátování a kompilace bez varování. Lokální testy se podle
+  AGENTS.md nespouštějí; výsledek GitHub CI ověří uživatel.
+- Zbývá provozní kontrola se skutečnými doklady a mobilním editorem dle
+  podmínek dokončení. Implementační PR neprovádí nasazení ani volání skutečné AI.
+- Datové rozhodnutí: podpis balení obsahuje normalizovaný obsah a jednotku,
+  nikoli zakoupený počet balení; různý počet stejného výrobku proto může
+  dostat stejné pravidlo. Schválení vždy zahrnuje i skutečný počet balení.

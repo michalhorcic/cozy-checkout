@@ -30,6 +30,17 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Helpers do
   def error(:unconfirmed_mapping),
     do: "Potvrďte přiřazení u všech řádků označených jako surovina."
 
+  def error(:invalid_conversion), do: "Doplňte platný převod, vysvětlení a souhlas balení."
+
+  def error(:conversion_rule_changed),
+    do: "Pravidlo převodu se mezitím změnilo. Obnovte pravidla a převod znovu zkontrolujte."
+
+  def error(:conversion_rule_conflict),
+    do: "Řádky stejného výrobku navrhují rozdílná pravidla převodu."
+
+  def error(:conversion_total_not_reusable),
+    do: "Jednorázové celkové množství nelze zapamatovat jako pravidlo."
+
   def error(:invalid_ingredient), do: "Vyberte existující nearchivovanou surovinu."
   def error(v) when is_binary(v), do: v
   def error(_), do: "Údaje se nepodařilo uložit. Zkontrolujte formulář a obnovte podklady."

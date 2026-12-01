@@ -259,9 +259,25 @@ skladu, účetní doklad ani evidenci celé útraty.
    po založení řádek vyberte k uložení.
 4. Uveďte skutečně zakoupené množství a konečnou cenu řádku včetně DPH.
    Dvě balení po 250 ml za 79,80 Kč znamenají 500 ml a cenu 159,60 Kč/l.
-   Volitelné údaje o balení musí s množstvím souhlasit. Podporované převody
-   jsou jen g/kg, ml/l a ks/ks; hmotnost kusu a hustota se neodhadují.
-   Desetinná čísla zapisujte s tečkou, nejvýše 10 číslic a 8 desetinných míst.
+   Volitelné údaje o balení musí s množstvím souhlasit. Převody g→kg,
+   ml→l a shodné jednotky zůstávají automatické.
+   Při ks ↔ kg/g nebo ml/l ↔ kg/g otevře řádek **Převod jednotek**.
+   Nabídne doložený obsah balení, pravidlo pro stejný výrobek a obchod,
+   případně vysvětlený AI odhad hmotnosti kusu (kg/ks) nebo hustoty (kg/l = g/ml).
+   Při rozporu balení s pravidlem uvidíte upozornění. Katalogové `package_size`
+   není důkaz obsahu balení. ks ↔ objem ani řetězení odhadů nejsou podporované.
+   Faktor můžete upravit; volba **Zadat skutečné množství v cílové jednotce**
+   zadá jednorázovou celkovou hmotnost/objem. Rozlište zváženou/doloženou
+   hodnotu a pracovní odhad a doplňte vysvětlení. Náhled ukazuje výsledné
+   množství i cenu; zlomkové kusy se nezaokrouhlují na celé.
+   Převod vždy výslovně schvalte tlačítkem **Potvrdit převod**, teprve poté
+   vyberte cenu k uložení. Samotné zaškrtnutí řádku není schválení.
+   Změna suroviny, množství, jednotky, balení, částky, převodu, nákupního názvu
+   nebo obchodu schválení zruší. **Odmítnout** ponechá řádek nevybraný a upravitelný.
+   Ruční převody a pravidla fungují i bez AI; změna suroviny nespouští placené čtení.
+   Desetinná čísla dokladu zapisujte s tečkou, nejvýše 10 číslic a 8 desetinných
+   míst; faktor a cílové množství dovolují 12 + 12 číslic. Výsledné množství
+   se ukládá na 12 desetinných míst a musí zůstat kladné a menší než 10¹².
 5. Vyberte jen řádky, jejichž ceny chcete uložit. Jednoznačné platné návrhy
    mohou být předvybrané; nejistoty, konflikt slovníku, neznámá surovina
    a nevyřešená společná sleva zůstávají nevybrané. Nulová doložená cena
@@ -279,6 +295,24 @@ Slovník rozlišuje obchod a normalizovaný nákupní název. Slouží jako náp
 nové zapamatování je volitelné zaškrtnutí u řádku. Při souběžné změně se
 potvrzení zablokuje; **Další možnosti → Obnovit slovník** načte aktuální verze
 pro další kontrolu. Změna slovníku nepřepisuje historické ceny.
+
+**Zapamatovat převod** je další, samostatná nezaškrtnutá volba. Pravidlo se
+uloží až společně s vybranou schválenou cenou. Vztahuje se na obchod,
+normalizovaný nákupní název, surovinu, směr převodu a obsah balení; g/kg
+resp. ml/l sdílejí dimenzi a počet balení sám neoznačuje jiný výrobek.
+Příště se pravidlo znovu nabídne ke schválení, včetně původního označení odhadu.
+Jednorázové celkové množství nelze zapamatovat. Pravidlo lze nahradit novým
+faktorem se zapamatováním nebo při uložení ceny označit **Přestat nabízet uložené
+pravidlo**. Při souběžné změně obnovte **Slovník a převody** v Dalších možnostech
+a převod znovu schvalte. Rozporná pravidla stejného výrobku na jednom dokladu
+zablokují celou transakci.
+
+Originál a původní AI návrh zůstávají zachované. Historie uvádí vstupní
+množství, přepočtené množství, faktor, vysvětlení a označení „množství odhadnuto“.
+Stejné upozornění se přenáší do kalkulovaných cen a nových reportů; nemění
+pravidlo úplnosti. Snapshot převodu obsahuje také původ/verzi pravidla a čas
+schválení. Změna pravidla nepřepočítá historické ceny ani uložené reporty.
+Oprava ceny přenese návrh převodu, ale vyžaduje nové schválení.
 
 Stejné souborové bajty otevřou původní podklad místo dalšího AI čtení a vah.
 Shodný obchod, datum a číslo dokladu upozorní na možnou duplicitu, kterou
@@ -420,3 +454,14 @@ spotřeba, balení, zdroje, náklady ani lokální odškrtnutí se nemění.** O
 je vždy ruční; otevření menu, uplynutí data jídla ani odškrtnutí nákupu nic
 neodepisuje. První naplnění je ruční inventura. Nasazení vyžaduje migraci
 `20261028120000_create_kitchen_freezer_items`, žádnou novou konfiguraci.
+
+### Nasazení převodů jednotek
+
+Migrace `20261201140000_add_ingredient_unit_conversions` přidává nullable JSONB
+snapshot k cenovým pozorováním, pravidla převodů a sloupec do cenového view.
+Staré zdroje mají snapshot NULL, částky ani množství se zpětně nemění.
+AI používá schéma v2/prompt v3; starší návrhy v1 a běhy zůstávají čitelné,
+souhlas se z nich nepřebírá. Nové služby ani secrets nejsou potřeba.
+Před návratem ke staré aplikaci zastavte nové převody; stará opravná cesta jejich
+snapshot nepřenáší. Down migrace odstraňuje pravidla i snapshoty, proto ji
+s převodovými daty provádějte pouze po záloze.

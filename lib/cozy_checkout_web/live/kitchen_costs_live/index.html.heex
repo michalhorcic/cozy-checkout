@@ -194,6 +194,7 @@
               class="rounded-lg border p-4 space-y-3"
             >
               <% lf = line_form(line, index) %>
+              <input type="hidden" name={lf[:id].name} value={line["id"]} />
               <% price = calculated_price(line, @ingredients) %>
               <.input
                 field={lf[:selected]}
@@ -246,6 +247,93 @@
                 />
               </div>
               <p :if={price} class="font-semibold">{price}</p>
+              <section
+                :if={target = conversion_target(line, @ingredients)}
+                id={"conversion-#{index}"}
+                class="space-y-3 rounded border border-amber-300 bg-amber-50 p-3"
+              >
+                <% cf = conversion_form(line, index) %>
+                <h3 class="font-bold">Převod jednotek</h3>
+                <p>{line["quantity"]} {line["unit"]} → {target}</p>
+                <p>{UnitConversion.description(line["conversion"])}</p>
+                <p :if={line["conversion_conflict"]} role="alert">
+                  {line["conversion_conflict"]}
+                </p>
+                <details open={
+                  is_nil(line["conversion"]) || line["conversion"]["kind"] in [nil, ""]
+                }>
+                  <summary class="cursor-pointer font-semibold">
+                    Upravit převod / zadat skutečné množství
+                  </summary>
+                  <div class="space-y-3 pt-3">
+                    <.input
+                      field={cf[:kind]}
+                      type="select"
+                      label="Způsob převodu"
+                      prompt="Vyberte převod"
+                      options={[
+                        {"Hmotnost kusu (kg/ks)", "piece_weight"},
+                        {"Hustota (kg/l = g/ml)", "density"},
+                        {"Zadat skutečné množství v cílové jednotce", "total"}
+                      ]}
+                    />
+                    <.input
+                      field={cf[:factor]}
+                      label="Faktor (kg/ks nebo kg/l)"
+                      inputmode="decimal"
+                    />
+                    <.input
+                      field={cf[:target_quantity]}
+                      label={"Skutečné celkové množství (#{target}); pouze pro přímé zadání"}
+                      inputmode="decimal"
+                    />
+                    <.input
+                      field={cf[:measurement]}
+                      type="select"
+                      label="Povaha množství"
+                      prompt="Vyberte"
+                      options={[
+                        {"Zváženo / doloženo", "measured"},
+                        {"Pracovní odhad", "estimate"}
+                      ]}
+                    />
+                    <.input field={cf[:explanation]} label="Vysvětlení / doložení" />
+                  </div>
+                </details>
+                <p :if={price}>
+                  Výsledek: {conversion_quantity(line, target)} {target} · {price}
+                </p>
+                <p :if={!price}>Doplňte platný převod a zkontrolujte balení.</p>
+                <p :if={line["approval"]} class="font-semibold">
+                  Převod schválen. Nyní můžete vybrat cenu k uložení.
+                </p>
+                <button
+                  type="button"
+                  class="btn"
+                  phx-click="approve_conversion"
+                  phx-value-id={line["id"]}
+                  disabled={!price}
+                >Potvrdit převod</button>
+                <button
+                  type="button"
+                  class="btn"
+                  phx-click="reject_conversion"
+                  phx-value-index={index}
+                >Odmítnout</button>
+                <.input
+                  field={lf[:remember_conversion]}
+                  type="checkbox"
+                  checked={checked?(line["remember_conversion"])}
+                  label="Zapamatovat převod (příště znovu ke kontrole)"
+                />
+                <.input
+                  :if={line["conversion_context"]}
+                  field={lf[:archive_conversion]}
+                  type="checkbox"
+                  checked={checked?(line["archive_conversion"])}
+                  label="Přestat nabízet uložené pravidlo při uložení ceny"
+                />
+              </section>
               <details>
                 <summary class="cursor-pointer text-sm text-primary-400">
                   Balení a přiřazení
@@ -278,7 +366,7 @@
                   checked={checked?(@attrs["allow_duplicate"])}
                 />
                 <div class="flex items-center gap-2">
-                  <button type="button" phx-click="refresh_mappings" class="btn btn-sm">Obnovit slovník</button>
+                  <button type="button" phx-click="refresh_mappings" class="btn btn-sm">Obnovit slovník a převody</button>
                   <.billing_info id="price-mappings-info" label="Kdy obnovit slovník">
                     Pokud někdo změnil přiřazení mezitím, obnovte slovník a znovu zkontrolujte zapamatování.
                   </.billing_info>

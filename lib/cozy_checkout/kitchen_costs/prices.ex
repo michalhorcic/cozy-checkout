@@ -138,7 +138,9 @@ defmodule CozyCheckout.KitchenCosts.Prices do
         select: %{
           ingredient_id: p.ingredient_id,
           quantity: sum(p.base_quantity),
-          total: sum(p.line_total)
+          total: sum(p.line_total),
+          estimated:
+            fragment("bool_or(coalesce(?->>'measurement', '') = 'estimate')", p.conversion)
         }
       )
 
@@ -164,7 +166,7 @@ defmodule CozyCheckout.KitchenCosts.Prices do
       total: t.total,
       unit: i.base_unit,
       source: source,
-      warnings: warnings
+      warnings: warnings ++ if(t.estimated, do: ["Množství odhadnuto: #{i.name}"], else: [])
     }
 
   defp older_warning(i), do: ["Cena #{i.name} pochází z nákupu staršího než 90 dní"]
@@ -200,6 +202,7 @@ defmodule CozyCheckout.KitchenCosts.Prices do
           purchase_id: if(p.source_type == "legacy_purchase", do: p.source_id),
           source_type: p.source_type,
           source_id: p.source_id,
+          conversion: p.conversion,
           purchased_on: p.purchased_on,
           quantity: p.base_quantity,
           total: p.line_total,
@@ -214,7 +217,12 @@ defmodule CozyCheckout.KitchenCosts.Prices do
       quantity: quantity,
       total: total,
       lines: lines,
-      warnings: warnings
+      warnings:
+        warnings ++
+          if(Enum.any?(sources, &(get_in(&1.conversion || %{}, ["measurement"]) == "estimate")),
+            do: ["Množství odhadnuto u nákupního zdroje"],
+            else: []
+          )
     }
   end
 end

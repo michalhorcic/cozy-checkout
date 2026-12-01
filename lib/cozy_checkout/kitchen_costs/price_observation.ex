@@ -13,6 +13,7 @@ defmodule CozyCheckout.KitchenCosts.PriceObservation do
     field :package_quantity, :decimal
     field :package_unit, :string
     field :line_total, :decimal
+    field :conversion, :map
     field :base_quantity, :decimal
     field :base_unit, :string
     field :ingredient_name, :string

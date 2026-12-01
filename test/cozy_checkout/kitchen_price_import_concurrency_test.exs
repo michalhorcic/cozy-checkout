@@ -43,6 +43,12 @@ defmodule CozyCheckout.KitchenPriceImportConcurrencyTest do
         )
 
         Repo.delete_all(from p in Purchase, where: p.merchant == ^marker)
+
+        Repo.delete_all(
+          from r in CozyCheckout.KitchenCosts.UnitConversionRule,
+            where: r.ingredient_id == ^ingredient.id
+        )
+
         Repo.delete_all(from i in CozyCheckout.Recipes.Ingredient, where: i.id == ^ingredient.id)
       end)
     end)
@@ -94,6 +100,89 @@ defmodule CozyCheckout.KitchenPriceImportConcurrencyTest do
     Sandbox.unboxed_run(Repo, fn ->
       assert Repo.aggregate(
                from(l in PriceObservation, where: l.price_import_id == ^doc.id),
+               :count
+             ) == 1
+    end)
+  end
+
+  test "two receipts racing to remember the same conversion publish only one rule and price", %{
+    ingredient: ingredient,
+    doc: doc,
+    marker: marker
+  } do
+    {first, second} =
+      Sandbox.unboxed_run(Repo, fn ->
+        {:ok, _} = CozyCheckout.Recipes.update_ingredient(ingredient, %{base_unit: "kg"})
+        other = price_import_fixture()
+        Repo.update!(Ecto.Changeset.change(other, merchant: marker))
+
+        line =
+          price_line(ingredient, %{
+            "quantity" => "4",
+            "unit" => "ks",
+            "package_count" => nil,
+            "package_quantity" => nil,
+            "package_unit" => nil,
+            "selected" => false,
+            "remember_conversion" => true,
+            "conversion" => %{
+              "kind" => "piece_weight",
+              "factor" => "0.15",
+              "measurement" => "estimate",
+              "explanation" => "Odhad hmotnosti"
+            }
+          })
+
+        docs =
+          Enum.map([doc, other], fn receipt ->
+            {:ok, saved} =
+              PriceImports.save(
+                receipt.id,
+                receipt.revision,
+                price_draft([line], %{"merchant" => marker})
+              )
+
+            {:ok, approved} =
+              PriceImports.approve_conversion(
+                saved.id,
+                saved.revision,
+                hd(saved.draft["lines"])["id"]
+              )
+
+            approved
+          end)
+
+        List.to_tuple(docs)
+      end)
+
+    functions =
+      Enum.map([first, second], fn receipt ->
+        fn ->
+          attrs =
+            Map.update!(
+              receipt.draft,
+              "lines",
+              &Enum.map(&1, fn line -> Map.put(line, "selected", true) end)
+            )
+
+          PriceImports.confirm(receipt.id, receipt.revision, attrs)
+        end
+      end)
+
+    results = race(functions)
+    assert Enum.count(results, &match?({:ok, _}, &1)) == 1
+    assert Enum.count(results, &(&1 == {:error, :conversion_rule_changed})) == 1
+
+    Sandbox.unboxed_run(Repo, fn ->
+      assert Repo.aggregate(
+               from(r in CozyCheckout.KitchenCosts.UnitConversionRule,
+                 where: r.ingredient_id == ^ingredient.id
+               ),
+               :count
+             ) == 1
+
+      assert Repo.aggregate(
+               from(p in PriceObservation, where: p.ingredient_id == ^ingredient.id),
                :count
              ) == 1
     end)

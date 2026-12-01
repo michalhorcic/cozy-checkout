@@ -81,6 +81,74 @@ defmodule CozyCheckout.KitchenCosts.ReportsTest do
     refute next.id == stored.id
   end
 
+  test "estimated conversion warning and audit are frozen into new report snapshots" do
+    {ingredient, recipe} = shopping_recipe()
+    {booking, _} = shopping_booking(recipe)
+    doc = CozyCheckout.PriceImportFixtures.price_import_fixture()
+
+    line =
+      CozyCheckout.PriceImportFixtures.price_line(ingredient, %{
+        "quantity" => "4",
+        "unit" => "ks",
+        "package_count" => nil,
+        "package_quantity" => nil,
+        "package_unit" => nil,
+        "selected" => false,
+        "remember_conversion" => true,
+        "conversion" => %{
+          "kind" => "piece_weight",
+          "factor" => "0.15",
+          "measurement" => "estimate",
+          "explanation" => "Proměnlivá hmotnost kusu"
+        }
+      })
+
+    {:ok, doc} =
+      CozyCheckout.KitchenCosts.PriceImports.save(
+        doc.id,
+        doc.revision,
+        CozyCheckout.PriceImportFixtures.price_draft([line])
+      )
+
+    {:ok, doc} =
+      CozyCheckout.KitchenCosts.PriceImports.approve_conversion(
+        doc.id,
+        doc.revision,
+        hd(doc.draft["lines"])["id"]
+      )
+
+    attrs =
+      Map.update!(doc.draft, "lines", &Enum.map(&1, fn l -> Map.put(l, "selected", true) end))
+
+    {:ok, _} = CozyCheckout.KitchenCosts.PriceImports.confirm(doc.id, doc.revision, attrs)
+    {:ok, report} = Reports.generate(~D[2027-01-09], ~D[2027-01-09], booking.id)
+    assert report["complete"]
+    assert Enum.any?(report["warnings"], &String.contains?(&1, "Množství odhadnuto"))
+
+    conversions =
+      for meal <- report["meals"],
+          recipe <- meal["recipes"],
+          line <- recipe["lines"],
+          price <- line["price"]["lines"],
+          do: price["conversion"]
+
+    assert conversions != []
+    assert Enum.all?(conversions, &(&1["measurement"] == "estimate"))
+    {:ok, saved} = Reports.save(report)
+
+    rule =
+      Repo.one!(
+        from r in CozyCheckout.KitchenCosts.UnitConversionRule,
+          where: r.ingredient_id == ^ingredient.id
+      )
+
+    Repo.update!(
+      Ecto.Changeset.change(rule, factor: Decimal.new("0.2"), lock_version: rule.lock_version + 1)
+    )
+
+    assert Reports.get!(saved.id).snapshot == report
+  end
+
   test "replacement prices do not rewrite a saved snapshot" do
     {ingredient, recipe} = shopping_recipe()
     {booking, _} = shopping_booking(recipe)

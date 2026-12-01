@@ -274,6 +274,117 @@ defmodule CozyCheckout.KitchenPriceExtractorTest do
              PriceExtractor.extract(PriceImports.original!(price_import_fixture().id), cfg)
   end
 
+  test "v2 separates AI estimates from facts and ignores invalid optional conversions", %{
+    cfg: cfg
+  } do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    base = proposal(ingredient)
+
+    line =
+      hd(base["lines"])
+      |> Map.merge(%{
+        "unit" => "ks",
+        "quantity" => "4",
+        "package_count" => nil,
+        "package_quantity" => nil,
+        "package_unit" => nil
+      })
+
+    estimate = %{
+      "kind" => "piece_weight",
+      "factor" => "0.15",
+      "origin" => "ai_estimate",
+      "measurement" => "estimate",
+      "explanation" => "Běžná cibule; velikost se liší",
+      "evidence" => nil,
+      "approval" => true
+    }
+
+    for suggestion <- [estimate, Map.put(estimate, "factor", "0"), nil] do
+      data =
+        Map.merge(base, %{
+          "schema_version" => 2,
+          "lines" => [Map.put(line, "conversion", suggestion)]
+        })
+
+      Req.Test.expect(__MODULE__, &completed(&1, data))
+
+      assert {:ok, result, _} =
+               PriceExtractor.extract(PriceImports.original!(price_import_fixture().id), cfg)
+
+      assert hd(result["lines"])["quantity"] == "4"
+      converted = PriceExtractor.conversion(hd(result["lines"])["conversion"])
+
+      if suggestion == estimate do
+        assert converted["measurement"] == "estimate"
+        refute converted["approval"]
+      else
+        assert converted == nil
+      end
+    end
+
+    assert :ok = PriceExtractor.validate(Map.put(base, "schema_version", 2))
+
+    assert PriceExtractor.conversion(Map.put(estimate, "evidence", %{"invalid" => true}))[
+             "evidence"
+           ] == nil
+
+    undocumented = Map.put(estimate, "origin", "document")
+    assert PriceExtractor.conversion(undocumented)["origin"] == "ai_estimate"
+    documented = Map.put(undocumented, "evidence", "Strana 1, řádek 2: 250 g/ks")
+    assert PriceExtractor.conversion(documented)["origin"] == "document"
+  end
+
+  test "worker keeps cross-dimensional suggestions unselected and never accepts AI approval" do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    base = proposal(ingredient)
+
+    line =
+      hd(base["lines"])
+      |> Map.merge(%{
+        "quantity" => "4",
+        "unit" => "ks",
+        "package_count" => nil,
+        "package_quantity" => nil,
+        "package_unit" => nil,
+        "conversion" => %{
+          "kind" => "piece_weight",
+          "factor" => "0.15",
+          "origin" => "ai_estimate",
+          "measurement" => "estimate",
+          "explanation" => "Proměnlivá velikost kusu",
+          "evidence" => nil,
+          "approval" => true
+        }
+      })
+
+    doc = price_import_fixture()
+    {:ok, queued} = PriceImports.enqueue(doc.id, doc.revision)
+
+    Req.Test.expect(
+      __MODULE__,
+      &completed(&1, Map.merge(base, %{"schema_version" => 2, "lines" => [line]}))
+    )
+
+    assert :ok = run(queued)
+    saved = PriceImports.get!(doc.id)
+    row = hd(saved.draft["lines"])
+    assert row["conversion"]["origin"] == "ai_estimate"
+    refute row["selected"]
+    refute row["approval"]
+    refute row["conversion"]["approval"]
+    {:ok, approved} = PriceImports.approve_conversion(saved.id, saved.revision, row["id"])
+    {:ok, again} = PriceImports.enqueue(approved.id, approved.revision)
+
+    Req.Test.expect(
+      __MODULE__,
+      &completed(&1, Map.merge(base, %{"schema_version" => 2, "lines" => [line]}))
+    )
+
+    assert :ok = run(again)
+    refute hd(PriceImports.get!(doc.id).draft["lines"])["approval"]
+  end
+
   test "401, incomplete and refusal are terminal; 429, 5xx and transport timeout retry", %{
     cfg: cfg
   } do
