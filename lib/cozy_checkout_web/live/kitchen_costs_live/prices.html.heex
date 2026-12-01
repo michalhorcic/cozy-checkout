@@ -53,6 +53,7 @@
             </td>
             <td>
               {source(row.price.source)}
+              <p :for={warning <- row.price.warnings} class="text-sm text-amber-800">{warning}</p>
             </td>
           </tr>
         </tbody>
@@ -74,6 +75,11 @@
         </p>
         <p :if={line.package_count}>
           Balení {number(line.package_count)} × {number(line.package_quantity)} {line.package_unit}
+        </p>
+        <p :if={line.conversion} class="text-sm text-amber-800">
+          Vstup: {number(line.quantity)} {line.unit} → {number(line.base_quantity)} {line.base_unit}. {CozyCheckout.KitchenCosts.UnitConversion.description(
+            line.conversion
+          )}
         </p>
         <p class="text-sm">{trend(@history, index)}</p>
       </div>

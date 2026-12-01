@@ -10,14 +10,16 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     Purchase,
     PurchaseLine,
     Mapping,
-    PriceExtractor
+    PriceExtractor,
+    UnitConversion,
+    UnitConversionRules
   }
 
   alias CozyCheckout.Recipes.Ingredient
 
   @editable ~w(draft review failed)
   @header ~w(merchant purchased_on document_number currency)
-  @line ~w(source_name ingredient_id quantity unit package_count package_quantity package_unit line_total selected remember uncertainty position)
+  @line ~w(source_name ingredient_id quantity unit package_count package_quantity package_unit line_total selected remember uncertainty position id remember_conversion archive_conversion)
   @decimal ~w(quantity package_count package_quantity line_total)
 
   def config, do: Application.get_env(:cozy_checkout, :kitchen_price_imports, [])
@@ -63,6 +65,33 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
           where: p.id == ^id,
           select: %{p | draft: p.draft, proposal: p.proposal, metadata: p.metadata}
       )
+
+  def prepare_review(id) do
+    Repo.transaction(fn ->
+      doc = locked!(id)
+      lines = doc.draft["lines"] || []
+
+      if doc.state in @editable and is_nil(doc.archived_at) and
+           Enum.any?(lines, &(&1["id"] in [nil, ""])) do
+        draft =
+          Map.put(
+            doc.draft,
+            "lines",
+            Enum.map(lines, fn line ->
+              if line["id"] in [nil, ""],
+                do: Map.put(line, "id", Ecto.UUID.generate()),
+                else: line
+            end)
+          )
+
+        update_private!(
+          change(doc, draft: UnitConversionRules.prepare(draft), revision: doc.revision + 1)
+        )
+      else
+        doc
+      end
+    end)
+  end
 
   defp locked!(id),
     do:
@@ -164,11 +193,54 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     Repo.transaction(fn ->
       doc = locked!(id)
       editable!(doc, revision)
-      draft = clean_draft(attrs, doc.draft)
+      draft = clean_draft(attrs, doc.draft) |> UnitConversionRules.prepare()
 
       update_private!(
         change(doc, draft: draft, revision: doc.revision + 1, state: "review", error: nil)
       )
+    end)
+  end
+
+  def approve_conversion(id, revision, line_id) do
+    Repo.transaction(fn ->
+      doc = locked!(id)
+      editable!(doc, revision)
+      draft = UnitConversionRules.prepare(doc.draft)
+
+      ids =
+        Enum.map(draft["lines"], & &1["ingredient_id"])
+        |> Enum.filter(&match?({:ok, _}, Ecto.UUID.cast(&1)))
+
+      ingredients =
+        Repo.all(from i in Ingredient, where: i.id in ^ids and is_nil(i.archived_at))
+        |> Map.new(&{&1.id, &1})
+
+      unless Enum.any?(draft["lines"], &(&1["id"] == line_id)),
+        do: Repo.rollback(:invalid_conversion)
+
+      lines =
+        Enum.map(draft["lines"], fn line ->
+          if line["id"] == line_id do
+            ingredient = ingredients[line["ingredient_id"]]
+
+            with true <- not is_nil(ingredient),
+                 true <- not is_nil(UnitConversion.kind(line["unit"], ingredient.base_unit)),
+                 {:ok, _} <- UnitConversion.calculate(line, ingredient.base_unit) do
+              Map.put(line, "approval", %{
+                "fingerprint" =>
+                  UnitConversion.fingerprint(line, draft["merchant"], ingredient.base_unit),
+                "approved_at" => DateTime.to_iso8601(now()),
+                "base_unit" => ingredient.base_unit
+              })
+            else
+              _ -> Repo.rollback(:invalid_conversion)
+            end
+          else
+            line
+          end
+        end)
+
+      update_private!(change(doc, draft: Map.put(draft, "lines", lines), revision: revision + 1))
     end)
   end
 
@@ -207,6 +279,7 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
             metadata: %{
               "model" => config()[:openai_model],
               "prompt_version" => PriceExtractor.prompt_version(),
+              "schema_version" => 2,
               "attempts" => 0
             }
           )
@@ -263,6 +336,8 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
 
               line
               |> Map.put("line_number", number)
+              |> Map.put("id", Ecto.UUID.generate())
+              |> Map.put("conversion", PriceExtractor.conversion(line["conversion"]))
               |> Map.put(
                 "selected",
                 valid == true and line_changeset.valid? and valid_header?(proposal) and
@@ -286,7 +361,11 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
               {mapping_key(m.merchant_key, m.source_key), m.lock_version}
             end)
 
-          draft = proposal |> Map.put("lines", lines) |> Map.put("mapping_versions", versions)
+          draft =
+            proposal
+            |> Map.put("lines", lines)
+            |> Map.put("mapping_versions", versions)
+            |> UnitConversionRules.prepare()
 
           update_private!(
             change(doc,
@@ -382,7 +461,8 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
           Repo.all(from i in Ingredient, where: i.id in ^ids, order_by: i.id, lock: "FOR SHARE")
           |> Map.new(&{&1.id, &1})
 
-        rows = Enum.map(selected, &observation!(&1, ingredients))
+        rows = Enum.map(selected, &observation!(&1, ingredients, draft["merchant"]))
+        UnitConversionRules.persist!(draft, selected, ingredients)
         remember!(draft, selected, ingredients)
 
         saved =
@@ -444,20 +524,45 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
           draft,
           "lines",
           Enum.map(lines, fn line ->
-            Map.new(@line -- ~w(selected remember uncertainty position), fn key ->
-              {key, encode(Map.get(line, String.to_existing_atom(key)))}
-            end)
-            |> Map.put("selected", not withdrawal)
+            Map.new(
+              @line --
+                ~w(selected remember uncertainty position id remember_conversion archive_conversion),
+              fn key ->
+                {key, encode(Map.get(line, String.to_existing_atom(key)))}
+              end
+            )
+            |> Map.put(
+              "conversion",
+              if(Map.get(line, :conversion),
+                do:
+                  Map.drop(
+                    line.conversion,
+                    ~w(approved_at fingerprint base_quantity base_unit rule_id rule_version source_quantity source_unit line_id factor_unit)
+                  )
+              )
+            )
+            |> Map.put("selected", not withdrawal and is_nil(Map.get(line, :conversion)))
           end)
         )
 
       doc = struct(PriceImport, attrs)
       lock_replacement!(doc)
-      insert_private!(change(doc, draft: clean_draft(draft, %{}), withdrawal: withdrawal))
+      insert_private!(change(doc, draft: replacement_draft(draft), withdrawal: withdrawal))
     end)
   end
 
-  defp observation!(line, ingredients) do
+  defp replacement_draft(draft) do
+    clean = clean_draft(draft, %{})
+
+    lines =
+      Enum.zip_with(clean["lines"], draft["lines"], fn line, original ->
+        Map.put(line, "conversion", original["conversion"])
+      end)
+
+    clean |> Map.put("lines", lines) |> UnitConversionRules.prepare()
+  end
+
+  defp observation!(line, ingredients, merchant) do
     invalid_numbers =
       Enum.filter(@decimal, fn key -> line[key] not in [nil, ""] and not decimal?(line[key]) end)
 
@@ -475,7 +580,13 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     end
 
     attrs = Map.merge(line, %{"classification" => "ingredient"})
-    cs = PurchaseLine.changeset(%PurchaseLine{}, attrs)
+    ingredient = ingredients[line["ingredient_id"]]
+    cross = ingredient && not Recipes.compatible?(line["unit"], ingredient.base_unit)
+
+    validation_attrs =
+      if cross, do: Map.drop(attrs, ~w(package_count package_quantity package_unit)), else: attrs
+
+    cs = PurchaseLine.changeset(%PurchaseLine{}, validation_attrs)
     ingredient = ingredients[get_field(cs, :ingredient_id)]
 
     cs =
@@ -483,8 +594,8 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
         is_nil(ingredient) or not is_nil(ingredient.archived_at) ->
           add_error(cs, :ingredient_id, "Vyberte aktivní surovinu")
 
-        not Recipes.compatible?(get_field(cs, :unit), ingredient.base_unit) ->
-          add_error(cs, :unit, "Jednotka neodpovídá surovině")
+        cross and not approved?(line, merchant, ingredient.base_unit) ->
+          add_error(cs, :unit, "Převod jednotek vyžaduje samostatné potvrzení")
 
         true ->
           cs
@@ -492,8 +603,37 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
 
     unless cs.valid?, do: Repo.rollback({:line, line["line_number"], cs})
 
-    {:ok, quantity} =
-      Recipes.to_base(get_field(cs, :quantity), get_field(cs, :unit), ingredient.base_unit)
+    quantity =
+      case UnitConversion.calculate(line, ingredient.base_unit) do
+        {:ok, value} ->
+          value
+
+        {:error, _} ->
+          Repo.rollback(
+            {:line, line["line_number"],
+             add_error(cs, :quantity, "Neplatný převod nebo nesouhlas balení")}
+          )
+      end
+
+    conversion =
+      if cross do
+        Map.merge(
+          line["conversion"],
+          Map.merge(line["approval"], %{
+            "base_quantity" => Decimal.to_string(quantity, :normal),
+            "base_unit" => ingredient.base_unit,
+            "source_quantity" => line["quantity"],
+            "source_unit" => line["unit"],
+            "line_id" => line["id"],
+            "factor_unit" =>
+              case line["conversion"]["kind"] do
+                "piece_weight" -> "kg/ks"
+                "density" -> "kg/l"
+                _ -> nil
+              end
+          })
+        )
+      end
 
     cs
     |> apply_changes()
@@ -510,6 +650,10 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
       :line_total
     ])
     |> Map.merge(%{
+      conversion: conversion,
+      package_count: parse_optional(line["package_count"]),
+      package_quantity: parse_optional(line["package_quantity"]),
+      package_unit: if(line["package_unit"] in [nil, ""], do: nil, else: line["package_unit"]),
       base_quantity: quantity,
       base_unit: ingredient.base_unit,
       ingredient_name: ingredient.name
@@ -642,7 +786,20 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
 
       update_private!(
         change(doc,
-          draft: Map.put(doc.draft, "mapping_versions", versions),
+          draft:
+            doc.draft
+            |> Map.put("mapping_versions", versions)
+            |> Map.delete("conversion_versions")
+            |> Map.update!("lines", fn lines ->
+              Enum.map(lines, fn line ->
+                line = Map.drop(line, ~w(approval conversion_context))
+
+                if get_in(line, ["conversion", "origin"]) == "remembered",
+                  do: Map.delete(line, "conversion"),
+                  else: line
+              end)
+            end)
+            |> UnitConversionRules.prepare(),
           revision: revision + 1
         )
       )
@@ -661,19 +818,82 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
     if byte_size(Jason.encode!(draft)) > 10_000 or byte_size(Jason.encode!(lines)) > 200_000,
       do: Repo.rollback("Návrh je příliš velký.")
 
+    ids = Enum.map(lines, & &1["id"]) |> Enum.reject(&(&1 in [nil, ""]))
+    if length(ids) != length(Enum.uniq(ids)), do: Repo.rollback(:invalid_conversion)
+
     draft
+    |> Map.put("conversion_versions", previous["conversion_versions"] || %{})
     |> Map.put("mapping_versions", previous["mapping_versions"] || %{})
     |> Map.put(
       "lines",
       Enum.with_index(lines, 1)
       |> Enum.map(fn {line, n} ->
-        old = Enum.at(previous["lines"] || [], n - 1, %{})
+        old =
+          if is_binary(line["id"]),
+            do: Enum.find(previous["lines"] || [], %{}, &(&1["id"] == line["id"])),
+            else: %{}
 
-        Map.merge(Map.take(old, ~w(uncertainty position)), Map.take(line, @line))
+        id = old["id"] || Ecto.UUID.generate()
+
+        Map.merge(
+          Map.take(old, ~w(uncertainty position conversion_context conversion_conflict)),
+          Map.take(line, @line)
+        )
+        |> Map.put("id", id)
+        |> Map.update("ingredient_id", nil, &canonical_id/1)
+        |> Map.put("conversion", clean_conversion(line["conversion"], old["conversion"]))
+        |> preserve_approval(old, attrs["merchant"], previous["merchant"])
         |> Map.put("line_number", n)
       end)
     )
   end
+
+  defp canonical_id(value) do
+    case Ecto.UUID.cast(value) do
+      {:ok, id} -> id
+      _ -> value
+    end
+  end
+
+  defp compact_conversion(value, fields),
+    do:
+      Map.take(value, fields)
+      |> Map.filter(fn {_, v} -> is_binary(v) and v != "" and byte_size(v) <= 4000 end)
+
+  defp clean_conversion(nil, old), do: old
+
+  defp clean_conversion(value, old) when is_map(value) do
+    fields = ~w(kind factor target_quantity measurement explanation)
+    editable = compact_conversion(value, fields)
+
+    if old && compact_conversion(old, fields) == editable do
+      old
+    else
+      Map.merge(editable, %{
+        "origin" => "manual",
+        "version" => if(old, do: old["version"] || 1, else: 0) + 1
+      })
+    end
+  end
+
+  defp clean_conversion(_, _), do: nil
+
+  defp preserve_approval(line, old, merchant, old_merchant) do
+    approval = old["approval"]
+
+    if approval && merchant == old_merchant &&
+         approved?(line |> Map.put("approval", approval), merchant, approval["base_unit"]),
+       do: Map.put(line, "approval", approval),
+       else: line
+  end
+
+  defp approved?(line, merchant, target) do
+    approval = line["approval"] || %{}
+    approval["fingerprint"] == UnitConversion.fingerprint(line, merchant, target)
+  end
+
+  defp parse_optional(v) when v in [nil, ""], do: nil
+  defp parse_optional(v), do: Decimal.new(v)
 
   defp valid_header?(proposal) do
     proposal["currency"] == "CZK" and is_binary(proposal["merchant"]) and

@@ -6,6 +6,7 @@ defmodule CozyCheckout.KitchenCosts.PriceSource do
     field :ingredient_id, Ecto.UUID
     field :line_number, :integer
     field :source_name, :string
+    field :conversion, :map
     field :base_quantity, :decimal
     field :line_total, :decimal
     field :base_unit, :string

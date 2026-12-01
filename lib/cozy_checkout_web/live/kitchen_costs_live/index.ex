@@ -1,7 +1,7 @@
 defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
   use CozyCheckoutWeb, :live_view
   alias CozyCheckout.{KitchenCosts, Recipes}
-  alias CozyCheckout.KitchenCosts.PriceImports
+  alias CozyCheckout.KitchenCosts.{PriceImports, UnitConversion}
   alias CozyCheckout.Recipes.Ingredient
   import CozyCheckoutWeb.KitchenCostsLive.Helpers
   import CozyCheckoutWeb.KitchenCostsComponents, only: [costs_header: 1]
@@ -37,6 +37,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
     case socket.assigns.live_action do
       :review ->
         PriceImports.reconcile(params["id"])
+        PriceImports.prepare_review(params["id"])
         doc = PriceImports.get!(params["id"])
 
         if connected?(socket) and doc.state in ~w(queued processing),
@@ -114,6 +115,27 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
 
   def handle_event("validate", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
   def handle_event("save_draft", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
+
+  def handle_event("approve_conversion", %{"id" => id}, socket),
+    do:
+      result(
+        socket,
+        PriceImports.approve_conversion(socket.assigns.doc.id, socket.assigns.doc.revision, id)
+      )
+
+  def handle_event("reject_conversion", %{"index" => index}, socket) do
+    update_line(socket, index, fn line ->
+      Map.merge(line, %{
+        "selected" => false,
+        "conversion" => %{
+          "kind" => "",
+          "factor" => "",
+          "measurement" => "estimate",
+          "explanation" => ""
+        }
+      })
+    end)
+  end
 
   def handle_event("refresh_mappings", _, socket),
     do:
@@ -350,7 +372,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
          ingredient when not is_nil(ingredient) <-
            Enum.find(ingredients, &(&1.id == line["ingredient_id"])),
          {:ok, quantity} <-
-           Recipes.to_base(Decimal.new(line["quantity"]), line["unit"], ingredient.base_unit),
+           UnitConversion.calculate(line, ingredient.base_unit),
          true <- Decimal.positive?(quantity) do
       money(Decimal.div(Decimal.new(line["line_total"]), quantity)) <>
         " / " <> ingredient.base_unit
@@ -358,6 +380,33 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
       _ -> nil
     end
   end
+
+  defp conversion_target(line, ingredients) do
+    ingredient = Enum.find(ingredients, &(&1.id == line["ingredient_id"]))
+
+    if ingredient && UnitConversion.kind(line["unit"], ingredient.base_unit),
+      do: ingredient.base_unit
+  end
+
+  defp conversion_quantity(line, target) do
+    case UnitConversion.calculate(line, target) do
+      {:ok, quantity} ->
+        CozyCheckoutWeb.CurrencyHelper.format_number(quantity,
+          precision: 12,
+          decimal_separator: ","
+        )
+
+      _ ->
+        "—"
+    end
+  end
+
+  defp conversion_form(line, index),
+    do:
+      to_form(line["conversion"] || %{},
+        as: "price_draft[lines][#{index}][conversion]",
+        id: "price-conversion-#{index}"
+      )
 
   defp state("draft"), do: "Nový podklad"
   defp state("queued"), do: "Čeká na čtení"

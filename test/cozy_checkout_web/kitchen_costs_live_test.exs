@@ -2,6 +2,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
   use CozyCheckoutWeb.ConnCase, async: false
   alias CozyCheckout.Recipes
   import Phoenix.LiveViewTest
+  import Ecto.Query
   import CozyCheckout.RecipeFixtures
   import CozyCheckout.ShoppingFixtures
   alias CozyCheckout.Repo
@@ -22,6 +23,78 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     {:ok,
      conn:
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
+  end
+
+  test "manual conversion panel persists approval across reload and invalidates it on edit", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    doc = price_import_fixture()
+
+    line =
+      price_line(ingredient, %{
+        "quantity" => "4",
+        "unit" => "ks",
+        "selected" => false,
+        "package_count" => nil,
+        "package_quantity" => nil,
+        "package_unit" => nil,
+        "conversion" => %{
+          "kind" => "piece_weight",
+          "factor" => "0.15",
+          "measurement" => "estimate",
+          "explanation" => "Odhad hmotnosti kusu"
+        }
+      })
+
+    {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft([line]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(view, "#conversion-0", "Převod jednotek")
+    assert has_element?(view, "#conversion-0", "množství odhadnuto")
+    view |> element("#conversion-0 button[phx-click='approve_conversion']") |> render_click()
+    assert has_element?(view, "#conversion-0", "Převod schválen")
+    {:ok, reloaded, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    assert has_element?(reloaded, "#conversion-0", "Převod schválen")
+
+    reloaded
+    |> form("#price-draft-form", price_draft: %{lines: %{"0" => %{quantity: "5"}}})
+    |> render_change()
+
+    refute has_element?(reloaded, "#conversion-0", "Převod schválen")
+    reloaded |> element("#conversion-0 button[phx-click='approve_conversion']") |> render_click()
+
+    reloaded
+    |> form("#price-draft-form", price_draft: %{lines: %{"0" => %{selected: "true"}}})
+    |> render_submit()
+
+    row = Repo.one!(from p in PriceObservation, where: p.price_import_id == ^doc.id)
+    assert Decimal.equal?(row.base_quantity, Decimal.new("0.75"))
+    {:ok, history, _} = live(conn, "/admin/kitchen-costs/prices?ingredient=#{ingredient.id}")
+    assert has_element?(history, "#ingredient-price-history", "množství odhadnuto")
+  end
+
+  test "rejecting a conversion leaves the receipt editable and unselected", %{conn: conn} do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    doc = price_import_fixture()
+
+    line =
+      price_line(ingredient, %{
+        "unit" => "ks",
+        "quantity" => "4",
+        "selected" => false,
+        "package_count" => "4",
+        "package_quantity" => "250",
+        "package_unit" => "g"
+      })
+
+    {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft([line]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+    view |> element("#conversion-0 button[phx-click='reject_conversion']") |> render_click()
+    saved = PriceImports.get!(doc.id)
+    refute hd(saved.draft["lines"])["selected"]
+    refute hd(saved.draft["lines"])["approval"]
+    assert PriceImports.original!(doc.id).original
+    assert Repo.aggregate(PriceObservation, :count) == 0
   end
 
   defp assert_costs_navigation(view, active_path) do
