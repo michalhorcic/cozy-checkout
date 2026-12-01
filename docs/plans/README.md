@@ -5,6 +5,11 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Provozní předávka, chybějící údaje a návrhy komunikace](2026-12-01-provozni-predavka-a-komunikace.md)
+  — **návrh k revizi**; sdílené kontroly pobytů, předávka, návrhy uvítání
+  a doplnění údajů přes existující emailový editor, volitelná AI shrnutí.
+  Plánovací PR neobsahuje implementaci.
+
 - [Ceny surovin z nákupů přes OpenAI](2026-11-30-ai-ceny-surovin-z-nakupu.md)
   — **implementováno ve větvi, čeká na CI a pilot**; samostatný upload PDF/fotek,
   nabídka a potvrzení pouze vybraných cen, bez kontroly celé útraty
