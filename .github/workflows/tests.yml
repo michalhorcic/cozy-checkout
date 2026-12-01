@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   scroll-lock:
-    name: Scroll locking (WebKit)
+    name: Scroll lock unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -29,21 +29,8 @@ jobs:
       - name: Check shared scroll-lock regressions
         run: node --test test/cozy_checkout_web/scroll_lock_test.mjs
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Install WebKit test runner
-        run: |
-          python -m pip install playwright==1.62.0
-          python -m playwright install --with-deps webkit
-
-      - name: Verify scrolling and overlay lifecycle in WebKit
-        run: python test/cozy_checkout_web/scroll_lock_browser_test.py
-
   tests:
-    name: Elixir tests
+    name: Elixir and browser tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
 
@@ -110,3 +97,28 @@ jobs:
         env:
           CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
         run: mix test
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install WebKit test runner
+        run: |
+          python -m pip install playwright==1.62.0
+          python -m playwright install --with-deps webkit
+
+      - name: Verify scrolling and overlay lifecycle in WebKit
+        run: python test/cozy_checkout_web/scroll_lock_browser_test.py
+
+      - name: Build production assets for LiveView browser regression
+        run: |
+          mix assets.setup
+          mix assets.build
+
+      - name: Verify ingredient modal save and scrolling in WebKit
+        run: |
+          mix run --no-start test/browser/scroll_server.exs > /tmp/scroll-browser-server.log 2>&1 &
+          scroll_server_pid=$!
+          trap 'kill "$scroll_server_pid"' EXIT
+          python test/browser/ingredients_scroll_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }

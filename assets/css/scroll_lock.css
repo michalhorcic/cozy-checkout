@@ -1,6 +1,10 @@
-/* One shared lock for all overlays. Preserve inline styles and scroll position;
-   lock both scrolling roots for Safari without fixing/repositioning the body. */
-html.cozy-scroll-locked,
+/* Keep the viewport visually still without cycling overflow on the document
+   scrolling element: Safari can retain a stale wheel/trackpad scrolling state.
+   The manager restores the saved viewport after the last overlay releases it. */
 html.cozy-scroll-locked body {
+  position: fixed !important;
+  top: var(--cozy-scroll-top) !important;
+  left: var(--cozy-scroll-left) !important;
+  width: 100% !important;
   overflow: hidden !important;
 }

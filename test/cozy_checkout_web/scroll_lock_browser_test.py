@@ -39,6 +39,7 @@ with sync_playwright() as p:
       <section id="context" tabindex="0" data-view="world" data-panel="continue" data-dialog-open="false"></section>''')
     page.add_style_tag(content=css)
     page.evaluate('window.scrollTo(0, 400)')
+    original_top = page.locator('#page').evaluate('el => el.getBoundingClientRect().top')
     page.add_script_tag(type='module', content=f'''import {{initScrollLock, ScrollLock}} from {module_url!r};
       import {{AdventureHelp}} from {help_url!r};
       import {{AdventureContext}} from {context_url!r};
@@ -57,25 +58,26 @@ with sync_playwright() as p:
       window.inner=document.createElement('div'); outer.append(inner);
       inner.dispatchEvent(new CustomEvent('cozy:scroll-lock', {bubbles:true}));
       inner.dispatchEvent(new CustomEvent('cozy:scroll-unlock', {bubbles:true}));
-      if (getComputedStyle(document.documentElement).overflow !== 'hidden') throw Error('nested lock lost');
-      if (window.scrollY !== 400) throw Error('lock changed scroll position');
+      if (!document.documentElement.classList.contains('cozy-scroll-locked')) throw Error('nested lock lost');
+      if (getComputedStyle(document.body).position !== 'fixed') throw Error('body not frozen');
+      if (getComputedStyle(document.documentElement).overflow === 'hidden') throw Error('document overflow changed');
     }''')
     page.mouse.move(400, 300)
     page.mouse.wheel(0, 450)
     page.wait_for_function('outer.scrollTop > 0')
-    assert page.evaluate('window.scrollY') == 400
+    assert page.locator('#page').evaluate('el => el.getBoundingClientRect().top') == original_top
     # Simulate LiveView removing a parent without child phx-remove callbacks.
     page.evaluate('outer.remove()')
-    page.wait_for_function("getComputedStyle(document.documentElement).overflow !== 'hidden'")
+    page.wait_for_function("!document.documentElement.classList.contains('cozy-scroll-locked')")
     assert page.evaluate('document.body.style.overflow') == 'auto'
     assert page.evaluate('window.scrollY') == 400
     page.mouse.wheel(0, 400)
     page.wait_for_function('window.scrollY > 400')
     # Exercise actual native dialog hooks, including queued close/reopen events.
     page.evaluate('helpHook.onOpen()')
-    page.wait_for_function("getComputedStyle(document.documentElement).overflow === 'hidden'")
+    page.wait_for_function("document.documentElement.classList.contains('cozy-scroll-locked')")
     page.keyboard.press('Escape')
-    page.wait_for_function("!helpHook.el.open && getComputedStyle(document.documentElement).overflow !== 'hidden'")
+    page.wait_for_function("!helpHook.el.open && !document.documentElement.classList.contains('cozy-scroll-locked')")
     page.evaluate('helpHook.onOpen(); helpHook.onCloseRequest(); helpHook.onOpen()')
     page.wait_for_timeout(100)
     assert page.evaluate("helpHook.el.open && document.documentElement.classList.contains('cozy-scroll-locked')")

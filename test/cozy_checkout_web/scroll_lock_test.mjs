@@ -9,15 +9,25 @@ function browser() {
   const classes = new Set()
   const events = new Map()
   let notifyRemoval
+  const properties = new Map()
+  const scrolls = []
   const document = {
     body: {style: {overflow: 'auto'}},
     documentElement: {
+      style: {
+        getPropertyValue(name) { return properties.get(name)?.value || '' },
+        getPropertyPriority(name) { return properties.get(name)?.priority || '' },
+        setProperty(name, value, priority = '') { properties.set(name, {value, priority}) },
+        removeProperty(name) { properties.delete(name) }
+      },
       classList: {
         toggle(name, enabled) { enabled ? classes.add(name) : classes.delete(name) }
       }
     }
   }
   const window = {
+    scrollX: 12, scrollY: 400,
+    scrollTo(position) { scrolls.push(position) },
     addEventListener(name, callback) { events.set(name, callback) },
     MutationObserver: class {
       constructor(callback) { notifyRemoval = callback }
@@ -29,7 +39,7 @@ function browser() {
   }
   const manager = new ScrollLockManager(document, window)
   return {
-    manager, document,
+    manager, document, window, scrolls,
     owner: id => ({id, isConnected: true}),
     locked: () => classes.has('cozy-scroll-locked'),
     event: (name, target) => events.get(name)({target}),
@@ -126,4 +136,51 @@ test('locking leaves original page styles untouched', () => {
   b.document.body.style.overflow = 'scroll'
   b.manager.unlock(owner)
   assert.equal(b.document.body.style.overflow, 'scroll')
+})
+
+test('only the final release restores the original viewport after nested locks', () => {
+  const b = browser()
+  const outer = b.owner('outer'), inner = b.owner('inner')
+  b.manager.lock(outer)
+  assert.equal(b.document.documentElement.style.getPropertyValue('--cozy-scroll-top'), '-400px')
+  b.window.scrollY = 0 // The fixed body removes the document scroll range.
+  b.manager.lock(inner)
+  b.manager.unlock(inner)
+  assert.deepEqual(b.scrolls, [])
+  b.manager.unlock(outer)
+  assert.deepEqual(b.scrolls, [{left: 12, top: 400, behavior: 'instant'}])
+  b.event('phx:page-loading-stop')
+  b.manager.unlock(outer)
+  assert.equal(b.scrolls.length, 1, 'late callbacks must not jump the page again')
+})
+
+test('parent removal restores the viewport and any prior custom properties', () => {
+  const b = browser()
+  const style = b.document.documentElement.style
+  style.setProperty('--cozy-scroll-top', '3px', 'important')
+  const owner = b.owner('removed')
+  b.manager.lock(owner)
+  owner.isConnected = false
+  b.removed()
+  assert.deepEqual(b.scrolls, [{left: 12, top: 400, behavior: 'instant'}])
+  assert.equal(style.getPropertyValue('--cozy-scroll-top'), '3px')
+  assert.equal(style.getPropertyPriority('--cozy-scroll-top'), 'important')
+  assert.equal(style.getPropertyValue('--cozy-scroll-left'), '')
+})
+
+test('captures the viewport before a LiveView stream reset shrinks the list', () => {
+  const b = browser()
+  b.manager.beforePatch()
+  b.window.scrollY = 105 // Temporary scroll clamping while the stream is reset.
+  const owner = b.owner('ingredient-modal')
+  b.manager.lock(owner)
+  b.manager.afterPatch()
+  assert.equal(b.document.documentElement.style.getPropertyValue('--cozy-scroll-top'), '-400px')
+  b.manager.beforePatch()
+  b.manager.unlock(owner) // phx-remove is evaluated before the DOM patch completes.
+  assert.equal(b.locked(), true)
+  assert.deepEqual(b.scrolls, [])
+  b.manager.afterPatch()
+  assert.equal(b.locked(), false)
+  assert.deepEqual(b.scrolls, [{left: 12, top: 400, behavior: 'instant'}])
 })

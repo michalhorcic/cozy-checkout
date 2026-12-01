@@ -265,6 +265,10 @@ const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, ...Hooks},
+  dom: {
+    onPatchStart: () => initScrollLock().beforePatch(),
+    onPatchEnd: () => initScrollLock().afterPatch()
+  },
   heartbeatIntervalMs: 30000,  // Send heartbeat every 30 seconds
   timeout: 60000,              // Wait 60s for server response
   reconnectAfterMs: function(tries) {
