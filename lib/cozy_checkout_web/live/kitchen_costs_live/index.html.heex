@@ -12,24 +12,35 @@
 
     <section :if={@live_action == :new} class="rounded-lg border bg-white p-5 space-y-4">
       <div class="flex items-center gap-2">
-        <h2 class="text-xl font-bold">Nahrát účtenku</h2>
+        <h2 class="text-xl font-bold">Nahrát doklady</h2>
         <.billing_info id="price-upload-info" label="Podporované podklady">
-          Jeden nákup na podklad, včetně vícestránkového PDF. Fotky se nezmenšují.
+          Jeden soubor = jeden doklad, včetně vícestránkového PDF. Společný sken více
+          dokladů nejprve rozdělte do samostatných souborů. Fotky se nezmenšují.
           U HEIC zkusíme převod na JPEG; pokud jej telefon neumí, vyberte JPEG nebo PDF.
         </.billing_info>
       </div>
-      <p class="text-sm text-primary-400">PDF, JPEG nebo PNG · max. 10 MB</p>
+      <p class="text-sm text-primary-400">
+        Vyberte nebo přetáhněte až 20 souborů. PDF, JPEG nebo PNG · max. 10 MB na soubor.
+        Doklady se načtou samostatně; ceny uložíte až po kontrole.
+      </p>
       <.form
         for={to_form(%{})}
         id="price-upload-form"
         phx-change="upload_validate"
         phx-submit="upload"
+        phx-drop-target={@uploads.receipt.ref}
       >
         <div id="price-photo-upload" phx-hook="KitchenPricePhoto">
           <.live_file_input upload={@uploads.receipt} />
           <label class="btn">
-            Vybrat fotku z telefonu
-            <input type="file" accept="image/*,.heic,.heif" data-phone-photo class="sr-only" />
+            Vybrat fotky z telefonu
+            <input
+              type="file"
+              accept="image/*,.heic,.heif"
+              multiple
+              data-phone-photo
+              class="sr-only"
+            />
           </label>
         </div>
         <p :for={err <- upload_errors(@uploads.receipt)} role="alert">{upload_error(err)}</p>
@@ -40,8 +51,47 @@
           </p>
           <button type="button" phx-click="cancel_upload" phx-value-ref={entry.ref}>Zrušit výběr</button>
         </div>
-        <button class="btn btn-primary mt-4" phx-disable-with="Nahrávám…">Uložit podklad</button>
+        <button
+          class="btn btn-primary mt-4"
+          phx-disable-with="Nahrávám…"
+          disabled={@uploads.receipt.entries == [] || upload_errors(@uploads.receipt) != []}
+        >Nahrát a připravit ke kontrole</button>
       </.form>
+      <div :if={@upload_failures != []} id="price-upload-failures" role="alert" class="space-y-2">
+        <p :for={{name, reason} <- @upload_failures}>{name}: {reason}</p>
+        <p :if={@uploaded_docs != []}>Ostatní doklady jsou uložené.</p>
+        <p>Chybné soubory můžete vybrat znovu.</p>
+      </div>
+      <div :if={@uploaded_docs != []} id="price-upload-successes">
+        <.link
+          :for={doc <- @uploaded_docs}
+          navigate={~p"/admin/kitchen-costs/imports/#{doc.id}"}
+          class="block underline"
+        >{doc.filename} · {state(doc.state)}</.link>
+      </div>
+    </section>
+
+    <section
+      :if={@review_queue != []}
+      id="price-review-queue"
+      class="rounded-lg border bg-white p-4 space-y-3"
+    >
+      <p class="font-semibold">Doklady k projití: {length(@review_queue)}</p>
+      <.link
+        :if={next_doc(@review_queue, @doc)}
+        id="next-price-import"
+        navigate={~p"/admin/kitchen-costs/imports/#{next_doc(@review_queue, @doc).id}"}
+        class="btn"
+      >{if @doc, do: "Přejít na další doklad", else: "Pokračovat v kontrole"}</.link>
+      <details>
+        <summary class="cursor-pointer">Fronta dokladů</summary>
+        <.link
+          :for={doc <- @review_queue}
+          navigate={~p"/admin/kitchen-costs/imports/#{doc.id}"}
+          class="block py-2 underline"
+          aria-current={if @doc && @doc.id == doc.id, do: "page"}
+        >{doc.filename || doc.merchant || "Oprava výběru"} · {state(doc.state)}</.link>
+      </details>
     </section>
 
     <section :if={@doc} id="price-import" class="space-y-4">
@@ -235,7 +285,14 @@
                 </div>
               </div>
             </details>
-            <button id="confirm-prices" class="btn btn-primary" phx-disable-with="Ukládám…">Uložit vybrané ceny</button>
+            <button id="confirm-prices" class="btn btn-primary" phx-disable-with="Ukládám…">{if next_doc(
+                                                                                                      @review_queue,
+                                                                                                      @doc
+                                                                                                    ),
+                                                                                                    do:
+                                                                                                      "Potvrdit a další",
+                                                                                                    else:
+                                                                                                      "Uložit vybrané ceny"}</button>
           </fieldset>
         </.form>
       </div>

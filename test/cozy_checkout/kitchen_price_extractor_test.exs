@@ -50,6 +50,55 @@ defmodule CozyCheckout.KitchenPriceExtractorTest do
     })
   end
 
+  test "batch uploads enqueue each new file once without publishing any prices" do
+    bytes = "%PDF-1.7 batch " <> Ecto.UUID.generate()
+    assert {:ok, first} = PriceImports.upload_for_review(bytes, "first.pdf")
+    assert {:ok, duplicate} = PriceImports.upload_for_review(bytes, "renamed.pdf")
+
+    assert {:ok, second} =
+             PriceImports.upload_for_review(bytes <> " second", "second.pdf")
+
+    assert first.state == "queued"
+    assert second.state == "queued"
+    assert duplicate.id == first.id
+    assert duplicate.job_id == first.job_id
+    assert first.job_id != second.job_id
+    assert Repo.get!(Oban.Job, first.job_id).args["id"] == first.id
+    assert Repo.get!(Oban.Job, second.job_id).args["id"] == second.id
+    assert Repo.aggregate(PriceObservation, :count) == 0
+
+    assert {:error, _} = PriceImports.upload_for_review("invalid", "bad.pdf")
+    assert length(PriceImports.review_queue()) == 2
+  end
+
+  test "uploading a saved draft or confirmed receipt does not start another reading" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+    doc = price_import_fixture()
+    source = PriceImports.original!(doc.id)
+    {:ok, saved} = PriceImports.save(doc.id, doc.revision, price_draft([price_line(ingredient)]))
+
+    assert {:ok, repeated} = PriceImports.upload_for_review(source.original, "again.pdf")
+    assert repeated.id == saved.id
+    assert repeated.state == "review"
+    assert repeated.job_id == nil
+
+    {:ok, confirmed} = PriceImports.confirm(saved.id, saved.revision, saved.draft)
+    assert {:ok, repeated} = PriceImports.upload_for_review(source.original, "again.pdf")
+    assert repeated.id == confirmed.id
+    assert repeated.state == "confirmed"
+    assert repeated.job_id == nil
+    assert PriceImports.review_queue() == []
+    assert Repo.aggregate(PriceObservation, :count) == 1
+  end
+
+  test "uploads remain editable persistent drafts when AI is disabled" do
+    Application.put_env(:cozy_checkout, :kitchen_price_imports, enabled: false)
+    assert {:ok, doc} = PriceImports.upload_for_review("%PDF-1.7 manual", "manual.pdf")
+    assert doc.state == "draft"
+    assert doc.job_id == nil
+    assert PriceImports.get!(doc.id).draft == %{"currency" => "CZK", "lines" => []}
+  end
+
   defp body(conn) do
     {:ok, raw, conn} = Plug.Conn.read_body(conn)
     {Jason.decode!(raw), conn}

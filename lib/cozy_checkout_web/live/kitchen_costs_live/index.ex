@@ -21,15 +21,19 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
      |> assign(:error, nil)
      |> assign(:line_errors, %{})
      |> assign(:preview, false)
+     |> assign(:uploaded_docs, [])
+     |> assign(:upload_failures, [])
      |> allow_upload(:receipt,
        accept: ~w(.pdf .jpg .jpeg .png),
-       max_entries: 1,
+       max_entries: 20,
        max_file_size: 10_000_000
      )}
   end
 
   @impl true
   def handle_params(params, _, socket) do
+    socket = assign(socket, :review_queue, PriceImports.review_queue())
+
     case socket.assigns.live_action do
       :review ->
         PriceImports.reconcile(params["id"])
@@ -66,28 +70,46 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
   def handle_event("upload", _, socket) do
     results =
       consume_uploaded_entries(socket, :receipt, fn %{path: path}, entry ->
-        {:ok, PriceImports.upload(File.read!(path), entry.client_name)}
+        result =
+          with {:ok, bytes} <- File.read(path),
+               do: PriceImports.upload_for_review(bytes, entry.client_name)
+
+        {:ok, {entry.client_name, result}}
       end)
 
-    case results do
-      [{:ok, doc}] ->
+    docs = for {_, {:ok, doc}} <- results, do: doc
+    failures = for {name, {:error, reason}} <- results, do: {name, error(reason)}
+
+    socket =
+      socket
+      |> assign(:error, nil)
+      |> assign(:uploaded_docs, Enum.uniq_by(docs, & &1.id))
+      |> assign(:upload_failures, failures)
+      |> assign(:review_queue, PriceImports.review_queue())
+
+    case {docs, failures} do
+      {[doc | _], []} ->
         {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-costs/imports/#{doc.id}")}
 
-      [{:error, reason}] ->
-        {:noreply, assign(socket, :error, error(reason))}
+      {[], []} ->
+        {:noreply, assign(socket, :error, "Vyberte PDF nebo obrázky (nejvýše 20 souborů).")}
 
       _ ->
-        {:noreply, assign(socket, :error, "Vyberte jeden PDF nebo obrázek.")}
+        {:noreply, socket}
     end
   end
 
   def handle_event("cancel_upload", %{"ref" => ref}, socket),
     do: {:noreply, cancel_upload(socket, :receipt, ref)}
 
-  def handle_event("photo_error", _, socket),
+  def handle_event("photo_error", params, socket),
     do:
       {:noreply,
-       assign(socket, :error, "Fotku nelze převést. Vyberte JPEG, PNG nebo PDF do 10 MB.")}
+       assign(
+         socket,
+         :error,
+         "#{params["filename"] || "Fotku"} nelze převést. Vyberte JPEG, PNG nebo PDF do 10 MB."
+       )}
 
   def handle_event("validate", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
   def handle_event("save_draft", %{"price_draft" => attrs}, socket), do: save_draft(socket, attrs)
@@ -114,10 +136,19 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
            allow_duplicate: attrs["allow_duplicate"] == "true"
          ) do
       {:ok, doc} ->
-        {:noreply,
-         socket
-         |> load_doc(doc)
-         |> put_flash(:success, "Vybrané ceny byly uloženy.")}
+        socket =
+          socket
+          |> assign(:review_queue, PriceImports.review_queue())
+          |> load_doc(doc)
+          |> put_flash(:success, "Vybrané ceny byly uloženy.")
+
+        case next_doc(socket.assigns.review_queue, doc) do
+          nil ->
+            {:noreply, socket}
+
+          next ->
+            {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-costs/imports/#{next.id}")}
+        end
 
       {:error, {:line, number, cs}} ->
         {:noreply,
@@ -300,6 +331,13 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
 
   defp attrs_with_lines(attrs), do: Map.update(attrs, "lines", [], &KitchenCosts.review_lines/1)
   defp editable?(doc), do: doc.state in ~w(draft review failed)
+
+  defp next_doc(queue, doc) do
+    {before, remaining} = Enum.split_while(queue, &(is_nil(doc) || &1.id != doc.id))
+    others = if remaining == [], do: before, else: tl(remaining) ++ before
+    Enum.find(others, &(&1.state in ~w(review draft failed))) || List.first(others)
+  end
+
   defp checked?(v), do: v in [true, "true"]
 
   defp line_form(line, index),
@@ -328,5 +366,6 @@ defmodule CozyCheckoutWeb.KitchenCostsLive.Index do
   defp state("confirmed"), do: "Potvrzené ceny"
   defp upload_error(:too_large), do: "Soubor je větší než 10 MB."
   defp upload_error(:not_accepted), do: "Vyberte PDF, JPEG nebo PNG."
-  defp upload_error(_), do: "Nahrání se nezdařilo. Vyberte znovu jeden soubor."
+  defp upload_error(:too_many_files), do: "Najednou lze nahrát nejvýše 20 souborů."
+  defp upload_error(_), do: "Nahrání se nezdařilo. Vyberte soubor znovu."
 end
