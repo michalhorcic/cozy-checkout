@@ -228,11 +228,6 @@
   backdrop-filter: blur(2px);
 }
 
-/* Prevent body scroll when modal is open */
-body:has(.fixed.inset-0) {
-  overflow: hidden;
-}
-
 /* ============================================
    Custom Font System
    ============================================ */

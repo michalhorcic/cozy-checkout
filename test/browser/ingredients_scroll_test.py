@@ -37,12 +37,28 @@ with sync_playwright() as p:
     page.wait_for_url('**/admin/ingredients')
     page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
 
+    # Hidden full-screen markup is common for dialogs. Its mere presence must
+    # not lock the page; only an active owner may acquire a scroll lock.
+    page.evaluate("""() => {
+      const hiddenOverlay = document.createElement('div');
+      hiddenOverlay.id = 'inactive-overlay-regression';
+      hiddenOverlay.className = 'fixed inset-0';
+      hiddenOverlay.hidden = true;
+      document.body.append(hiddenOverlay);
+    }""")
+    assert page.evaluate("getComputedStyle(document.body).overflow !== 'hidden'"), \
+        'A hidden, inactive overlay must not apply a CSS-only body scroll lock'
+    page.locator('#inactive-overlay-regression').evaluate('el => el.remove()')
+
     def assert_scroll_restored():
         page.locator('#ingredient-modal').wait_for(state='detached')
         page.wait_for_function("!document.documentElement.classList.contains('cozy-scroll-locked')")
         assert page.evaluate("getComputedStyle(document.body).position !== 'fixed'")
+        assert page.evaluate("getComputedStyle(document.body).overflow !== 'hidden'"), \
+            'No CSS-only lock may remain after the modal is removed'
         start = page.evaluate('window.scrollY')
-        page.mouse.move(900, 600)
+        # Keep the pointer where the save/close button was. Moving it can hide
+        # Safari hit-testing problems after a fixed overlay disappears.
         page.mouse.wheel(0, 400)
         page.wait_for_function('start => window.scrollY > start', arg=start)
 
@@ -58,6 +74,16 @@ with sync_playwright() as p:
         page.wait_for_url('**/admin/ingredients')
         assert_scroll_restored()
         assert page.locator('#ingredient-list').get_by_text(name, exact=True).count() == 1
+
+    # Flash notices must not lock scrolling while shown, hovered or dismissed.
+    notice = page.locator('#flash-success')
+    notice.hover()
+    start = page.evaluate('window.scrollY')
+    page.mouse.wheel(0, 200)
+    page.wait_for_function('start => window.scrollY > start', arg=start)
+    notice.locator('button').click()
+    notice.wait_for(state='detached')
+    assert_scroll_restored()
 
     # Editing from a scrolled list must return to the same viewport, not its top.
     page.evaluate('window.scrollTo(0, 1200)')
