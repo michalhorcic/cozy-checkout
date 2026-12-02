@@ -503,8 +503,8 @@ zůstává provozním pilotem podle MAILBOX_SYNC.md.
 Po pokynu pokračovat podle plánu připravena samostatná větev
 `feat/mail-conversation-threads`. Načten aktuální origin/main (`eda993e`), větev
 založena z main a navázána na implementaci první etapy (`3bea758`, otevřené #177).
-Nové PR má základ ve větvi #177, aby ukazovalo pouze etapu 2; před sloučením je
-potřeba sloučit #177 a poté přesměrovat základ na main.
+PR bylo původně založeno nad větví #177. Po sloučení #177 rebazováno na aktuální
+main (`807c058`) a základ PR #178 přesměrován přímo na main.
 
 Zadavatel před implementací schválil hromadné dotazy: jeden stránkovaný agregovaný
 SQL dotaz na přehled vláken, jeden na metadata otevřené stránky konverzace, tělo
@@ -579,3 +579,35 @@ ruční hranice konverzací, deduplikaci, irelevanci i admin PIN. Před nasazen�
 migrace první a druhé etapy. Pilot na skutečné izolované schránce nadále zbývá;
 odpovědi se stále odesílají z e-mailového klientu. AI, odpovědi a zakládání rezervací
 se v této etapě neimplementují.
+
+
+### Rebase PR #178 a identifikace nečitelných zpráv (02.12. 2026)
+
+Po sloučení #177 zadavatelem načten aktuální origin/main (`807c058`) a větev PR
+#178 na něj rebazována bez konfliktů. Základ PR přesměrován z implementační větve
+první etapy na main; PR už nečeká na sloučení #177.
+
+Na další požadavek doplněn odesílatel a předmět u chybových výskytů. Aditivní
+migrace `20261202233000_add_mail_error_headers.exs` přidává dva nullable sloupce.
+Při chybě MIME se hlavičky čtou samostatně z omezeného úvodu, nezávisle na těle;
+podporují encoded words a dostupné charsety, nečitelné hlavičky mají bezpečný
+textový fallback. U příliš velkých zpráv se přes BODY.PEEK přečte nejvýše 16 KiB
+From/Subject bez stahování těla nebo příloh. Uložený náhled každého údaje má
+nejvýše 512 Unicode znaků, neobsahuje řídicí znaky a UI ho escapuje. Nejde o
+ověřenou identitu odesílatele. Obsah ani původní hlavičky se nelogují.
+
+Dosavadní chyby doplní náhled při výslovném **Zkusit znovu**, pokud zdroj stále
+existuje a souhlasí UIDVALIDITY. Nedostupné údaje jsou v UI označené; úspěšné načtení
+náhledy vyčistí. Nepřibyly SQL dotazy ani N+1, jen metadata ve stávajícím hromadném
+dotazu na nejvýše 30 chyb. PIN, importní limity, ruční rozhodnutí a irelevance se
+nemění. Žádné nové env proměnné.
+
+Ověření: 53 cílených testů MIME, IMAP transportu, synchronizace, jednotlivého
+přehledu a vláken prošlo. Doplněné pokrytí encoded words, folded headers, hranice
+hlaviček vůči tělu, řídicích znaků, limitů včetně kombinujících Unicode znaků,
+identifikace příliš velké zprávy přes čtecí IMAP, uložení a vyčištění náhledu po
+retry i HTML escapování v přehledu. Po doplnění limitu Unicode znovu prošlo 8 testů
+MIME. Migrace ověřena down/up na izolovaném PostgreSQL 17; kompilace s kontrolou
+varování, projektový formatter a whitespace prošly na připnutém toolchainu.
+Skutečná schránka ani odesílání nebyly použity; celou sadu a výsledek CI ověří
+zadavatel, na CI se nečeká.

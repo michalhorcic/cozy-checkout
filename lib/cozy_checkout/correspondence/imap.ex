@@ -138,7 +138,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
     with {:ok, lines} <- command(client, "UID FETCH #{uid} (UID RFC822.SIZE INTERNALDATE)"),
          {:ok, size} <- fetch_size(lines) do
       if size > max_bytes do
-        {:ok, %{uid: uid, error: "message_too_large"}}
+        {:ok, Map.merge(%{uid: uid, error: "message_too_large"}, error_headers(client, uid))}
       else
         with {:ok, body_lines} <-
                command(
@@ -170,6 +170,24 @@ defmodule CozyCheckout.Correspondence.IMAP do
     else
       {:error, :imap_missing_message} -> {:ok, %{uid: uid, error: "message_unavailable"}}
       error -> error
+    end
+  end
+
+  defp error_headers(client, uid) do
+    # A rejected oversized body still has useful small headers. No Seen mutation.
+    case command(
+           client,
+           "UID FETCH #{uid} (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]<0.16384>)",
+           16_384
+         ) do
+      {:ok, lines} ->
+        case for({:literal, raw} <- lines, do: raw) do
+          [raw] -> CozyCheckout.Correspondence.MIME.error_headers(raw)
+          _ -> %{}
+        end
+
+      _ ->
+        %{}
     end
   end
 

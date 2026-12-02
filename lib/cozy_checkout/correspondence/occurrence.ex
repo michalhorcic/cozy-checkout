@@ -8,6 +8,8 @@ defmodule CozyCheckout.Correspondence.Occurrence do
     field :uid_validity, :integer
     field :uid, :integer
     field :error, :string
+    field :error_sender, :string
+    field :error_subject, :string
     timestamps(type: :utc_datetime_usec)
   end
 end

@@ -163,17 +163,20 @@ defmodule CozyCheckout.Correspondence.Sync do
         case entry do
           %{error: error} when error in ["message_too_large", "message_unavailable"] ->
             %{error: error, message_id: nil}
+            |> Map.merge(Map.take(entry, [:error_sender, :error_subject]))
 
           %{raw: raw, internal_date: date} ->
             case MIME.decode(raw, direction, date) do
               {:ok, attrs} ->
                 %{
                   message_id: persist_message!(Map.put(attrs, :mailbox_received_at, date)),
-                  error: nil
+                  error: nil,
+                  error_sender: nil,
+                  error_subject: nil
                 }
 
               {:error, category} ->
-                %{message_id: nil, error: category}
+                %{message_id: nil, error: category} |> Map.merge(MIME.error_headers(raw))
             end
         end
 
@@ -394,7 +397,14 @@ defmodule CozyCheckout.Correspondence.Sync do
               where: o.mailbox_id in ^ids and not is_nil(o.error),
               order_by: [desc: o.updated_at, desc: o.id],
               limit: 30,
-              select: %{id: o.id, folder: m.folder, uid: o.uid, category: o.error}
+              select: %{
+                id: o.id,
+                folder: m.folder,
+                uid: o.uid,
+                category: o.error,
+                sender: o.error_sender,
+                subject: o.error_subject
+              }
           )
 
         %{enabled: true, since: opts[:since], mailboxes: boxes, errors: errors}

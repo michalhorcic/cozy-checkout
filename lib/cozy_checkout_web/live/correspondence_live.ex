@@ -163,6 +163,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <div :if={@mail_sync.errors != []}>
             <h3 class="font-semibold">Chyby zpráv (nejvýše 30 posledních)</h3>
             <p :for={error <- @mail_sync.errors}>
+              <span class="block break-words">Od: {if error.sender in [nil, ""],
+                do: "Odesílatel není dostupný",
+                else: error.sender}</span>
+              <span class="block break-words">Předmět: {if error.subject in [nil, ""],
+                do: "Předmět není dostupný",
+                else: error.subject}</span>
               {error.folder} · UID {error.uid} · {error_label(error.category)}
               <button
                 type="button"

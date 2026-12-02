@@ -149,7 +149,8 @@ kategorii; pokud se nehýbe ani čas dávky, nejde o potvrzený postup importu.
 Po aktualizaci dekodéru klikněte u dosavadní chyby na **Zkusit znovu**. Opravená
 zpráva se načte, jinak se uloží přesnější kategorie. Staré obecné chyby zůstávají
 obecné až do tohoto pokusu; obsah ani přihlašovací údaje se do diagnostiky nelogují.
-U chyb stále vidíte složku a UID, nikoli náhled předmětu/odesílatele. Původní příčinu
+U starších chyb bez uložených hlaviček vidíte jen složku a UID, dokud nepoužijete
+**Zkusit znovu**. Nové chyby doplňují dostupný náhled odesílatele a předmětu. Původní příčinu
 konkrétní zprávy nelze z historického `invalid_mime` zpětně určit.
 
 
@@ -345,3 +346,27 @@ Přehled používá jeden agregovaný SQL dotaz, stránka konverzace jeden metad
 dotaz a návrhy přiřazení nadále jeden společný dotaz. Text se dotazuje jednotlivě
 jen na výslovné otevření; nevzniká dotaz pro každý řádek při vykreslování seznamu.
 Migraci spusťte po migraci lokální přečtenosti a před nasazením nové aplikace.
+
+
+### Identifikace zpráv, které nelze načíst
+
+Migrace `20261202233000_add_mail_error_headers.exs` doplňuje do chybového výskytu
+omezený náhled odesílatele a předmětu. Přehled chyb je ukazuje vedle složky, UID a
+kategorie. Hlavičky se zpracují nezávisle na chybě těla MIME; podporují stejné běžné
+znakové sady a MIME encoded words. Při nečitelném kódování zůstane bezpečný původní
+text hlavičky, nikoli odhad adresy nebo předmětu. Pokud údaj chybí, UI výslovně
+uvede, že není dostupný.
+
+U zprávy odmítnuté kvůli velikosti se navíc přes čtecí
+`BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]` načte nejvýše 16 KiB hlaviček. Tělo ani
+přílohy takové zprávy se nestahují. U chyby dekódování se použije pouze úvodní
+hlavičková část již načtené zprávy; tělo se do diagnostiky neukládá. Náhled má
+nejvýše 512 znaků na údaj, zbaví se řídicích znaků a vykresluje se escapovaně.
+Nejde o ověření identity odesílatele. Hlavičky se nezapisují do provozních logů.
+
+U dosavadních chyb klikněte na **Zkusit znovu**: pokud je původní výskyt ještě
+dostupný ve správné UIDVALIDITY, doplní se hlavičky nebo se zpráva úspěšně načte.
+Úspěšný pokus chybové náhledy vyčistí. Nedostupnou nebo smazanou zprávu ani staré
+UID v nové generaci schránky nelze takto zpětně identifikovat. Stavový přehled dál
+používá stejné tři hromadné SQL dotazy, bez nových dotazů pro jednotlivé chyby.
+Bez nových proměnných prostředí; migraci spustit před nasazením aplikace.

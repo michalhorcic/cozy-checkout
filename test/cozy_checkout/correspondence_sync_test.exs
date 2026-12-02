@@ -262,6 +262,8 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     Process.put(:retry_entry, entry(1, "Opravená"))
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
     assert Repo.get!(Occurrence, occurrence.id).error == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_sender == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_subject == nil
     assert Repo.aggregate(Message, :count) == 2
     assert Repo.get_by!(Mailbox, folder: "INBOX").last_uid == 3
     Process.put(:validity, 2)
@@ -274,9 +276,17 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     occurrence = Repo.get_by!(Occurrence, uid: 1)
     assert occurrence.error == "unsupported_charset"
+    assert occurrence.error_sender =~ "school@example.com"
+    assert occurrence.error_subject != nil
+
+    assert Enum.find(Sync.status().errors, &(&1.id == occurrence.id)).sender ==
+             occurrence.error_sender
+
     Process.put(:retry_entry, entry(1, "Opravená zpráva"))
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
     assert Repo.get!(Occurrence, occurrence.id).error == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_sender == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_subject == nil
     assert Repo.one!(Message).text_body == "Opravená zpráva"
   end
 
@@ -294,6 +304,8 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     Process.put(:retry_entry, %{uid: 1, raw: corrupt, internal_date: ~U[2026-12-02 12:00:00Z]})
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
     assert Repo.get!(Occurrence, occurrence.id).error == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_sender == nil
+    assert Repo.get!(Occurrence, occurrence.id).error_subject == nil
     message = Repo.one!(Message)
     assert message.encoding_repaired
     assert message.text_body == "Text �"

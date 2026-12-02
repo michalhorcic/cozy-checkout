@@ -90,9 +90,23 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
                message.text_body
     end
 
+    error_mailbox = Repo.get_by!(CozyCheckout.Correspondence.Mailbox, folder: "INBOX")
+
+    Repo.insert!(%CozyCheckout.Correspondence.Occurrence{
+      mailbox_id: error_mailbox.id,
+      uid_validity: 11,
+      uid: 999,
+      error: "unsupported_charset",
+      error_sender: "School <school@example.com>",
+      error_subject: "Dotaz <script>alert(1)</script>"
+    })
+
     {:ok, inbox, html} = live_messages(conn, "/admin/correspondence")
     assert html =~ "01.01. 2026"
     refute html =~ "test-secret"
+    assert has_element?(inbox, "#mailbox-sync-status", "Od: School <school@example.com>")
+    assert has_element?(inbox, "#mailbox-sync-status", "Předmět: Dotaz <script>alert(1)</script>")
+    refute has_element?(inbox, "#mailbox-sync-status script")
     assert has_element?(inbox, "#mailbox-sync-status", "Import dokončen")
     assert has_element?(inbox, "[data-folder=INBOX][data-state=complete]", "Načteno zpráv: 1")
     # The timer callback must update both status and the inbox without a page reload.

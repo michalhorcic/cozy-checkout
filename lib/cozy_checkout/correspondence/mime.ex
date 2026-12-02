@@ -2,6 +2,68 @@ defmodule CozyCheckout.Correspondence.MIME do
   @moduledoc "Decode MIME into inert plain text. No attachment data or raw source is persisted."
   alias Mail.Parsers.RFC2822
 
+  @doc "Bounded diagnostic headers, independent of body/MIME decoding. Never returns body text."
+  def error_headers(raw) when is_binary(raw) do
+    prefix = binary_part(raw, 0, min(byte_size(raw), 16_384))
+    # Stop at the header boundary before sanitizing or parsing any text.
+    headers = prefix |> :binary.split("\r\n\r\n") |> hd() |> :binary.split("\n\n") |> hd()
+    headers = clean(headers, :replace) |> String.replace("\r\n", "\n")
+
+    fields =
+      headers
+      |> String.split("\n")
+      |> Enum.reduce_while([], fn line, acc ->
+        cond do
+          String.starts_with?(line, [" ", "\t"]) and acc != [] ->
+            {:cont, [hd(acc) <> " " <> String.trim(line) | tl(acc)]}
+
+          Regex.match?(~r/^[A-Za-z0-9!#$%&'*+.^_`|~-]+:/, line) ->
+            {:cont, [line | acc]}
+
+          true ->
+            {:halt, acc}
+        end
+      end)
+      |> Enum.reverse()
+
+    %{
+      error_sender: diagnostic_header(fields, "from"),
+      error_subject: diagnostic_header(fields, "subject")
+    }
+  rescue
+    _ -> %{error_sender: nil, error_subject: nil}
+  end
+
+  defp diagnostic_header(fields, name) do
+    header =
+      Enum.find(fields, &(String.downcase(String.split(&1, ":", parts: 2) |> hd()) == name))
+
+    if header do
+      header = String.replace(header, ~r/\n[ \t]+/, " ")
+      value = decode_diagnostic_header(header)
+
+      value
+      |> clean(:replace)
+      |> String.replace(~r/[\x00-\x1f\x7f]+/, " ")
+      |> String.trim()
+      |> String.codepoints()
+      |> Enum.take(512)
+      |> Enum.join()
+    end
+  end
+
+  defp decode_diagnostic_header(header) do
+    case RFC2822.parse_header(header, charset_handler: &charset(&1, &2, :replace)) do
+      {"from", {name, email}} -> if name in [nil, ""], do: email, else: "#{name} <#{email}>"
+      {_, value} when is_binary(value) -> value
+      _ -> header |> String.split(":", parts: 2) |> List.last() |> String.trim()
+    end
+  rescue
+    _ -> header |> String.split(":", parts: 2) |> List.last() |> String.trim()
+  catch
+    _ -> header |> String.split(":", parts: 2) |> List.last() |> String.trim()
+  end
+
   def decode(raw, direction, internal_date) do
     case decode_mode(raw, direction, internal_date, :strict) do
       {:error, "invalid_encoding"} -> decode_mode(raw, direction, internal_date, :replace)
