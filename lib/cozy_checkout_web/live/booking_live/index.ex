@@ -276,7 +276,6 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
       main_class="px-4 py-6 sm:px-6"
       content_class="w-full"
     >
-      <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
       <div :if={@live_action not in [:new, :edit]} id="bookings-page" class="mx-auto w-full">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -286,7 +285,10 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
             >
               ← Back to Dashboard
             </.link>
-            <h1 class="text-4xl font-bold text-primary-500">{@page_title}</h1>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h1 class="text-2xl font-bold text-primary-500 sm:text-4xl">{@page_title}</h1>
+              <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
+            </div>
           </div>
           <div class="flex flex-wrap gap-2">
             <.link navigate={~p"/admin/bookings/calendar"}>

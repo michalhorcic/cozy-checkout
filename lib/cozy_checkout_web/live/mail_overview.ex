@@ -65,32 +65,80 @@ defmodule CozyCheckoutWeb.MailOverview do
 
   def overview(assigns) do
     ~H"""
-    <section id="mail-overview" class="rounded-lg border p-3 my-4 space-y-2">
-      <div class="flex flex-wrap gap-4 items-center">
-        <.link navigate={~p"/admin/correspondence?scope=all"} class="link">Pošta</.link>
-        <.link
-          id="mail-unread"
-          navigate={~p"/admin/correspondence?scope=all&unread=true"}
-          class="link"
-        >Nepřečtené: {@counts.unread}</.link>
-        <.link id="mail-unassigned" navigate={~p"/admin/correspondence"} class="link">Nepřiřazené: {@counts.unassigned}</.link>
+    <div
+      id="mail-overview"
+      class="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-primary-400"
+    >
+      <.link
+        navigate={~p"/admin/correspondence?scope=all"}
+        class="inline-flex h-8 items-center gap-1.5 rounded px-2 hover:bg-secondary-100 hover:text-tertiary-700"
+        title="Otevřít celou poštu"
+      >
+        <.icon name="hero-envelope" class="size-4" />
+        <span>Pošta</span>
+      </.link>
+      <.link
+        id="mail-unread"
+        navigate={~p"/admin/correspondence?scope=all&unread=true"}
+        class={[
+          "inline-flex h-8 items-center gap-1 rounded px-2 hover:bg-secondary-100",
+          if(@counts.unread > 0, do: "font-semibold text-tertiary-700", else: "text-primary-400")
+        ]}
+        title={"Nepřečtené příchozí zprávy: #{@counts.unread}"}
+        aria-label={"Nepřečtené příchozí zprávy: #{@counts.unread}"}
+      >
+        <.icon name="hero-envelope-open" class="size-3.5" />
+        <span class="sr-only">Nepřečtené: </span>{@counts.unread}
+      </.link>
+      <.link
+        id="mail-unassigned"
+        navigate={~p"/admin/correspondence"}
+        class="inline-flex h-8 items-center gap-1 rounded px-2 hover:bg-secondary-100 hover:text-tertiary-700"
+        title={"Zprávy k přiřazení: #{@counts.unassigned}"}
+        aria-label={"Zprávy k přiřazení: #{@counts.unassigned}"}
+      >
+        <.icon name="hero-inbox" class="size-3.5" />
+        <span class="sr-only">Nepřiřazené: </span>{@counts.unassigned}
+      </.link>
+      <span :if={@quick_sync} class="inline-flex" title={sync_details(@status)}>
         <button
-          :if={@quick_sync}
           type="button"
           phx-click="quick-sync"
           disabled={!@status.enabled}
-          class="btn btn-sm"
-        >Synchronizovat nyní</button>
-      </div>
-      <p :if={!@status.enabled} class="text-sm">
-        Synchronizace není nakonfigurovaná nebo je vypnutá.
-      </p>
-      <p :for={box <- @status.mailboxes} class="text-sm" data-mail-state={box.activity}>
+          aria-label={sync_details(@status)}
+          class={[
+            "inline-flex size-8 items-center justify-center rounded hover:bg-secondary-100 disabled:cursor-default disabled:opacity-40 disabled:pointer-events-none",
+            if(Enum.any?(@status.mailboxes, &(&1.activity in [:failed, :retrying] or &1.last_error)),
+              do: "text-error",
+              else: "text-primary-400"
+            )
+          ]}
+        >
+          <.icon
+            name="hero-arrow-path"
+            class={"size-4" <> if(Enum.any?(@status.mailboxes, &(&1.activity == :running)), do: " animate-spin", else: "")}
+          />
+          <span class="sr-only">Synchronizovat nyní</span>
+        </button>
+      </span>
+      <span :for={box <- @status.mailboxes} class="sr-only" data-mail-state={box.activity}>
         {box.folder}: {activity(box.activity)} · Poslední úspěšná dávka: {time(box.last_success_at)}
-        <span :if={box.last_error} class="text-error"> · Chyba: {box.last_error}</span>
-      </p>
-    </section>
+        <span :if={box.last_error}> · Chyba: {box.last_error}</span>
+      </span>
+    </div>
     """
+  end
+
+  defp sync_details(%{enabled: false}), do: "Synchronizace není nakonfigurovaná nebo je vypnutá."
+
+  defp sync_details(status) do
+    details =
+      Enum.map_join(status.mailboxes, "\n", fn box ->
+        "#{box.folder}: #{activity(box.activity)} · Poslední úspěšná dávka: #{time(box.last_success_at)}" <>
+          if(box.last_error, do: " · Chyba: #{box.last_error}", else: "")
+      end)
+
+    "Synchronizovat nyní\n" <> details
   end
 
   defp activity(:running), do: "Stahuje se…"

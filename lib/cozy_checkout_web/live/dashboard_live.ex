@@ -33,12 +33,14 @@ defmodule CozyCheckoutWeb.DashboardLive do
       main_class="px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
       content_class="mx-auto max-w-7xl"
     >
-      <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
       <div id="operations-dashboard" class="dashboard-workspace">
         <header class="dashboard-heading mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p class="mb-1 text-sm text-primary-400">Jindřichův dům · {date(@overview.today)}</p>
-            <h1 class="text-3xl font-bold tracking-tight text-primary-500">Přehled provozu</h1>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <h1 class="text-3xl font-bold tracking-tight text-primary-500">Přehled provozu</h1>
+              <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
+            </div>
           </div>
           <.link
             id="new-booking"

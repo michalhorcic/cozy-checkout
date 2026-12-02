@@ -611,3 +611,20 @@ MIME. Migrace ověřena down/up na izolovaném PostgreSQL 17; kompilace s kontro
 varování, projektový formatter a whitespace prošly na připnutém toolchainu.
 Skutečná schránka ani odesílání nebyly použity; celou sadu a výsledek CI ověří
 zadavatel, na CI se nečeká.
+
+
+### Kompaktní souhrn pošty v nadpisech (02.12. 2026)
+
+Na požadavek zadavatele přesunut souhrn pošty do řádku s nadpisem hlavního přehledu
+a seznamu rezervací. Samostatný vysoký panel odstraněn. Souhrn tvoří jediný malý
+řádek: Pošta, ikonové odkazy s počtem nepřečtených a nepřiřazených a ikonové
+spuštění synchronizace. Úplné popisky počtů, stavy složek, poslední úspěšná dávka
+a chyba jsou v nápovědě při najetí; textové popisky zůstávají dostupné čtečkám.
+Probíhající synchronizace otáčí ikonou, chyby ji zvýrazní červeně a vypnutá
+synchronizace má neaktivní tlačítko. Na úzké obrazovce se souhrn může přesunout
+pod nadpis, samotný souhrn se nezalamuje. Formulář nové/úpravy rezervace už poštovní
+souhrn nezobrazuje.
+
+Jde o změnu prezentace, bez nových dotazů, migrací nebo konfigurace. Kompilace
+s kontrolou varování, projektový formatter a whitespace prošly. Lokální testy
+pro tuto vzhledovou úpravu nebyly spuštěny; výsledek CI ověří zadavatel.
