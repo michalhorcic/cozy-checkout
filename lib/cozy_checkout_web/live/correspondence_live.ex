@@ -85,6 +85,18 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
               ></span>
               {mailbox.folder}: {activity_label(mailbox.activity)}
             </p>
+            <p :if={
+              mailbox.imported_count == 0 and mailbox.error_count == 0 and mailbox.last_uid > 0 and
+                not mailbox.caught_up
+            }>
+              Prohledávání historie pokračuje; v dosud prohledané části nebyly nalezeny zprávy od nastaveného data.
+            </p>
+            <details :if={mailbox.last_uid > 0}>
+              <summary class="cursor-pointer text-sm">Podrobnosti průchodu</summary>
+              <p>
+                Prohledáno po UID {mailbox.last_uid}. UID není počet zpráv; může obsahovat mezery.
+              </p>
+            </details>
             <p>Načteno zpráv: {mailbox.imported_count} · Chybných výskytů: {mailbox.error_count}</p>
             <p :if={mailbox.next_attempt_at && mailbox.activity in [:queued, :retrying]}>
               Naplánováno: {format_time(mailbox.next_attempt_at)}

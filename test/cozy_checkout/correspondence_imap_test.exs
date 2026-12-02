@@ -103,13 +103,31 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
       :script,
       opening(1200) ++
         [
-          {"UID SEARCH UID 1:500 SINCE 1-Jan-2026", ["* SEARCH\r\n", "C OK search\r\n"]}
+          {"UID SEARCH UID 1:500 SINCE 1-Jan-2026", ["* SEARCH\r\n", "C OK search\r\n"]},
+          {"UID SEARCH UID 501:1000 SINCE 1-Jan-2026", ["* SEARCH\r\n", "C OK search\r\n"]},
+          {"UID SEARCH UID 1001:1199 SINCE 1-Jan-2026", ["* SEARCH\r\n", "C OK search\r\n"]}
         ]
     )
 
     {:ok, client} = IMAP.open(opts(), "Sent Items")
 
-    assert {:ok, %{entries: [], through: 500, more: true}} =
+    assert {:ok, %{entries: [], through: 1199, more: false}} =
+             IMAP.fetch_batch(client, 0, ~D[2026-01-01], 20, 100)
+
+    assert Process.get(:script) == []
+  end
+
+  test "sparse history search has a fixed window budget" do
+    searches =
+      for n <- 0..19 do
+        {"UID SEARCH UID #{n * 500 + 1}:#{(n + 1) * 500} SINCE 1-Jan-2026",
+         ["* SEARCH\r\n", "C OK search\r\n"]}
+      end
+
+    Process.put(:script, opening(50000) ++ searches)
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:ok, %{entries: [], through: 10000, more: true}} =
              IMAP.fetch_batch(client, 0, ~D[2026-01-01], 20, 100)
 
     assert Process.get(:script) == []

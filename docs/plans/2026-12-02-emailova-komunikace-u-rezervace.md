@@ -150,3 +150,18 @@ skupinových počtů a stavů úloh, bez N+1. Kontextové testy ověřují stejn
 dotazů pro 1 a 21 importovaných zpráv. Lokálně prošlo 18 cílených testů kontextu
 a LiveView, včetně změn stavů, automatického obnovení obsahu a zachování hledání
 i otevřené zprávy. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+
+### Nulový počet při průchodu historie (2026-12-02)
+
+Po hlášení běžícího importu s nulovým počtem nalezen problém pomalého průchodu
+prázdných nebo starých rozsahů UID. Jedna úloha nyní přeskočí až 20 prázdných
+oken po 500 UID namísto jediného okna; po nalezení shody zachovává omezení 20
+zpráv a 2 MB. Žádné tělo vyloučené datem se nečte. UI ukazuje vysvětlení a poslední
+prohledané UID, úspěšné logy obsahují počet nalezených výskytů a kurzor přímo v textu.
+Příčinu konkrétního nasazeného importu je ještě nutné rozlišit podle data importu,
+chyb a pohybu času/kurzoru. Bez nové migrace nebo konfigurace, bez nových SQL dotazů.
+
+Ověření této opravy: 25 cílených testů IMAP, synchronizace a LiveView prošlo,
+včetně průchodu prázdné historie a pevného limitu 20 oken. Kompilace s kontrolou
+varování, projektové formátování a whitespace prošly. Celou sadu ponecháváme CI.

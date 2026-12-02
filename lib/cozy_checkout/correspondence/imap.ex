@@ -86,40 +86,50 @@ defmodule CozyCheckout.Correspondence.IMAP do
   def close(client), do: client.transport.close(client.socket)
 
   def fetch_batch(client, last_uid, since, limit, max_bytes) do
+    date = "#{since.day}-#{Enum.at(@months, since.month - 1)}-#{since.year}"
+
+    with {:ok, uids, upper} <- search_windows(client, last_uid, date, 20) do
+      selected = Enum.take(uids, limit)
+
+      entries =
+        Enum.reduce_while(selected, {:ok, []}, fn uid, {:ok, acc} ->
+          case fetch(client, uid, max_bytes) do
+            {:ok, entry} -> {:cont, {:ok, [entry | acc]}}
+            {:error, reason} -> {:halt, {:error, reason}}
+          end
+        end)
+
+      case entries do
+        {:ok, entries} ->
+          through = if length(uids) > limit, do: List.last(selected), else: upper
+
+          {:ok,
+           %{
+             entries: Enum.reverse(entries),
+             through: through,
+             more: through < client.next_uid - 1
+           }}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  # UID ranges are not message counts. Old/deleted mail can leave huge empty ranges.
+  # Skip up to 20 empty windows per job without fetching any excluded message bodies.
+  defp search_windows(client, last_uid, date, remaining) do
     upper = min(last_uid + 500, client.next_uid - 1)
 
     if upper <= last_uid do
-      {:ok, %{entries: [], through: last_uid, more: false}}
+      {:ok, [], last_uid}
     else
-      date = "#{since.day}-#{Enum.at(@months, since.month - 1)}-#{since.year}"
-
       with {:ok, lines} <-
              command(client, "UID SEARCH UID #{last_uid + 1}:#{upper} SINCE #{date}"),
            {:ok, uids} <- search_uids(lines, last_uid, upper) do
-        selected = Enum.take(uids, limit)
-
-        entries =
-          Enum.reduce_while(selected, {:ok, []}, fn uid, {:ok, acc} ->
-            case fetch(client, uid, max_bytes) do
-              {:ok, entry} -> {:cont, {:ok, [entry | acc]}}
-              {:error, reason} -> {:halt, {:error, reason}}
-            end
-          end)
-
-        case entries do
-          {:ok, entries} ->
-            through = if length(uids) > limit, do: List.last(selected), else: upper
-
-            {:ok,
-             %{
-               entries: Enum.reverse(entries),
-               through: through,
-               more: through < client.next_uid - 1
-             }}
-
-          error ->
-            error
-        end
+        if uids == [] and remaining > 1 and upper < client.next_uid - 1,
+          do: search_windows(client, upper, date, remaining - 1),
+          else: {:ok, uids, upper}
       end
     end
   end

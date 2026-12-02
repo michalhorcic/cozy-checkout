@@ -48,7 +48,7 @@ samostatné nastavení v další etapě a bude se vyhodnocovat vůči datu zprá
 5. Otevřete příchozí zprávu i odpověď, přiřaďte je k testovací rezervaci a zkuste
    zprávu přesunout i odpojit. Další import nesmí ruční rozhodnutí přepsat.
 
-Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvýše 500 UID.
+Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvýše 20 oken po 500 UID.
 Nejde o počet po sobě jdoucích zpráv: UID mohou mít mezery. Po úspěšném uložení
 se pokračuje další dávkou; celá úloha má limit 2 minuty a nejvýše 5 pokusů, další
 pravidelný běh může navázat i po vyčerpání pokusů. Počáteční import se tedy může
@@ -130,3 +130,12 @@ OAuth ani podpora více účtů v jednom běhu. Produkční schránka nebyla př
 použita. Testy používají izolovaný adaptér a skriptovaný TLS transport; ověřují
 čtecí příkazy a nastavení ověření TLS, nikoli skutečné spojení s poskytovatelem.
 Před produkčním zapnutím je nutný pilot na izolované skutečné IMAP schránce.
+
+
+Při nulovém počtu bez chyb může import zatím procházet staré či prázdné rozsahy
+UID před první zprávou vyhovující datu. Prázdné rozsahy přeskakuje až po 20 oknech
+za běh; po nalezení shod načítá maximálně 20 zpráv jako dříve. Podrobnosti průchodu
+ukazují poslední prohledané UID a log úspěšné dávky obsahuje `found`, `cursor` a
+`more` přímo v textu. Pokud se kurzor a čas dávky mění, import postupuje, i když
+zatím nebyla uložena žádná zpráva. Pokud rostou chyby, je nutné řešit jejich
+kategorii; pokud se nehýbe ani čas dávky, nejde o potvrzený postup importu.

@@ -124,10 +124,8 @@ defmodule CozyCheckout.Correspondence.Sync do
       )
       |> Repo.update!()
 
-      Logger.info("Mailbox batch stored",
-        mailbox_id: mailbox.id,
-        count: length(batch.entries),
-        cursor: batch.through
+      Logger.info(
+        "Mailbox batch stored mailbox_id=#{mailbox.id} found=#{length(batch.entries)} cursor=#{batch.through} more=#{batch.more}"
       )
 
       {:ok, if(batch.more, do: :more, else: :done)}
