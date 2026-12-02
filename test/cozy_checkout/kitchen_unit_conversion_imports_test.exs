@@ -37,6 +37,16 @@ defmodule CozyCheckout.KitchenUnitConversionImportsTest do
     )
   end
 
+  # The recipe-catalog migration already seeds Vejce in pieces. Reuse it,
+  # changing the unit only inside this test's rolled-back sandbox transaction.
+  defp egg_ingredient_fixture do
+    ingredient =
+      Repo.get_by(CozyCheckout.Recipes.Ingredient, name: "Vejce") ||
+        ingredient_fixture(%{name: "Vejce", base_unit: "kg"})
+
+    ingredient |> change(base_unit: "kg") |> Repo.update!()
+  end
+
   defp save(lines, header \\ %{}) do
     doc = price_import_fixture()
     {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft(lines, header))
@@ -59,7 +69,7 @@ defmodule CozyCheckout.KitchenUnitConversionImportsTest do
   end
 
   test "missing AI conversion gets an unapproved fallback which can be confirmed and remembered" do
-    ingredient = ingredient_fixture(%{name: "Vejce", base_unit: "kg"})
+    ingredient = egg_ingredient_fixture()
     doc = save([cross_line(ingredient, %{"conversion" => nil, "remember_conversion" => true})])
     line = hd(doc.draft["lines"])
     assert line["conversion"]["origin"] == "typical_estimate"
@@ -87,7 +97,7 @@ defmodule CozyCheckout.KitchenUnitConversionImportsTest do
   end
 
   test "manual conversion and explicit rejection are preserved instead of replaced by fallback" do
-    ingredient = ingredient_fixture(%{name: "Vejce", base_unit: "kg"})
+    ingredient = egg_ingredient_fixture()
     doc = save([cross_line(ingredient)])
     assert hd(doc.draft["lines"])["conversion"]["factor"] == "0.15"
 
@@ -97,7 +107,10 @@ defmodule CozyCheckout.KitchenUnitConversionImportsTest do
       end)
 
     assert {:ok, rejected} = PriceImports.save(doc.id, doc.revision, attrs)
-    assert hd(rejected.draft["lines"])["conversion"]["kind"] == ""
+    conversion = hd(rejected.draft["lines"])["conversion"]
+    assert conversion["origin"] == "manual"
+    refute conversion["kind"]
+    refute conversion["factor"]
   end
 
   test "approval is server-owned; original input, money and immutable snapshot survive replacement" do
