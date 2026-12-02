@@ -65,6 +65,16 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
         else: Application.delete_env(:cozy_checkout, :imap_adapter)
     end)
 
+    {:ok, dashboard, _} = live(conn, "/admin")
+    dashboard |> element("#mail-overview button", "Synchronizovat nyní") |> render_click()
+    assert Repo.aggregate(Oban.Job, :count) == 2
+    {:ok, bookings, _} = live(conn, "/admin/bookings")
+    bookings |> element("#mail-overview button", "Synchronizovat nyní") |> render_click()
+    assert Repo.aggregate(Oban.Job, :count) == 2
+    assert has_element?(bookings, "[data-mail-state=queued]", "Čeká ve frontě")
+    # Clear only these queued test jobs so the direct adapter import below can
+    # demonstrate the completed state rather than a still-pending queue.
+    Repo.delete_all(Oban.Job)
     {:ok, opts} = CozyCheckout.Correspondence.Config.get()
     assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "INBOX", "incoming")
     assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "Sent", "outgoing")
@@ -464,7 +474,13 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     anonymous =
       Plug.Test.init_test_session(conn, %{}) |> Plug.Conn.delete_session(AdminAuth.session_key())
 
-    for path <- ["/admin/correspondence", "/admin/bookings/#{booking.id}"] do
+    for path <- [
+          "/admin/correspondence",
+          "/admin/correspondence?scope=all&unread=true",
+          "/admin",
+          "/admin/bookings",
+          "/admin/bookings/#{booking.id}"
+        ] do
       assert {:error, {:redirect, %{to: to}}} = live(anonymous, path)
       assert to =~ "/admin/login"
     end
@@ -495,6 +511,89 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
         text_body: ""
       })
     end
+  end
+
+  test "local unread counts are global, grouped and exclude irrelevant and outgoing mail", %{
+    conn: conn
+  } do
+    Repo.query!("UPDATE correspondence_read_activation SET activated_at = $1 WHERE id = 1", [
+      ~N[2026-12-03 00:00:00]
+    ])
+
+    first = booking("Počty první")
+    second = booking("Počty druhá")
+    incoming = message("incoming", "Nová pošta", "Soukromý text")
+    other = message("incoming", "Nepřiřazená", "Další text")
+    outgoing = message("outgoing", "Odpověď", "Text odpovědi")
+    ignored = message("incoming", "Reklama", "Reklama")
+    for mail <- [incoming, other, ignored], do: Correspondence.set_unread(mail.id, nil, true)
+    Correspondence.mark_irrelevant(ignored.id)
+    Correspondence.assign_message(incoming.id, first.id)
+    assert Correspondence.mail_counts() == %{unread: 2, unassigned: 2}
+    assert {counts, 1} = query_count(fn -> Correspondence.unread_counts([first.id]) end)
+    assert counts == %{first.id => 1}
+
+    for n <- 1..21 do
+      mail = message("incoming", "Historická #{n}", "Text")
+      Correspondence.assign_message(mail.id, second.id)
+    end
+
+    assert {counts, 1} =
+             query_count(fn -> Correspondence.unread_counts([first.id, second.id]) end)
+
+    assert counts == %{first.id => 1}
+    assert {%{unread: 2, unassigned: 2}, 1} = query_count(&Correspondence.mail_counts/0)
+
+    {:ok, dashboard, _} = live(conn, "/admin")
+    assert has_element?(dashboard, "#mail-unread", "Nepřečtené: 2")
+    {:ok, inbox, _} = live(conn, "/admin/correspondence?scope=all&unread=true")
+    assert has_element?(inbox, "#message-#{incoming.id}")
+    assert has_element?(inbox, "#message-#{other.id}")
+    refute has_element?(inbox, "#message-#{outgoing.id}")
+    refute has_element?(inbox, "#message-#{ignored.id}")
+    refute render(inbox) =~ "Soukromý text"
+    inbox |> element("#message-#{incoming.id} button", "Číst zprávu") |> render_click()
+    assert has_element?(inbox, "#body-#{incoming.id}", "Soukromý text")
+    assert has_element?(inbox, "#mail-unread", "Nepřečtené: 1")
+    refute Repo.get!(Message, incoming.id).unread
+    send(dashboard.pid, :refresh_mail)
+    assert has_element?(dashboard, "#mail-unread", "Nepřečtené: 1")
+    assert {:ok, _} = Correspondence.assign_message(incoming.id, second.id)
+    refute Repo.get!(Message, incoming.id).unread
+    assert {:ok, _} = Correspondence.set_unread(incoming.id, second.id, true)
+    assert Correspondence.unread_counts([first.id, second.id]) == %{second.id => 1}
+    assert {:ok, _} = Correspondence.assign_message(incoming.id, nil)
+    assert Correspondence.unread_counts([first.id, second.id]) == %{}
+    assert {:ok, _} = Correspondence.mark_irrelevant(incoming.id)
+    assert Correspondence.mail_counts().unread == 1
+  end
+
+  test "booking communication link preserves filters, opens section and read controls", %{
+    conn: conn
+  } do
+    stay = booking("Vstup do komunikace")
+    mail = message("incoming", "Příchozí zpráva", "Text ke čtení")
+    Correspondence.set_unread(mail.id, nil, true)
+    Correspondence.assign_message(mail.id, stay.id)
+    {:ok, index, _} = live(conn, "/admin/bookings?show_all=true")
+
+    assert has_element?(
+             index,
+             "#booking-row-#{stay.id} a[href*='communication=true']",
+             "Komunikace"
+           )
+
+    assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
+    {:ok, detail, _} = live(conn, "/admin/bookings/#{stay.id}?show_all=true&communication=true")
+    assert has_element?(detail, "#booking-email-history[open]")
+    assert has_element?(detail, "a[href='/admin/bookings?show_all=true']", "Zpět")
+    assert Repo.get!(Message, mail.id).unread
+    detail |> element("#message-#{mail.id} button", "Číst zprávu") |> render_click()
+    refute Repo.get!(Message, mail.id).unread
+    detail |> element("#message-#{mail.id} button", "Označit nepřečtené") |> render_click()
+    assert Repo.get!(Message, mail.id).unread
+    send(index.pid, :refresh_mail)
+    assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
   end
 
   defp query_count(fun) do

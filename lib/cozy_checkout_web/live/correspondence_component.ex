@@ -5,9 +5,20 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
 
   @impl true
   def update(assigns, socket) do
+    assigns =
+      Map.merge(
+        %{unread_only: false, booking_scope: assigns.booking_id not in [nil, :all]},
+        assigns
+      )
+
     if socket.assigns[:scope_loaded] && socket.assigns.booking_id == assigns.booking_id do
-      refresh? = Map.get(assigns, :refresh_token) != socket.assigns[:refresh_token]
+      refresh? =
+        Map.get(assigns, :refresh_token) != socket.assigns[:refresh_token] or
+          assigns.unread_only != socket.assigns.unread_only
+
+      filter_changed? = assigns.unread_only != socket.assigns.unread_only
       socket = assign(socket, assigns)
+      socket = if filter_changed?, do: assign(socket, page: 1, bodies: %{}), else: socket
       {:ok, if(refresh?, do: load(socket), else: socket)}
     else
       {:ok,
@@ -32,11 +43,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       Correspondence.list_messages(
         socket.assigns.booking_id,
         socket.assigns.page,
-        socket.assigns.search
+        socket.assigns.search,
+        socket.assigns.unread_only
       )
 
     proposals =
-      if socket.assigns.booking_id,
+      if socket.assigns.booking_id != nil,
         do: %{},
         else: Suggestions.list(Enum.map(messages.entries, & &1.id))
 
@@ -65,12 +77,21 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       bodies =
         if Map.has_key?(bodies, id),
           do: Map.delete(bodies, id),
-          else: Map.put(bodies, id, Correspondence.get_body!(id, socket.assigns.booking_id))
+          else: open_body(socket, id, bodies)
 
-      {:noreply, assign(socket, :bodies, bodies)}
+      {:noreply, socket |> assign(:bodies, bodies) |> refresh_read_metadata(id)}
     else
       {:noreply, load(socket)}
     end
+  end
+
+  def handle_event("read-state", %{"id" => id, "unread" => unread}, socket) do
+    if visible?(socket, id) do
+      Correspondence.set_unread(id, socket.assigns.booking_id, unread == "true")
+      send(self(), :mail_changed)
+    end
+
+    {:noreply, load(socket)}
   end
 
   def handle_event("edit", %{"id" => id}, socket) do
@@ -118,7 +139,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   def handle_event("detach", %{"id" => id}, socket), do: correct(socket, id, nil)
 
   def handle_event("irrelevant", %{"id" => id}, socket) do
-    if is_nil(socket.assigns.booking_id) and visible?(socket, id) do
+    if socket.assigns.booking_id in [nil, :all] and visible?(socket, id) do
       case Correspondence.mark_irrelevant(id) do
         {:ok, _} -> {:noreply, socket |> assign(bodies: %{}, editing: nil) |> load()}
         {:error, _} -> suggestion_result(socket, {:error, :stale_message})
@@ -153,6 +174,26 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
     else
       {:noreply, load(socket)}
     end
+  end
+
+  defp open_body(socket, id, bodies) do
+    body = Correspondence.get_body!(id, socket.assigns.booking_id)
+    {:ok, _} = Correspondence.set_unread(id, socket.assigns.booking_id, false)
+    send(self(), :mail_changed)
+    Map.put(bodies, id, body)
+  end
+
+  defp refresh_read_metadata(socket, id) do
+    messages = socket.assigns.messages
+
+    entries =
+      Enum.map(messages.entries, fn message ->
+        if message.id == id and Map.has_key?(socket.assigns.bodies, id),
+          do: %{message | unread: false},
+          else: message
+      end)
+
+    assign(socket, :messages, %{messages | entries: entries})
   end
 
   defp visible?(socket, id), do: Enum.any?(socket.assigns.messages.entries, &(&1.id == id))
@@ -206,9 +247,9 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   def render(assigns) do
     ~H"""
     <section id={@id} class="space-y-3 my-4">
-      <h3 :if={@booking_id} class="font-semibold">Korespondence</h3>
-      <.link :if={@booking_id} navigate={~p"/admin/correspondence"} class="link">Nepřiřazené zprávy</.link>
-      <form :if={!@booking_id} id="message-search" phx-change="search" phx-target={@myself}>
+      <h3 :if={@booking_scope} class="font-semibold">Korespondence</h3>
+      <.link :if={@booking_scope} navigate={~p"/admin/correspondence"} class="link">Nepřiřazené zprávy</.link>
+      <form :if={!@booking_scope} id="message-search" phx-change="search" phx-target={@myself}>
         <.input
           id="correspondence-search"
           name="search"
@@ -217,11 +258,11 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           phx-debounce="300"
         />
       </form>
-      <p :if={!@booking_id && !@matching_settings} class="text-sm">
+      <p :if={is_nil(@booking_id) && !@matching_settings} class="text-sm">
         Návrhy nejsou dostupné kvůli neplatnému nastavení časového okna.
       </p>
       <section
-        :if={!@booking_id && @matching_settings}
+        :if={is_nil(@booking_id) && @matching_settings}
         id="assignment-suggestions"
         class="rounded-lg border border-secondary-200 bg-white"
       >
@@ -245,6 +286,18 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             class="grid gap-3 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(15rem,1fr)_auto] lg:items-center"
           >
             <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span :if={message.unread} class="badge badge-info">Nepřečtená</span>
+                <button
+                  :if={message.direction == "incoming"}
+                  type="button"
+                  phx-click="read-state"
+                  phx-value-id={message.id}
+                  phx-value-unread={to_string(!message.unread)}
+                  phx-target={@myself}
+                  class="btn btn-ghost btn-xs"
+                >{if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}</button>
+              </div>
               <button
                 type="button"
                 class="block max-w-full truncate text-left font-semibold text-tertiary-700 hover:underline"
@@ -373,24 +426,43 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         </article>
       </section>
       <h3
-        :if={!@booking_id && Enum.any?(@messages.entries, &(!Map.has_key?(@proposals, &1.id)))}
+        :if={!@booking_scope && Enum.any?(@messages.entries, &(!Map.has_key?(@proposals, &1.id)))}
         class="pt-3 font-semibold"
       >
-        Ostatní nepřiřazené zprávy
+        {if @booking_id == :all, do: "Zprávy", else: "Ostatní nepřiřazené zprávy"}
       </h3>
       <p :if={@messages.entries == []}>Žádné zprávy k zobrazení.</p>
       <article
         :for={message <- @messages.entries}
-        :if={@booking_id || !Map.has_key?(@proposals, message.id)}
+        :if={@booking_scope || !Map.has_key?(@proposals, message.id)}
         id={"message-#{message.id}"}
         class="border rounded-lg p-3 space-y-2"
       >
+        <div class="flex items-center gap-2">
+          <span :if={message.unread} class="badge badge-info">Nepřečtená</span>
+          <button
+            :if={message.direction == "incoming"}
+            type="button"
+            phx-click="read-state"
+            phx-value-id={message.id}
+            phx-value-unread={to_string(!message.unread)}
+            phx-target={@myself}
+            class="btn btn-ghost btn-xs"
+          >{if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}</button>
+        </div>
         <p class="font-semibold">
           {if message.direction == "incoming", do: "Příchozí", else: "Odchozí"} · {Calendar.strftime(
             message.local_time,
             "%d.%m. %Y %H:%M"
           )} (Praha)
         </p>
+        <.link
+          :if={@booking_id == :all && message.booking_id}
+          navigate={
+            ~p"/admin/bookings/#{message.booking_id}?communication=true#booking-email-history"
+          }
+          class="link"
+        >Komunikace rezervace</.link>
         <p class="break-words">Od: {address(message.sender)}</p>
         <p class="break-words">
           Komu: {if message.recipients == [],
@@ -422,14 +494,17 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           class="whitespace-pre-wrap break-words font-sans"
         >{@bodies[message.id]}</pre>
         <button
-          :if={!@booking_id}
+          :if={!@booking_scope}
           type="button"
           class="btn btn-sm"
           phx-click="irrelevant"
           phx-value-id={message.id}
           phx-target={@myself}
         >Nesouvisí s rezervacemi</button>
-        <p :if={!@booking_id && message.manual_decision} class="text-sm">
+        <p
+          :if={!@booking_scope && is_nil(message.booking_id) && message.manual_decision}
+          class="text-sm"
+        >
           Ruční odpojení nebo odmítnutí návrhů má přednost. Zprávu lze přiřadit ručně.
         </p>
         <button
@@ -438,9 +513,9 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           phx-value-id={message.id}
           phx-target={@myself}
           class="btn btn-sm"
-        >{if @booking_id, do: "Přesunout", else: "Přiřadit"}</button>
+        >{if @booking_scope, do: "Přesunout", else: "Přiřadit"}</button>
         <button
-          :if={@booking_id}
+          :if={@booking_scope}
           type="button"
           phx-click="detach"
           phx-value-id={message.id}

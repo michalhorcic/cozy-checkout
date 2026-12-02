@@ -145,8 +145,14 @@ defmodule CozyCheckout.Correspondence.Sync do
 
           %{raw: raw, internal_date: date} ->
             case MIME.decode(raw, direction, date) do
-              {:ok, attrs} -> %{message_id: persist_message!(attrs), error: nil}
-              {:error, category} -> %{message_id: nil, error: category}
+              {:ok, attrs} ->
+                %{
+                  message_id: persist_message!(Map.put(attrs, :mailbox_received_at, date)),
+                  error: nil
+                }
+
+              {:error, category} ->
+                %{message_id: nil, error: category}
             end
         end
 

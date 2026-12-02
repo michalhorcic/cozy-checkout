@@ -6,6 +6,8 @@ defmodule CozyCheckout.Correspondence.Message do
   schema "correspondence_messages" do
     field :message_id_header, :string
     field :content_fingerprint, :string
+    field :unread, :boolean, default: false, read_after_writes: true
+    field :mailbox_received_at, :utc_datetime_usec
     field :direction, :string
     field :sent_at, :utc_datetime_usec
     field :sender, :map
@@ -20,6 +22,7 @@ defmodule CozyCheckout.Correspondence.Message do
   def changeset(message, attrs) do
     message
     |> cast(attrs, [
+      :mailbox_received_at,
       :direction,
       :sent_at,
       :sender,

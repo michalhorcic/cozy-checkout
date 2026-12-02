@@ -10,7 +10,7 @@ defmodule CozyCheckout.Correspondence do
   def create_message(attrs), do: %Message{} |> Message.changeset(attrs) |> Repo.insert()
 
   # Only metadata is projected. There are no per-row association queries or body loads.
-  def list_messages(booking_id, page \\ 1, search \\ "") do
+  def list_messages(booking_id, page \\ 1, search \\ "", unread_only \\ false) do
     pattern = "%#{String.trim(search)}%"
 
     query =
@@ -22,6 +22,8 @@ defmodule CozyCheckout.Correspondence do
         offset: ^((max(page, 1) - 1) * @page_size),
         select: %{
           id: m.id,
+          unread: m.unread,
+          booking_id: a.booking_id,
           manual_decision: not is_nil(a.id),
           direction: m.direction,
           sent_at: m.sent_at,
@@ -34,9 +36,7 @@ defmodule CozyCheckout.Correspondence do
         }
 
     query =
-      if booking_id,
-        do: where(query, [m, a], a.booking_id == ^booking_id),
-        else: where(query, [m, a], is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant))
+      scoped_message(query, booking_id)
 
     query =
       if String.trim(search) == "",
@@ -57,24 +57,78 @@ defmodule CozyCheckout.Correspondence do
               )
           )
 
+    query =
+      if unread_only, do: where(query, [m], m.unread and m.direction == "incoming"), else: query
+
     rows = Repo.all(query)
     %{entries: Enum.take(rows, @page_size), has_more: length(rows) > @page_size}
   end
 
-  def get_body!(message_id, booking_id) do
-    query =
+  defp scoped_message(query, scope) do
+    case scope do
+      :all -> where(query, [m, a], is_nil(a.id) or not a.irrelevant)
+      nil -> where(query, [m, a], is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant))
+      id -> where(query, [m, a], a.booking_id == ^id)
+    end
+  end
+
+  defp message_scope(message_id, scope) do
+    from(m in Message,
+      left_join: a in Assignment,
+      on: a.message_id == m.id,
+      where: m.id == ^message_id
+    )
+    |> scoped_message(scope)
+  end
+
+  def get_body!(message_id, scope) do
+    message_scope(message_id, scope) |> select([m], m.text_body) |> Repo.one!()
+  end
+
+  def unread_counts(booking_ids) do
+    Repo.all(
+      from m in Message,
+        join: a in Assignment,
+        on: a.message_id == m.id,
+        where:
+          a.booking_id in ^booking_ids and not a.irrelevant and m.unread and
+            m.direction == "incoming",
+        group_by: a.booking_id,
+        select: {a.booking_id, count(m.id)}
+    )
+    |> Map.new()
+  end
+
+  def mail_counts do
+    Repo.one(
       from m in Message,
         left_join: a in Assignment,
         on: a.message_id == m.id,
-        where: m.id == ^message_id,
-        select: m.text_body
+        where: is_nil(a.id) or not a.irrelevant,
+        select: %{
+          unread: filter(count(m.id), m.unread and m.direction == "incoming"),
+          unassigned: filter(count(m.id), is_nil(a.booking_id))
+        }
+    )
+  end
 
-    query =
-      if booking_id,
-        do: where(query, [m, a], a.booking_id == ^booking_id),
-        else: where(query, [m, a], is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant))
+  def set_unread(message_id, scope, unread) when is_boolean(unread) do
+    # Recheck the scope under the same row lock used by manual assignment.
+    Repo.transact(fn ->
+      message =
+        Repo.one!(
+          from m in Message,
+            where: m.id == ^message_id,
+            select: struct(m, [:id, :direction, :unread]),
+            lock: "FOR UPDATE"
+        )
 
-    Repo.one!(query)
+      message_scope(message_id, scope) |> select([m], m.id) |> Repo.one!()
+
+      message
+      |> Ecto.Changeset.change(unread: unread and message.direction == "incoming")
+      |> Repo.update()
+    end)
   end
 
   defp eligible_bookings do
