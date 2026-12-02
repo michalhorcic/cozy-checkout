@@ -3,7 +3,7 @@ defmodule CozyCheckout.KitchenCosts.UnitConversionRules do
   import Ecto.Query
   import Ecto.Changeset
   alias CozyCheckout.{Repo, Recipes, KitchenCosts}
-  alias CozyCheckout.KitchenCosts.{UnitConversion, UnitConversionRule}
+  alias CozyCheckout.KitchenCosts.{UnitConversion, UnitConversionRule, ConversionSuggestions}
 
   def key(merchant, line, target) do
     packaging =
@@ -77,7 +77,9 @@ defmodule CozyCheckout.KitchenCosts.UnitConversionRules do
               do: Map.drop(line, ~w(conversion approval remember_conversion archive_conversion)),
               else: line
 
-          document = UnitConversion.document(line, ingredient.base_unit)
+          document =
+            UnitConversion.document(line, ingredient.base_unit) ||
+              ConversionSuggestions.document(line, ingredient.base_unit)
 
           remembered =
             if rule,
@@ -95,7 +97,9 @@ defmodule CozyCheckout.KitchenCosts.UnitConversionRules do
           conversion =
             if existing && existing["origin"] in ["manual", "document", "remembered"],
               do: existing,
-              else: document || remembered || existing
+              else:
+                document || remembered || existing ||
+                  ConversionSuggestions.suggest(line, ingredient)
 
           conflict =
             document && remembered && not Decimal.equal?(document["factor"], remembered["factor"])

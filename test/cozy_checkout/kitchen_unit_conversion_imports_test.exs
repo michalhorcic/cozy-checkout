@@ -58,6 +58,48 @@ defmodule CozyCheckout.KitchenUnitConversionImportsTest do
     Map.update!(doc.draft, "lines", &Enum.map(&1, fn l -> Map.put(l, "selected", true) end))
   end
 
+  test "missing AI conversion gets an unapproved fallback which can be confirmed and remembered" do
+    ingredient = ingredient_fixture(%{name: "Vejce", base_unit: "kg"})
+    doc = save([cross_line(ingredient, %{"conversion" => nil, "remember_conversion" => true})])
+    line = hd(doc.draft["lines"])
+    assert line["conversion"]["origin"] == "typical_estimate"
+    refute line["approval"]
+    assert {:error, {:line, 1, _}} = PriceImports.confirm(doc.id, doc.revision, selected(doc))
+
+    approved = approve(doc)
+    assert {:ok, _} = PriceImports.confirm(doc.id, approved.revision, selected(approved))
+    next = save([cross_line(ingredient, %{"conversion" => nil})])
+    next_line = hd(next.draft["lines"])
+    assert next_line["conversion"]["origin"] == "remembered"
+    refute next_line["approval"]
+    assert next_line["conversion"]["measurement"] == "estimate"
+  end
+
+  test "a package weight in the receipt name takes priority over an AI estimate" do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    line = cross_line(ingredient, %{"source_name" => "Máslo značka 250g"})
+    line = put_in(line, ["conversion", "origin"], "ai_estimate")
+    draft = CozyCheckout.KitchenCosts.UnitConversionRules.prepare(price_draft([line]))
+    conversion = hd(draft["lines"])["conversion"]
+    assert conversion["origin"] == "document"
+    assert Decimal.equal?(Decimal.new(conversion["factor"]), Decimal.new("0.25"))
+    refute hd(draft["lines"])["approval"]
+  end
+
+  test "manual conversion and explicit rejection are preserved instead of replaced by fallback" do
+    ingredient = ingredient_fixture(%{name: "Vejce", base_unit: "kg"})
+    doc = save([cross_line(ingredient)])
+    assert hd(doc.draft["lines"])["conversion"]["factor"] == "0.15"
+
+    attrs =
+      update_in(doc.draft, ["lines", Access.at(0), "conversion"], fn _ ->
+        %{"kind" => "", "factor" => "", "measurement" => "estimate", "explanation" => ""}
+      end)
+
+    assert {:ok, rejected} = PriceImports.save(doc.id, doc.revision, attrs)
+    assert hd(rejected.draft["lines"])["conversion"]["kind"] == ""
+  end
+
   test "approval is server-owned; original input, money and immutable snapshot survive replacement" do
     ingredient = ingredient_fixture(%{base_unit: "kg"})
     doc = save([cross_line(ingredient)])
