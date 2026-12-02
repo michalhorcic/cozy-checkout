@@ -226,14 +226,68 @@ defmodule CozyCheckout.Correspondence.Sync do
       {:ok, opts} ->
         folders = Enum.map(Config.folders(opts), &elem(&1, 0))
 
+        counts =
+          from o in Occurrence,
+            join: m in Mailbox,
+            on: o.mailbox_id == m.id,
+            where: m.account == ^opts[:account] and m.folder in ^folders,
+            group_by: o.mailbox_id,
+            select: %{
+              mailbox_id: o.mailbox_id,
+              imported: count(o.message_id, :distinct),
+              errors: filter(count(o.id), not is_nil(o.error))
+            }
+
+        jobs =
+          from j in Oban.Job,
+            where:
+              j.queue == "mailbox_sync" and
+                j.state in [
+                  "available",
+                  "scheduled",
+                  "executing",
+                  "retryable",
+                  "discarded",
+                  "cancelled"
+                ] and
+                j.worker == "CozyCheckout.Workers.MailboxSyncWorker" and
+                fragment("?->>'account'", j.args) == ^opts[:account] and
+                fragment("?->>'folder'", j.args) in ^folders,
+            group_by: fragment("?->>'folder'", j.args),
+            select: %{
+              folder: fragment("?->>'folder'", j.args),
+              running: filter(count(j.id), j.state == "executing"),
+              queued: filter(count(j.id), j.state in ["available", "scheduled"]),
+              retrying: filter(count(j.id), j.state == "retryable"),
+              next_at:
+                filter(min(j.scheduled_at), j.state in ["available", "scheduled", "retryable"]),
+              failed_at: filter(max(j.attempted_at), j.state in ["discarded", "cancelled"])
+            }
+
+        # All folder counts and job states are joined at once, never fetched per row.
         boxes =
           Repo.all(
             from m in Mailbox,
+              left_join: c in subquery(counts),
+              on: c.mailbox_id == m.id,
               where: m.account == ^opts[:account] and m.folder in ^folders,
-              order_by: m.folder
+              select_merge: %{
+                imported_count: coalesce(c.imported, 0),
+                error_count: coalesce(c.errors, 0)
+              }
           )
 
-        ids = Enum.map(boxes, & &1.id)
+        # Jobs may already be queued before the worker creates the local mailbox row.
+        job_states = Repo.all(jobs) |> Map.new(&{&1.folder, &1})
+
+        boxes =
+          Enum.map(Config.folders(opts), fn {folder, _} ->
+            mailbox = Enum.find(boxes, &(&1.folder == folder)) || %Mailbox{folder: folder}
+            mailbox = with_job_state(mailbox, job_states[folder])
+            %{mailbox | activity: activity(mailbox, opts[:since])}
+          end)
+
+        ids = Enum.map(boxes, & &1.id) |> Enum.reject(&is_nil/1)
 
         errors =
           Repo.all(
@@ -247,6 +301,49 @@ defmodule CozyCheckout.Correspondence.Sync do
           )
 
         %{enabled: true, since: opts[:since], mailboxes: boxes, errors: errors}
+    end
+  end
+
+  defp with_job_state(mailbox, nil), do: mailbox
+
+  defp with_job_state(mailbox, jobs) do
+    %{
+      mailbox
+      | running_count: jobs.running,
+        queued_count: jobs.queued,
+        retry_count: jobs.retrying,
+        next_attempt_at: jobs.next_at,
+        last_failed_at: jobs.failed_at
+    }
+  end
+
+  defp activity(mailbox, since) do
+    cond do
+      mailbox.running_count > 0 ->
+        :running
+
+      mailbox.retry_count > 0 ->
+        :retrying
+
+      mailbox.queued_count > 0 ->
+        :queued
+
+      mailbox.last_error != nil ->
+        :failed
+
+      mailbox.last_failed_at != nil and
+          (mailbox.last_success_at == nil or
+             DateTime.compare(mailbox.last_failed_at, mailbox.last_success_at) == :gt) ->
+        :failed
+
+      mailbox.caught_up and mailbox.import_since == since ->
+        :complete
+
+      mailbox.id == nil ->
+        :not_started
+
+      true ->
+        :waiting
     end
   end
 

@@ -160,6 +160,82 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert_received {:batch, 0, ~D[2025-01-01], 20, 2_000_000}
   end
 
+  test "progress combines job activity, counts and failures with a fixed query budget", %{
+    opts: opts
+  } do
+    batch([entry(1, "První"), %{uid: 2, error: "message_too_large"}], 2)
+    Sync.run(opts, "INBOX", "incoming")
+    Sync.run(opts, "Sent", "outgoing")
+    running = MailboxSyncWorker.new(%{account: "test", folder: "INBOX"}) |> Oban.insert!()
+    retrying = MailboxSyncWorker.new(%{account: "test", folder: "Sent"}) |> Oban.insert!()
+
+    Repo.update!(
+      Ecto.Changeset.change(running, state: "executing", attempted_at: DateTime.utc_now())
+    )
+
+    Repo.update!(
+      Ecto.Changeset.change(retrying,
+        state: "retryable",
+        scheduled_at: DateTime.add(DateTime.utc_now(), 60)
+      )
+    )
+
+    {status, queries} = query_count(&Sync.status/0)
+    assert queries == 3
+    inbox = Enum.find(status.mailboxes, &(&1.folder == "INBOX"))
+    sent = Enum.find(status.mailboxes, &(&1.folder == "Sent"))
+    assert inbox.activity == :running
+    assert sent.activity == :retrying
+    assert inbox.imported_count == 1
+    assert inbox.error_count == 1
+    assert sent.next_attempt_at != nil
+    batch(Enum.map(3..22, &entry(&1, "Zpráva #{&1}")), 22)
+    Sync.run(opts, "INBOX", "incoming")
+    {status, queries} = query_count(&Sync.status/0)
+    assert queries == 3
+    assert Enum.find(status.mailboxes, &(&1.folder == "INBOX")).imported_count == 21
+    Repo.update!(Ecto.Changeset.change(Repo.get!(Oban.Job, running.id), state: "completed"))
+    assert Enum.find(Sync.status().mailboxes, &(&1.folder == "INBOX")).activity == :complete
+
+    Repo.update!(
+      Ecto.Changeset.change(Repo.get!(Oban.Job, running.id),
+        state: "discarded",
+        attempted_at: DateTime.add(DateTime.utc_now(), 1)
+      )
+    )
+
+    assert Enum.find(Sync.status().mailboxes, &(&1.folder == "INBOX")).activity == :failed
+  end
+
+  test "queued folders are visible before their first worker creates a mailbox" do
+    Sync.enqueue()
+    status = Sync.status()
+    assert length(status.mailboxes) == 2
+    assert Enum.all?(status.mailboxes, &(&1.activity == :queued and &1.imported_count == 0))
+  end
+
+  defp query_count(fun) do
+    key = {__MODULE__, make_ref()}
+    owner = self()
+
+    :telemetry.attach(
+      key,
+      [:cozy_checkout, :repo, :query],
+      fn _, _, _, _ ->
+        if self() == owner, do: Process.put(key, Process.get(key, 0) + 1)
+      end,
+      nil
+    )
+
+    try do
+      result = fun.()
+      {result, Process.get(key, 0)}
+    after
+      :telemetry.detach(key)
+      Process.delete(key)
+    end
+  end
+
   test "failure logs retain a safe category but discard untrusted error details", %{opts: opts} do
     import ExUnit.CaptureLog
     Process.put(:batch, {:error, :imap_login_failed})

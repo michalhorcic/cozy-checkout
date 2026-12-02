@@ -5,7 +5,9 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   @impl true
   def update(assigns, socket) do
     if socket.assigns[:scope_loaded] && socket.assigns.booking_id == assigns.booking_id do
-      {:ok, assign(socket, assigns)}
+      refresh? = Map.get(assigns, :refresh_token) != socket.assigns[:refresh_token]
+      socket = assign(socket, assigns)
+      {:ok, if(refresh?, do: load(socket), else: socket)}
     else
       {:ok,
        socket

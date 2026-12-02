@@ -84,7 +84,73 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert html =~ "01.01. 2026"
     refute html =~ "test-secret"
     assert has_element?(inbox, "#mailbox-sync-status", "Import dokončen")
+    assert has_element?(inbox, "[data-folder=INBOX][data-state=complete]", "Načteno zpráv: 1")
+    # The timer callback must update both status and the inbox without a page reload.
+    {:ok, new_message} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        subject: "Nově načtená",
+        text_body: "Nový text",
+        sent_at: ~U[2026-12-02 12:00:00.000000Z],
+        sender: %{"address" => "new@example.com"},
+        recipients: [%{"address" => "house@example.com"}]
+      })
+
+    refute has_element?(inbox, "#message-#{new_message.id}")
+    inbox |> form("#message-search", search: "Nově") |> render_change()
+    mailbox = Repo.get_by!(CozyCheckout.Correspondence.Mailbox, folder: "INBOX")
+
+    Repo.update!(
+      Ecto.Changeset.change(mailbox, last_success_at: DateTime.add(DateTime.utc_now(), 1))
+    )
+
+    send(inbox.pid, :refresh_sync)
+    assert has_element?(inbox, "#message-#{new_message.id}")
+    assert has_element?(inbox, "#correspondence-search[value='Nově']")
+    inbox |> element("#message-#{new_message.id} button", "Číst zprávu") |> render_click()
+
+    Repo.update!(
+      Ecto.Changeset.change(mailbox, last_success_at: DateTime.add(DateTime.utc_now(), 2))
+    )
+
+    send(inbox.pid, :refresh_sync)
+    assert has_element?(inbox, "#body-#{new_message.id}", "Nový text")
+    # Retrying an error can add mail without advancing the normal batch timestamp.
+    {:ok, recovered} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        subject: "Nově obnovená",
+        text_body: "Obnovený text",
+        sent_at: ~U[2026-12-02 12:00:00.000000Z],
+        sender: %{"address" => "new@example.com"},
+        recipients: [%{"address" => "house@example.com"}]
+      })
+
+    Repo.insert!(%CozyCheckout.Correspondence.Occurrence{
+      mailbox_id: mailbox.id,
+      uid_validity: mailbox.uid_validity,
+      uid: 2,
+      message_id: recovered.id
+    })
+
+    send(inbox.pid, :refresh_sync)
+    assert has_element?(inbox, "#message-#{recovered.id}")
+    assert has_element?(inbox, "#body-#{new_message.id}", "Nový text")
+
     inbox |> element("button", "Synchronizovat nyní") |> render_click()
+    assert has_element?(inbox, "[data-folder=INBOX][data-state=queued]", "Čeká ve frontě")
+
+    job =
+      Repo.one!(
+        from j in Oban.Job,
+          where:
+            j.worker == "CozyCheckout.Workers.MailboxSyncWorker" and
+              fragment("?->>'folder'", j.args) == "INBOX"
+      )
+
+    Repo.update!(Ecto.Changeset.change(job, state: "executing", attempted_at: DateTime.utc_now()))
+    send(inbox.pid, :refresh_sync)
+    assert has_element?(inbox, "[data-folder=INBOX][data-state=running]", "Stahuje se")
 
     assert Repo.aggregate(
              from(j in Oban.Job, where: j.worker == "CozyCheckout.Workers.MailboxSyncWorker"),

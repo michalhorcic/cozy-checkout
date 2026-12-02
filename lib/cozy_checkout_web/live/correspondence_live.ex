@@ -3,10 +3,18 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   alias CozyCheckout.Correspondence.Sync
 
   @impl true
-  def mount(_params, _session, socket),
-    do:
-      {:ok,
-       socket |> assign(:page_title, "Nepřiřazené zprávy") |> assign(:sync_status, Sync.status())}
+  def mount(_params, _session, socket) do
+    status = Sync.status()
+    if connected?(socket) and status.enabled, do: Process.send_after(self(), :refresh_sync, 3_000)
+    {:ok, socket |> assign(:page_title, "Nepřiřazené zprávy") |> assign(:sync_status, status)}
+  end
+
+  @impl true
+  def handle_info(:refresh_sync, socket) do
+    status = Sync.status()
+    if status.enabled, do: Process.send_after(self(), :refresh_sync, 3_000)
+    {:noreply, assign(socket, :sync_status, status)}
+  end
 
   @impl true
   def handle_event("sync", _, socket) do
@@ -33,6 +41,14 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
     end
   end
 
+  defp activity_label(:running), do: "Stahuje se…"
+  defp activity_label(:queued), do: "Čeká ve frontě"
+  defp activity_label(:retrying), do: "Čeká na opakování po chybě"
+  defp activity_label(:complete), do: "Import dokončen"
+  defp activity_label(:failed), do: "Synchronizace selhala"
+  defp activity_label(:not_started), do: "Čeká na první import"
+  defp activity_label(_), do: "Čeká na další běh"
+
   defp error_label("message_too_large"), do: "Zpráva přesahuje limit velikosti"
   defp error_label("message_unavailable"), do: "Zpráva už není dostupná ve složce"
   defp error_label(_), do: "Nelze dekódovat zprávu"
@@ -52,20 +68,37 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         <div :if={@sync_status.enabled}>
           <p>Počátek historie: {Calendar.strftime(@sync_status.since, "%d.%m. %Y")}</p>
           <p :if={@sync_status.mailboxes == []}>První import čeká na spuštění.</p>
-          <div :for={mailbox <- @sync_status.mailboxes}>
-            <p>
-              {mailbox.folder}: {if mailbox.caught_up and mailbox.import_since == @sync_status.since,
-                do: "Import dokončen",
-                else: "První import / další dávka čeká"}
+          <p>Průběh i nové zprávy se obnovují automaticky každé 3 sekundy.</p>
+          <div
+            :for={mailbox <- @sync_status.mailboxes}
+            data-folder={mailbox.folder}
+            data-state={mailbox.activity}
+            class="rounded border p-3 my-2"
+            role="status"
+            aria-live="polite"
+          >
+            <p class="font-semibold">
+              <span
+                :if={mailbox.activity == :running}
+                class="loading loading-spinner loading-sm"
+                aria-hidden="true"
+              ></span>
+              {mailbox.folder}: {activity_label(mailbox.activity)}
+            </p>
+            <p>Načteno zpráv: {mailbox.imported_count} · Chybných výskytů: {mailbox.error_count}</p>
+            <p :if={mailbox.next_attempt_at && mailbox.activity in [:queued, :retrying]}>
+              Naplánováno: {format_time(mailbox.next_attempt_at)}
             </p>
             <p>Poslední úspěšná dávka: {format_time(mailbox.last_success_at)}</p>
             <p :if={mailbox.last_error} class="text-error">
-              Načtení se nezdařilo ({mailbox.last_error}). Úloha bude opakována; ověřte připojení a nastavení.
+              Poslední chyba: {mailbox.last_error}. Ověřte připojení a nastavení.
             </p>
           </div>
           <button type="button" phx-click="sync" class="btn btn-sm">Synchronizovat nyní</button>
           <button type="button" phx-click="refresh-status" class="btn btn-sm">Obnovit stav</button>
-          <p>Po dokončení importu obnovte stránku pro načtení nových zpráv.</p>
+          <p>
+            Počty se aktualizují po uložení každé dávky. Celkový počet zbývajících zpráv zatím není známý.
+          </p>
           <div :if={@sync_status.errors != []}>
             <h3 class="font-semibold">Chyby zpráv (nejvýše 30 posledních)</h3>
             <p :for={error <- @sync_status.errors}>
@@ -84,6 +117,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         module={CozyCheckoutWeb.CorrespondenceComponent}
         id="unassigned-messages"
         booking_id={nil}
+        refresh_token={
+          Enum.map(
+            @sync_status.mailboxes,
+            &{&1.folder, &1.last_success_at, &1.imported_count, &1.error_count}
+          )
+        }
       />
     </Layouts.app>
     """

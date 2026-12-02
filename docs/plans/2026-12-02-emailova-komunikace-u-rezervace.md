@@ -111,7 +111,7 @@ Nasadit aditivní databázovou migraci, zapnout funkci konfigurací a nejdřív 
 - Jedna dávka načítá nejvýše 20 zpráv do 2 MB, prohledává nejvýše 500 UID, úloha má limit 2 minuty. Cron každých 5 minut i ruční spuštění plánují stejné úlohy pro jednotlivé složky; oddělený plánovač nezablokuje druhou složku kvůli retry první. Obsah, výskyty a kurzor jsou ve stejné transakci; databázový advisory lock serializuje stejnou složku napříč uzly. Výpadek před commitem neposune kurzor.
 - Deduplikace porovnává otisk dekódovaných stabilních hlaviček, struktury i obsahu včetně příloh. Různý obsah se stejným Message-ID se nezahodí. Kopie v jiné složce nebo nové UIDVALIDITY využije původní místní zprávu; směr zachovává první výskyt. Synchronizace nevytváří ani nemění přiřazení k rezervaci, takže zachovává ruční přesun i odpojení.
 - MIME zpracovává `mail` 0.5.2, charset `codepagex` 0.3.0 s vlastním backendem ISO-8859-1/2 a Windows-1250/1252 a HTML entity `html_entities`. Preferuje text/plain, HTML se převádí na inertní prostý text. Originál ani přílohy se neukládají. Poškozené, nepodporované nebo příliš velké zprávy neblokují další UID; mají samostatnou možnost opakovaného načtení.
-- Admin přehled zobrazuje počátek historie, průběh, poslední úspěšnou dávku a nejvýše 30 posledních chyb. Stav načítá dvěma hromadnými dotazy bez N+1, bez per-row načítání. Časová osa zachovává dříve schválený dotaz bez těl zpráv. PIN chrání také nové akce.
+- Admin přehled zobrazuje počátek historie, průběh, poslední úspěšnou dávku a nejvýše 30 posledních chyb. Původní stavový přehled načítal dva hromadné dotazy; průběžný přehled níže přidává hromadný dotaz na stavy úloh, stále bez N+1. Časová osa zachovává dříve schválený dotaz bez těl zpráv. PIN chrání také nové akce.
 - Ověření: **24 cílených testů prošlo** v souborech `correspondence_sync_test.exs`, `correspondence_imap_test.exs`, `correspondence_live_test.exs` a `guest_email_live_test.exs`. Pokrytý je import obou složek a čtení v rezervaci, opakování a kopie, kolize/chybějící Message-ID, UIDVALIDITY, rollback uprostřed dávky, obnovení po síťové chybě, ruční odpojení, chyby MIME, limity, český/polský text i Windows-1250, HTML a přílohy, čtecí IMAP příkazy a nastavení TLS. Testovací PostgreSQL 17 zůstává izolovaný. Skutečné spojení s poskytovatelem nebylo provedeno; transportový test kontroluje nastavení TLS a protokol, nikoli síťový handshake.
 - Kontroly `MIX_ENV=test mix compile --warnings-as-errors`, `MIX_ENV=test mix format --check-formatted` a `git diff --check` prošly na připnutém toolchainu.
 - Provozní konfigurace, obnova a vypnutí jsou v [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Produkční schránka ani reálné odesílání nebyly použity. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
@@ -130,3 +130,23 @@ prošlo 22 cílených testů synchronizace, IMAP a LiveView; bez produkčních p
 údajů nelze z původního obecného logu určit skutečnou příčinu nasazeného importu.
 Nejde o změnu databáze ani konfigurace; po nasazení lze podle nové kategorie
 pokračovat v diagnostice. Nové dotazy ani N+1 nevznikají.
+
+
+### Viditelný průběh synchronizace (2026-12-02)
+
+Po úspěšném nastavení přihlášení zadavatel postrádal informaci, zda se stále
+stahuje. Přehled proto ukazuje pro obě nakonfigurované složky čekání na první
+import, frontu, běžící stahování, opakování po chybě, selhání nebo dokončení.
+Stav vychází z úloh Obanu, včetně úloh ještě před vytvořením lokální složky;
+nezavádíme trvalý příznak „běží“, který by po pádu mohl zůstat viset.
+
+Každé 3 sekundy se hromadně obnoví stav a počty jedinečných zpráv a chybných
+výskytů. Po úspěšné dávce se aktualizuje také seznam zpráv, se zachováním hledání
+a otevřeného textu. Počty jsou potvrzené uložené výsledky, nikoli odhad zbývajícího
+objemu. Celkový počet zpráv není známý, proto UI neslibuje procenta dokončení.
+
+Nevzniká nová migrace ani env proměnná. Stav používá pevné tři SQL dotazy včetně
+skupinových počtů a stavů úloh, bez N+1. Kontextové testy ověřují stejný počet
+dotazů pro 1 a 21 importovaných zpráv. Lokálně prošlo 18 cílených testů kontextu
+a LiveView, včetně změn stavů, automatického obnovení obsahu a zachování hledání
+i otevřené zprávy. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.

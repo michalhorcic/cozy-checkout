@@ -40,8 +40,11 @@ samostatné nastavení v další etapě a bude se vyhodnocovat vůči datu zprá
 2. Ověřte názvy složek a ukládání odeslaných zpráv z eM Clientu na server.
 3. Na testovacím účtu nastavte krátký rozsah, zapněte import a v administraci
    klikněte na **Synchronizovat nyní**. Cron stejnou práci zařazuje každých 5 minut.
-4. **Obnovit stav** načte poslední úspěšnou dávku a případné chyby. Po dokončení
-   importu obnovte stránku, aby se načetl nový seznam zpráv.
+4. Přehled se automaticky obnovuje každé 3 sekundy. Každá složka ukazuje, zda
+   čeká na první import, je ve frontě, právě stahuje, čeká na opakování, selhala
+   nebo import dokončila. **Obnovit stav** umožňuje okamžité ruční obnovení.
+   Nové zprávy se v seznamu objeví po úspěšné dávce bez obnovování stránky;
+   hledání a otevřený text zůstávají zachované.
 5. Otevřete příchozí zprávu i odpověď, přiřaďte je k testovací rezervaci a zkuste
    zprávu přesunout i odpojit. Další import nesmí ruční rozhodnutí přepsat.
 
@@ -49,8 +52,18 @@ Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvý�
 Nejde o počet po sobě jdoucích zpráv: UID mohou mít mezery. Po úspěšném uložení
 se pokračuje další dávkou; celá úloha má limit 2 minuty a nejvýše 5 pokusů, další
 pravidelný běh může navázat i po vyčerpání pokusů. Počáteční import se tedy může
-skládat z více dávek. Počet dotazů pro stavový přehled je konstantní, bez dotazu na
-každou složku či chybu; časová osa nadále používá jeden dotaz bez těl zpráv.
+skládat z více dávek. Počet dotazů pro stavový přehled je konstantní: tři hromadné dotazy na složky
+s počty, úlohy Obanu a poslední chyby. Nevzniká dotaz na každou složku či zprávu;
+časová osa nadále používá jeden dotaz bez těl zpráv. Seznam se znovu načte pouze
+při změně poslední úspěšné dávky nebo počtů po opakování chyby, nikoli při každém
+tiknutí časovače.
+
+Počty představují jedinečné místní zprávy v dané složce přes všechny dosud
+načtené generace UIDVALIDITY; kopie z nového průchodu počet nezvýší. Chyby se
+počítají jako zdrojové výskyty, včetně starších generací. Počty se mění až při
+commitu dávky. Nejde o počet zpráv dosud zbývajících na serveru a nezobrazujeme
+nepodložený procentní odhad. Stav „Stahuje se“ vychází z běžící úlohy Obanu,
+nikoli z neaktualizovaného příznaku v databázi.
 
 Obsah, výskyt ve složce a kurzor se zapisují v jedné transakci. Databázový advisory
 lock chrání složku i mezi uzly aplikace. Při výpadku před commitem se dávka vrátí;
