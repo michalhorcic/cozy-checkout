@@ -14,6 +14,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
      assign(socket,
        scope: if(params["scope"] == "all", do: :all, else: nil),
        unread_only: params["unread"] == "true",
+       work_filter: params["work"] || "all",
        thread_view: params["view"] != "messages"
      )}
   end
@@ -98,7 +99,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       />
       <.link
         patch={
-          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only}}"
+          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter}}"
         }
         class="link"
       >{if @unread_only, do: "Zobrazit i přečtené", else: "Jen nepřečtené"}</.link>
@@ -182,7 +183,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       </section>
       <.link
         patch={
-          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, view: if(@thread_view, do: "messages", else: "threads")}}"
+          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
         }
         class="link"
       >{if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"}</.link>
@@ -190,6 +191,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         :if={@thread_view}
         module={CozyCheckoutWeb.ConversationBrowser}
         id="mail-conversations"
+        work_filter={@work_filter}
         booking_id={@scope}
         unread_only={@unread_only}
         refresh_token={@mail_refresh}

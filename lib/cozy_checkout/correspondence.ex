@@ -130,16 +130,28 @@ defmodule CozyCheckout.Correspondence do
   end
 
   def mail_counts do
-    Repo.one(
-      from m in Message,
-        left_join: a in Assignment,
-        on: a.message_id == m.id,
-        where: is_nil(a.id) or not a.irrelevant,
-        select: %{
-          unread: filter(count(m.id), m.unread and m.direction == "incoming"),
-          unassigned: filter(count(m.id), is_nil(a.booking_id))
-        }
-    )
+    %{rows: [row]} =
+      Repo.query!("""
+      WITH visible AS (
+        SELECT m.conversation_id, m.unread, m.direction, a.booking_id
+        FROM correspondence_messages m LEFT JOIN correspondence_assignments a ON a.message_id = m.id
+        WHERE NOT coalesce(a.irrelevant, false)
+      ), work AS (
+        SELECT c.* FROM correspondence_conversations c
+        WHERE EXISTS (SELECT 1 FROM visible v WHERE v.conversation_id = c.id)
+      )
+      SELECT
+        (SELECT count(*) FROM visible WHERE unread AND direction = 'incoming'),
+        (SELECT count(*) FROM visible WHERE booking_id IS NULL),
+        count(*) FILTER (WHERE work_state = 'needs_reply' AND (remind_at IS NULL OR remind_at <= timezone('UTC', now()))),
+        count(*) FILTER (WHERE work_state = 'waiting_guest' AND (remind_at IS NULL OR remind_at <= timezone('UTC', now()))),
+        count(*) FILTER (WHERE remind_at > timezone('UTC', now())),
+        count(*) FILTER (WHERE remind_at <= timezone('UTC', now()))
+      FROM work
+      """)
+
+    Enum.zip([:unread, :unassigned, :needs_reply, :waiting_guest, :snoozed, :due], row)
+    |> Map.new()
   end
 
   def set_unread(message_id, scope, unread) when is_boolean(unread) do

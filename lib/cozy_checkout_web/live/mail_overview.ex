@@ -12,6 +12,9 @@ defmodule CozyCheckoutWeb.MailOverview do
     |> attach_hook(:mail_info, :handle_info, fn
       :refresh_mail, socket ->
         Process.send_after(self(), :refresh_mail, 3_000)
+        # Only the scheduled refresh advances the list revision. Reading mail
+        # refreshes badges immediately without filtering away the opened body.
+        socket = assign(socket, :mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
         {:halt, refresh(socket)}
 
       :mail_changed, socket ->
@@ -44,7 +47,7 @@ defmodule CozyCheckoutWeb.MailOverview do
       Phoenix.Component.assign(socket,
         mail_counts: counts,
         mail_sync: status,
-        mail_refresh: status
+        mail_refresh: {status, Map.get(socket.assigns, :mail_revision, 0)}
       )
 
     if socket.assigns[:bookings] do
@@ -99,6 +102,22 @@ defmodule CozyCheckoutWeb.MailOverview do
       >
         <.icon name="hero-inbox" class="size-3.5" />
         <span class="sr-only">Nepřiřazené: </span>{@counts.unassigned}
+      </.link>
+      <.link
+        :for={
+          {key, icon, label} <- [
+            {:needs_reply, "hero-chat-bubble-left-right", "Čeká na naši odpověď"},
+            {:waiting_guest, "hero-clock", "Čekáme na hosta"},
+            {:snoozed, "hero-moon", "Odložené"},
+            {:due, "hero-bell", "Připomenutí"}
+          ]
+        }
+        navigate={~p"/admin/correspondence?#{%{scope: "all", work: key}}"}
+        class="inline-flex h-8 items-center gap-1 rounded px-1 hover:bg-secondary-100"
+        title={"#{label}: #{Map.get(@counts, key, 0)} konverzací"}
+        aria-label={"#{label}: #{Map.get(@counts, key, 0)} konverzací"}
+      >
+        <.icon name={icon} class="size-3.5" />{Map.get(@counts, key, 0)}
       </.link>
       <span :if={@quick_sync} class="inline-flex" title={sync_details(@status)}>
         <button

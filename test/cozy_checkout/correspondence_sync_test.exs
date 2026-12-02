@@ -64,6 +64,10 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
       ~N[2026-12-02 10:00:00]
     ])
 
+    Repo.query!("UPDATE correspondence_work_activation SET activated_at = $1 WHERE id = 1", [
+      ~N[2026-12-02 10:00:00]
+    ])
+
     historic = %{entry(1, "Historie") | internal_date: ~U[2026-12-02 09:59:59Z]}
     recent = %{entry(2, "Nová") | internal_date: ~U[2026-12-02 10:00:00Z]}
     batch([historic, recent], 2)
@@ -73,6 +77,13 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     new = Enum.find(messages, &(&1.text_body == "Nová"))
     refute old.unread
     assert new.unread
+    assert Correspondence.mail_counts().needs_reply == 1
+
+    assert {:ok, _} =
+             CozyCheckout.Correspondence.Workflow.change(new.conversation_id, :all, %{
+               work_state: "done"
+             })
+
     assert Correspondence.mail_counts().unread == 1
     assert {:ok, _} = Correspondence.set_unread(new.id, nil, false)
     assert {:ok, :done} = Sync.run(opts, "Sent", "outgoing")
@@ -81,6 +92,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     refute Repo.get!(Message, new.id).unread
     assert Repo.aggregate(Message, :count) == 2
     assert Correspondence.mail_counts().unread == 0
+    assert Correspondence.mail_counts().needs_reply == 0
     assert {:ok, _} = Correspondence.set_unread(new.id, nil, true)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     assert Repo.get!(Message, new.id).unread
@@ -88,6 +100,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     batch([older], 3)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     refute Repo.get_by!(Message, text_body: "Dodatečná historie").unread
+    assert Correspondence.mail_counts().needs_reply == 0
   end
 
   test "bounded header backfill verifies content and preserves read state and irrelevance", %{

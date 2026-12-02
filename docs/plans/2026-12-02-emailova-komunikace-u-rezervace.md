@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost a konverzační vlákna implementovány; provozní ověření pokračuje
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení a připomenutí implementovány; provozní ověření pokračuje
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-02
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -164,7 +164,7 @@ Navazující dodávky po sloučení PR #174 (podrobný rozsah a závislosti jsou
 
 - [x] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; lokální sdílený stav a historický import schváleny zadavatelem, implementace a ověření popsány níže.
 - [x] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv; průběh a omezení níže.
-- [ ] Doplnit stavy vyřízení vláken, přehled čekající práce a připomenutí později.
+- [x] Doplnit stavy vyřízení vláken, přehled čekající práce a připomenutí později; pravidla schválena zadavatelem, průběh a limity ověření níže.
 - [ ] Doplnit rychlou ruční odpověď, uložené koncepty a šablony; ověřit transport, outbox, threading a kopii v Odeslané poště.
 - [ ] Doplnit AI návrh odpovědi se záměrem obsluhy, úpravou textu a výslovným odesláním přes existující odpovědní workflow.
 - [ ] Doplnit vytvoření rezervace ze zprávy nebo vlákna přes kontrolovaný formulář; následně volitelné AI předvyplnění s citacemi a ručním potvrzením.
@@ -181,12 +181,12 @@ Dosavadní MVP a provozní ověření:
 
 ## Předání agentovi v novém vlákně
 
-- PR #174 je sloučené do main (ověřeno na `eda993e`). Toto nové PR rozšiřuje pouze plán. Agent nejprve načte aktuální origin/main; pokud dokumentační PR ještě není sloučené, přečte jeho verzi plánu přímo z PR. Implementační větev vždy založí z aktuálního origin/main, dokumentační větev nepoužije jako základ kódu.
-- Přečíst AGENTS.md, tento plán, docs/integrations/MAILBOX_SYNC.md a docs/features/GUEST_EMAILS.md. Zkontrolovat skutečnou implementaci Correspondence, Sync, Suggestions, GuestEmails, BookingLive.Index/Show, DashboardLive, router a příslušné testy. Dosavadní čtení, opravy MIME, ruční rozhodnutí, irelevance a návrhy přesné adresy/neveřejné domény jsou základ k zachování.
-- První implementační PR omezit na **etapu 1: odkazy ze seznamu rezervací a hlavního přehledu, rychlá synchronizace, nepřečtené a počty**. Vlákna, odpovědi, AI a vytváření rezervací patří do dalších samostatně ověřitelných dodávek podle závislostí výše.
-- Na začátku vyjasnit dosud otevřený význam nepřečtenosti (doporučen lokální stav sdílený administrací) a počáteční stav historického importu. Nenahrazovat tuto volbu potichu IMAP Seen ani nedoplňovat neexistující individuální uživatelskou autentizaci. Podle AGENTS.md předložit ke schválení konkrétní hromadné dotazy pro počty bez N+1; mezitím dokončit průzkum existujícího modelu a návrh ověření.
-- Podmínku dokončení ověřit na testovacích zprávách: přímý vstup do pošty z obou přehledů, správné globální/rezervační počty bez dvojího započítání kopií, změna po přečtení a přesunu, irelevance, opakovaný import a admin PIN. Rychlá synchronizace používá stávající unikátní úlohy a nemění schránku. Produkční přístupové údaje ani reálné odesílání nejsou pro tuto etapu potřeba.
-- Dodržet projektové formátování a pravidla lokálních testů z AGENTS.md; ověřovat nové knihovní API přes Context7 nebo oficiální zdroj. Dokončit commit, push a nové implementační PR, aktualizovat průběh a předání v tomto plánu. V PR uvést migrace, konfiguraci, skutečně provedené ověření a jeho limity. Nečekat ani neprocházet výsledky celé CI; ověří je zadavatel podle pravidel repozitáře.
+- Etapy 1–3 jsou implementované. PR #177 a #178 jsou sloučené, ověřeno přes GitHub; etapa 3 vychází z čerstvého `origin/main` na `adface6040e54fda6218d62db037688b55fc8a5f`. Před další prací znovu načíst main a ověřit sloučení implementačního PR etapy 3. Novou práci založit z čerstvého main podle AGENTS.md.
+- Přečíst AGENTS.md, celý tento plán včetně průběhu, MAILBOX_SYNC.md a GUEST_EMAILS.md, potom skutečný kód a testy. Zachovat sdílenou lokální nepřečtenost s původním cutoffem, samostatný pevný cutoff vyřizování, deduplikaci, ruční hranice vláken, přiřazení a irelevanci jednotlivých zpráv, admin PIN a čtecí IMAP.
+- Schválená pravidla etapy 3 jsou v průběhu níže a v MAILBOX_SYNC.md. Připomenutí je jediný trvalý UTC termín konverzace; splatnost se vyhodnocuje v SQL bez doručovací úlohy. Nepřidávat duplicitní joby nebo notifikace. Souhrny držet v jediném malém řádku u nadpisu, podrobnosti v přístupném rozbalení.
+- Následuje etapa 4: ruční odpovědi, koncepty a šablony. Před implementací rozhodnout a na izolovaném účtu ověřit transport, identitu odesílatele, threading, outbox, nejasný výsledek a kopii v Odeslané poště. Koncept ani zařazení do fronty nejsou odesláním. Automatické změny stavu po odeslání navrhnout zvlášť; dnešní import odchozí pošty stav nemění.
+- Odpovědi, AI a zakládání rezervací nejsou součástí etapy 3. Pilot na skutečné izolované schránce nadále zbývá. Před nasazením aplikovat migrace v pořadí, včetně `20261202234000_add_conversation_workflow.exs`; bez nových env proměnných.
+- Dodržovat schvalování konkrétního řešení N+1, připnutý toolchain a projektový formatter. Lokální testy standardně nespouštět podle AGENTS.md; CI neprocházet ani na něj nečekat, ověří zadavatel. U etapy 3 byly testy doplněny, ale nespouštěny; skutečně provedené kontroly a limity jsou níže.
 
 ## Ověření a podmínky dokončení MVP
 
@@ -628,3 +628,94 @@ souhrn nezobrazuje.
 Jde o změnu prezentace, bez nových dotazů, migrací nebo konfigurace. Kompilace
 s kontrolou varování, projektový formatter a whitespace prošly. Lokální testy
 pro tuto vzhledovou úpravu nebyly spuštěny; výsledek CI ověří zadavatel.
+
+
+### Etapa 3: vyřízení a připomenutí (02.12. 2026)
+
+PR #178 ověřeno jako sloučené. Větev `feat/mail-workflow-reminders` založena
+z čerstvě načteného `origin/main` (`adface6`), bez závislosti na otevřeném PR.
+Zadavatel před implementací schválil obchodní pravidla i konkrétní hromadné
+SQL dotazy bez N+1:
+
+- Dosavadní konverzace jsou Vyřízeno. Nová relevantní příchozí zpráva od pevné
+  aktivace etapy 3 včetně nastaví Čeká na naši odpověď, znovu otevře vyřízenou
+  konverzaci a zruší její odložení. Používá INTERNALDATE, při absenci datum zprávy.
+  Starší dodatečný import, kopie a backfill stav znovu nenastavují. Odchozí import
+  stav nemění; Čekáme na hosta je ruční volba. Nepřečtenost zůstává nezávislá.
+- Připomenutí zachová pracovní stav, do termínu odloží konverzaci z čekající práce
+  a po termínu ji vrátí do jejího stavu a filtru Připomenutí. Lze změnit i zrušit;
+  Vyřízeno je zruší. Zadání a zobrazení jsou Europe/Prague, uložení UTC. PostgreSQL
+  převod odmítá neexistující i dvojznačný čas při změnách letního času.
+- Splatnost je odvozená z jediného uloženého termínu přímo v SQL. Není doručovací
+  worker ani další záznam připomenutí, takže retry/restart nemá co duplikovat.
+  Splatné připomenutí zůstane viditelné do explicitní změny nebo nové příchozí
+  zprávy. Otevřené přehledy se obnovují přibližně po 3 sekundách i bez IMAP běhu.
+- Sloučení ruční i automatické zachová prioritně Čeká na naši odpověď, potom
+  Čekáme na hosta, potom Vyřízeno, s nejbližším připomenutím aktivních vláken.
+  Pokud je některé aktivní vlákno bez odložení, výsledek se neodloží. Rozdělení
+  kopíruje stav i termín a zachovává je původnímu vláknu. Prázdné a pouze
+  irelevantní konverzace nevytvářejí práci a nepřispívají ke sloučenému stavu.
+
+Migrace `20261202234000_add_conversation_workflow.exs` aditivně přidává stav,
+termín, čas a původ poslední změny ke konverzaci, index a databázové omezení stavů,
+samostatnou pevnou aktivaci a příznak prvního zpracování logické zprávy.
+Dosavadní zprávy označí jako již zpracované, stav existujících konverzací je
+Vyřízeno s časem aktivace. Spustit před novou aplikací. Bez nových env proměnných,
+závislostí nebo Oban front. Původní aktivace lokální nepřečtenosti se nemění.
+
+Kontext serializuje změny stejným transakčním zámkem jako seskupování/import.
+Záznam poslední změny rozlišuje obsluhu za PINem, příchozí zprávu, počáteční
+import, migraci a opravy seskupení; nepředstírá individuální účet ani úplný audit.
+Ruční akce ověřují relevantní zprávu ve zvoleném rozsahu. Stav platí pro celou
+konverzaci i při pohledu jen na část zpráv pobytu.
+
+Přehled vláken má filtr práce, kompaktní stav a termín v řádku a rozbalení
+Vyřízení pro ruční změny a připomenutí. Hlavní přehled a seznam rezervací mají
+ve stávajícím malém řádku ikonové počty čekající práce, odložení a připomenutí
+s odkazy a přístupnými popisky. Globální počty stále používají jeden agregační
+dotaz nad relevantními logickými zprávami a unikátními konverzacemi; přehled
+vláken jeden stránkovaný agregovaný dotaz s JOINem na stav. Žádné dotazy v cyklu
+vykreslování ani propojení s výskyty. Čtení IMAP ani přiřazení se nerozšiřuje.
+
+Doplněny kontextové testy cutoffu, stavů nezávislých na čtení, znovuotevření,
+opakovaného zpracování, připomenutí a splatnosti bez workeru, změny/zrušení,
+irelevance, sloučení/rozdělení, pražského zimního/letního času a přechodů DST,
+a konstantního počtu dotazů pro 1 a 23 konverzací. Rozšířen test synchronizace
+s kopií a změnou UIDVALIDITY o zachování vyřízení a historický cutoff.
+LiveView test pokrývá ruční stav, odložení a zrušení přes filtry; přidána chráněná
+cesta připomenutí do testu PINu.
+
+Skutečně provedeno: doplnění zamčených závislostí pomocí `MIX_ENV=test mix deps.get`
+(beze změny mix.lock), kompilace `MIX_ENV=test mix compile --warnings-as-errors`,
+formátování změněných souborů, celoprojektové `MIX_ENV=test mix format --check-formatted`
+a `git diff --check` na Elixir 1.20.4 / OTP 29.1. Lokální testy ani migrace nad
+běžící DB nebyly spuštěny podle výchozího režimu AGENTS.md; jejich výsledek
+neprohlašujeme za ověřený. Skutečná schránka, odesílání a interaktivní prohlížeč
+nebyly použity. Na CI se nečeká a jeho stav se neprochází; ověří zadavatel.
+
+### Oprava okamžitého odfiltrování otevřené zprávy v PR #179
+
+Na výslovnou žádost zadavatele zkontrolován log selhaného jobu
+`143822996900` nad původní revizí PR `c57dacb`. Z 1424 testů selhal jediný:
+po otevření zprávy ve filtru nepřečtených zmizel právě zpřístupněný text.
+Nový refresh token obsahoval počty pošty i aktuální čas; čtecí akce přes
+`:mail_changed` proto okamžitě vyvolala opětovné načtení filtrovaného seznamu.
+Přečtená zpráva už filtrem neprošla.
+
+Refresh token nyní používá stav synchronizace a explicitní revizi posouvanou
+jen při pravidelném `:refresh_mail`. Čtecí akce ihned aktualizuje souhrn, ale
+otevřený text ponechá do dalšího tiku. Tik dál obnovuje seznamy a vrací splatné
+konverzace do pozornosti i bez změny IMAP. Nevznikají nové dotazy ani N+1.
+Doplněno regresní ověření obou kroků a návratu připomenutí na tiku. Formulář
+filtru má stabilní ID, čímž se odstranilo související varování LiveView.
+
+Skutečné ověření opravy: **51 cílených testů prošlo** v souborech
+`correspondence_live_test.exs`, `correspondence_workflow_test.exs`,
+`correspondence_threading_test.exs`, `correspondence_sync_test.exs` a
+`dashboard_live_test.exs`. Spuštěny přes `PGUSER=elixir PGPASSWORD='' mix test …`
+na izolovaném PostgreSQL 17 v kontejneru; příprava čisté testovací databáze
+úspěšně aplikovala migrace včetně etapy 3. Prošla kompilace s kontrolou varování,
+formátování změněných souborů, celoprojektový formatter a `git diff --check`
+na připnutém toolchainu. Tímto jsou doplněny původní limity lokálního ověření
+uvedené výše. Bez změny migrace nebo konfigurace, bez skutečné schránky
+nebo odesílání. Celá sada nebyla lokálně spuštěna; na nový běh CI se nečeká.

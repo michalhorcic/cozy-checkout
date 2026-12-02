@@ -39,6 +39,8 @@ defmodule CozyCheckout.Correspondence.Threading do
       |> Repo.update!()
 
     unless conversation.manual, do: reconcile(message)
+    final = Repo.get!(Message, id)
+    CozyCheckout.Correspondence.Workflow.initialize!(final)
     Repo.get!(Message, id)
   end
 
@@ -107,6 +109,9 @@ defmodule CozyCheckout.Correspondence.Threading do
             do: parent || List.first(children) || message.conversation_id,
             else: hd(manual).id
 
+        if Enum.any?(ids, &(&1 != target)),
+          do: CozyCheckout.Correspondence.Workflow.combine!(ids, target)
+
         Repo.update_all(
           from(m in Message, where: m.conversation_id in ^ids and m.conversation_id != ^target),
           set: [conversation_id: target, updated_at: DateTime.utc_now()]
@@ -133,7 +138,17 @@ defmodule CozyCheckout.Correspondence.Threading do
            ) == 1 do
           {:ok, expected_conversation}
         else
-          target = Repo.insert!(%Conversation{manual: true})
+          original = Repo.get!(Conversation, expected_conversation)
+
+          target =
+            Repo.insert!(%Conversation{
+              manual: true,
+              work_state: original.work_state,
+              remind_at: original.remind_at,
+              work_source: "thread_split",
+              work_changed_at: DateTime.utc_now()
+            })
+
           Repo.update!(Ecto.Changeset.change(message, conversation_id: target.id))
           {:ok, target.id}
         end
@@ -146,6 +161,7 @@ defmodule CozyCheckout.Correspondence.Threading do
       lock!()
       Repo.get!(Conversation, source)
       Repo.get!(Conversation, target)
+      CozyCheckout.Correspondence.Workflow.combine!([source, target], target)
 
       Repo.update_all(from(c in Conversation, where: c.id in ^[source, target]),
         set: [manual: true, updated_at: DateTime.utc_now()]
