@@ -5,6 +5,10 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [E-mailová komunikace u rezervace](2026-12-02-emailova-komunikace-u-rezervace.md)
+  — **návrh**. Časová osa příchozí a odchozí pošty, synchronizace schránky
+  a opravitelná přiřazení. Návrhy a souhrny přes AI navazují po pilotu.
+
 - [Produktové kartičky a společné ilustrace v POS](2026-12-02-produktove-karticky-a-ilustrace-pos.md)
   — **implementováno; čeká na CI a provozní pilot**; dynamické produkty,
   uložené ilustrace přes OpenAI, shoda kartiček s POS a tisk 100 × 140 mm.
