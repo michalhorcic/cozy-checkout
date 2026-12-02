@@ -323,7 +323,7 @@ Požadavek AGENTS.md na souhlas s řešením N+1 je výslovně uveden výše.
 - Ověření API a knihoven: aktuální Context7 dokumentace Phoenix LiveView,
   Ecto, Req, Oban a [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate),
   doplněná zdrojovým kódem nainstalovaného ChromicPDF a Req.
-  Výchozí model je `gpt-image-1.5`, JPEG 1024 × 1024, kvalita medium;
+  Původní výchozí model v kódu je `gpt-image-1.5`, JPEG 1024 × 1024, kvalita medium;
   model/kvalita jsou samostatně konfigurovatelné. API klíč ani placené
   generování se automatickými kontrolami neověřovaly.
 - Přidány regresní testy domény, souběhu, chyb Req.Test, ukládání, uploadu,
@@ -340,3 +340,14 @@ Požadavek AGENTS.md na souhlas s řešením N+1 je výslovně uveden výše.
 - Zbývá po CI: pilot tří aktuálních produktů (včetně zaměnitelných nápojů),
   ověření klíče/modelu a kvality ilustrací, tablet, tisk 100 % a okraje tiskárny.
   Export není potvrzením fyzického tisku. Podmínka dokončení 11 zůstává otevřená.
+
+### Provozní doplnění 02.12. 2026: obrazový model
+
+Uživatel nahlásil HTTP 400. Stránka konkrétního modelu následně potvrdila,
+že `gpt-image-1.5` byl ukončen dne 01.12. 2026, přestože jej obecný API
+seznam ještě obsahoval. Po explicitním nastavení
+`PRODUCT_IMAGES_OPENAI_MODEL=gpt-image-2.6-sunburst`, restartu aplikace
+a spuštění nového generování uživatel potvrdil funkčnost. Původní fallback
+v kódu se touto dokumentační úpravou nemění. Postup a zdroje jsou zapsány
+v [popisu funkce](../features/POS_SYSTEM.md#model-a-řešení-chyby-http-400).
+Toto potvrzení nenahrazuje celý pilot tří produktů, tabletu a fyzického tisku.

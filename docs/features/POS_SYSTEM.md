@@ -94,10 +94,35 @@ zůstanou použitelné. Skrytí a soft delete obrázek nemažou.
 
 - `PRODUCT_IMAGES_ENABLED=true` zapne generování; výchozí je `false`.
 - `OPENAI_API_KEY` zůstává serverovým tajemstvím sdíleným s ostatními integracemi.
-- `PRODUCT_IMAGES_OPENAI_MODEL` je samostatný obrazový model, výchozí
-  `gpt-image-1.5`; přístup konkrétního klíče ověřte v pilotu.
+- `PRODUCT_IMAGES_OPENAI_MODEL` je samostatný obrazový model. Nastavte jej
+  výslovně na `gpt-image-2.6-sunburst` (funkčnost potvrdil uživatel
+  dne 02.12. 2026). Nespoléhejte na původní výchozí `gpt-image-1.5`.
 - `PRODUCT_IMAGES_OPENAI_QUALITY` má výchozí `medium`; používejte kvalitu
   podporovanou zvoleným modelem.
+
+#### Model a řešení chyby HTTP 400
+
+Model `gpt-image-1.5` existoval, ale OpenAI jej spolu se snapshotem
+`gpt-image-1.5-2025-12-16` ukončilo dne **01.12. 2026**. Původní kód jej
+stále používá jako výchozí hodnotu, proto je potřeba explicitní konfigurace:
+
+```env
+PRODUCT_IMAGES_OPENAI_MODEL=gpt-image-2.6-sunburst
+```
+
+Po změně proměnné restartujte aplikaci a tlačítkem spusťte **nové generování**.
+Již zařazené požadavky mají model uložený ve snapshotu; změna prostředí je
+nepřepíše. Uživatel po této změně potvrdil úspěšné generování. Samotné HTTP 400
+neprokazuje chybný API klíč; může znamenat odmítnutý model nebo parametr.
+Současná aplikace nezobrazuje tělo chyby OpenAI, takže jiné příčiny nelze
+rozlišit pouze podle statusu.
+
+Při příští změně modelu ověřte jeho dostupnost přímo na stránce konkrétního
+modelu a v přehledu ukončení podpory; obecný API seznam může obsahovat
+historické identifikátory. Zdroje:
+[ukončený GPT Image 1.5](https://developers.openai.com/api/docs/models/gpt-image-1.5),
+[GPT-Image-2.6 Sunburst](https://developers.openai.com/api/docs/models/gpt-image-2.6-sunburst),
+[ukončení podpory modelů](https://developers.openai.com/api/docs/deprecations).
 
 Klient používá Images API `POST /v1/images/generations`, jeden JPEG 1024 × 1024,
 bez automatických HTTP retry nebo přesměrování. Oban fronta `product_images`
