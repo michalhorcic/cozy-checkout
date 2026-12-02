@@ -370,3 +370,48 @@ dostupný ve správné UIDVALIDITY, doplní se hlavičky nebo se zpráva úspě�
 UID v nové generaci schránky nelze takto zpětně identifikovat. Stavový přehled dál
 používá stejné tři hromadné SQL dotazy, bez nových dotazů pro jednotlivé chyby.
 Bez nových proměnných prostředí; migraci spustit před nasazením aplikace.
+
+## Vyřízení konverzací a připomenutí
+
+Migrace `20261202234000_add_conversation_workflow.exs` přidává sdílený stav
+konverzace **Čeká na naši odpověď / Čekáme na hosta / Vyřízeno**, termín připomenutí,
+čas a původ posledního rozhodnutí. Spustit před novou aplikací; žádná nová env
+proměnná ani další Oban fronta. Dosavadní konverzace začnou jako Vyřízeno.
+Přečtenost zůstává samostatná na zprávách a její dosavadní aktivace se nemění.
+
+Migrace jednou uloží samostatný pevný okamžik aktivace vyřizování. Nová logická
+příchozí zpráva s INTERNALDATE od tohoto okamžiku včetně (při jeho absenci datum
+zprávy) nastaví Čeká na naši odpověď a zruší připomenutí, také u vyřízeného vlákna.
+Starší dodatečně importovaná historie, deduplikované kopie, nová UIDVALIDITY ani
+backfill toto pravidlo znovu nespustí. Odchozí import stav nemění; Čekáme na hosta
+nastaví obsluha ručně. Irelevantní zprávy se do práce ani připomenutí nepočítají;
+prázdná konverzace nebo konverzace jen s irelevantní poštou nevytváří práci.
+
+U řádku konverzace rozbalte **Vyřízení**. Stav platí pro celou konverzaci i tehdy,
+když detail pobytu zobrazuje jen část jejích zpráv. Připomenutí lze nastavit u
+nevyřízené konverzace, změnit zadáním nového termínu nebo explicitně zrušit.
+Zadává i zobrazuje se Europe/Prague; neexistující a dvojznačné časy při změně
+letního času aplikace odmítne. Uložení vyžaduje budoucí čas. Vyřízení připomenutí
+zruší. Původ `manual_admin_pin` znamená obsluhu za společným PINem, nikoli identitu
+konkrétního pracovníka. Uchovává se poslední rozhodnutí, nejde o úplný audit.
+
+Odložení zachová pracovní stav, ale do termínu vyloučí konverzaci z počtů a filtrů
+čekající práce. Zůstává dostupná v **Vše** a **Odložené**. Po termínu se objeví zpět
+ve svém stavu a ve filtru **Připomenutí**, dokud obsluha termín nezruší, nezmění
+nebo konverzaci nevyřídí; nová příchozí zpráva jej rovněž zruší. Jde o návrat do
+pozornosti v administraci, neposílá se další e-mail ani systémová notifikace.
+Termín v databázi je jediná autorita: splatnost vyhodnocují dotazy i po restartu,
+bez závislosti na workeru a bez vytváření dalších záznamů při retry. Otevřený
+přehled obnovuje stavy a splatnost přibližně po 3 sekundách.
+
+Sloučení, včetně automatického propojení hlavičkami, zachová nejvyšší prioritu:
+Čeká na naši odpověď, potom Čekáme na hosta, potom Vyřízeno. U aktivních konverzací
+zachová nejbližší připomenutí; pokud některá aktivní konverzace nemá odložení,
+výsledek se neodloží. Splatné připomenutí zůstává splatné. Rozdělení kopíruje stav
+a termín do nového vlákna a ponechá je i původnímu. Prázdné a pouze irelevantní
+konverzace se při spojování stavů ignorují. Přiřazení a hranice zpráv se nemění.
+
+Globální souhrn stále tvoří jeden SQL dotaz, nyní s počty unikátních relevantních
+konverzací podle stavu, odložení a připomenutí. Seznam vláken používá stejný jediný
+stránkovaný agregovaný dotaz doplněný o stav a filtr; žádné dotazy na jednotlivé
+řádky. Kompaktní odkazy v nadpisech mají počty, nápovědu a přístupné popisky.

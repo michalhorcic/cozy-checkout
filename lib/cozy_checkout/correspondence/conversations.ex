@@ -8,7 +8,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
   def scope(:all), do: "all"
   def scope(id), do: id
 
-  def list(booking_id, page \\ 1, search \\ "", unread \\ false) do
+  def list(booking_id, page \\ 1, search \\ "", unread \\ false, work_filter \\ "all") do
     result =
       Repo.query!(
         """
@@ -38,7 +38,13 @@ defmodule CozyCheckout.Correspondence.Conversations do
               OR to_char(timezone('Europe/Prague', m.sent_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') ILIKE $2)
           )
         ), page AS (
-          SELECT * FROM summaries ORDER BY last_at DESC, conversation_id DESC LIMIT 21 OFFSET $4
+          SELECT s.*, c.work_state, c.remind_at, c.work_changed_at, c.work_source
+          FROM summaries s JOIN correspondence_conversations c ON c.id = s.conversation_id
+          WHERE ($5 = 'all'
+            OR ($5 IN ('needs_reply', 'waiting_guest', 'done') AND c.work_state = $5 AND (c.remind_at IS NULL OR c.remind_at <= timezone('UTC', now())))
+            OR ($5 = 'snoozed' AND c.remind_at > timezone('UTC', now()))
+            OR ($5 = 'due' AND c.remind_at <= timezone('UTC', now())))
+          ORDER BY last_at DESC, conversation_id DESC LIMIT 21 OFFSET $4
         ), participants AS (
           SELECT m.conversation_id, (array_agg(DISTINCT person->>'address'))[1:30] AS addresses
           FROM visible m JOIN page p USING (conversation_id)
@@ -47,11 +53,19 @@ defmodule CozyCheckout.Correspondence.Conversations do
         )
         SELECT p.conversation_id::text, p.total, p.unread,
           timezone('Europe/Prague', p.last_at AT TIME ZONE 'UTC'), p.subject, p.preview,
-          p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors
+          p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors, p.work_state, p.remind_at, p.work_changed_at, p.work_source,
+          timezone('Europe/Prague', p.remind_at AT TIME ZONE 'UTC'),
+          timezone('Europe/Prague', p.work_changed_at AT TIME ZONE 'UTC')
         FROM page p LEFT JOIN participants USING (conversation_id)
         ORDER BY p.last_at DESC, p.conversation_id DESC
         """,
-        [scope(booking_id), "%#{String.trim(search)}%", unread, (max(page, 1) - 1) * 20]
+        [
+          scope(booking_id),
+          "%#{String.trim(search)}%",
+          unread,
+          (max(page, 1) - 1) * 20,
+          work_filter
+        ]
       )
 
     entries =
@@ -66,7 +80,13 @@ defmodule CozyCheckout.Correspondence.Conversations do
                                  ambiguous,
                                  participants,
                                  pending_headers,
-                                 header_errors
+                                 header_errors,
+                                 state,
+                                 reminder,
+                                 changed_at,
+                                 source,
+                                 reminder_local,
+                                 changed_local
                                ] ->
         %{
           id: id,
@@ -79,12 +99,21 @@ defmodule CozyCheckout.Correspondence.Conversations do
           ambiguous: ambiguous,
           participants: participants,
           pending_headers: pending_headers,
-          header_errors: header_errors
+          header_errors: header_errors,
+          work_state: state,
+          remind_at: utc(reminder),
+          work_changed_at: utc(changed_at),
+          remind_local: reminder_local,
+          changed_local: changed_local,
+          work_source: source
         }
       end)
 
     %{entries: Enum.take(entries, 20), has_more: length(entries) > 20}
   end
+
+  defp utc(nil), do: nil
+  defp utc(value), do: DateTime.from_naive!(value, "Etc/UTC")
 
   def first_unread_page(conversation, booking_id) do
     %{rows: [[page]]} =

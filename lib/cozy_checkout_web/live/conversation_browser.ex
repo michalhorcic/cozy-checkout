@@ -1,13 +1,23 @@
 defmodule CozyCheckoutWeb.ConversationBrowser do
   use CozyCheckoutWeb, :live_component
-  alias CozyCheckout.Correspondence.{Conversations, Threading}
+  alias CozyCheckout.Correspondence.{Conversations, Threading, Workflow}
 
   @impl true
   def update(%{reload: true}, socket), do: {:ok, load(socket)}
 
   def update(assigns, socket) do
+    incoming_filter = Map.get(assigns, :work_filter, "all")
+
+    filter =
+      if socket.assigns[:incoming_filter] == incoming_filter,
+        do: socket.assigns[:work_filter] || incoming_filter,
+        else: incoming_filter
+
+    assigns = Map.merge(assigns, %{incoming_filter: incoming_filter, work_filter: filter})
+
     reset? =
-      socket.assigns[:booking_id] != assigns.booking_id or
+      socket.assigns[:work_filter] != assigns.work_filter or
+        socket.assigns[:booking_id] != assigns.booking_id or
         socket.assigns[:unread_only] != assigns.unread_only or !socket.assigns[:loaded]
 
     socket = assign(socket, assigns)
@@ -16,6 +26,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
       if reset?,
         do:
           assign(socket,
+            work_error: nil,
             loaded: true,
             page: 1,
             search: "",
@@ -35,7 +46,8 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           socket.assigns.booking_id,
           socket.assigns.page,
           socket.assigns.search,
-          socket.assigns.unread_only
+          socket.assigns.unread_only,
+          socket.assigns.work_filter
         ),
       revision: System.unique_integer([:positive])
     )
@@ -106,11 +118,71 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
     end
   end
 
+  def handle_event("work-filter", %{"work" => filter}, socket) do
+    {:noreply, socket |> assign(work_filter: filter, page: 1) |> load()}
+  end
+
+  def handle_event("work-state", %{"conversation" => id, "state" => state}, socket),
+    do: change_work(socket, id, %{work_state: state})
+
+  def handle_event("cancel-reminder", %{"id" => id}, socket),
+    do: change_work(socket, id, %{remind_at: nil})
+
+  def handle_event("reminder", %{"conversation" => id, "at" => value}, socket) do
+    case Workflow.parse_local(value) do
+      {:ok, at} ->
+        change_work(socket, id, %{remind_at: at})
+
+      _ ->
+        {:noreply,
+         assign(socket, work_error: "Neplatný nebo nejednoznačný pražský čas. Zvolte jiný čas.")}
+    end
+  end
+
+  defp change_work(socket, id, attrs) do
+    result = Workflow.change(id, socket.assigns.booking_id, attrs)
+    send(self(), :mail_changed)
+
+    error =
+      if match?({:ok, _}, result),
+        do: nil,
+        else: "Změnu nelze uložit. Připomenutí vyžaduje budoucí čas a nevyřízený stav."
+
+    {:noreply, socket |> assign(work_error: error) |> load()}
+  end
+
+  defp reminder_label(at, local) do
+    if DateTime.compare(at, DateTime.utc_now()) == :gt,
+      do: "Odloženo do " <> Workflow.local(local),
+      else: "Připomenutí: " <> Workflow.local(local)
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
     <section id={@id} class="space-y-4 my-4">
-      <h3 class="font-semibold">Konverzace</h3>
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="font-semibold">Konverzace</h3>
+        <form phx-change="work-filter" phx-target={@myself}>
+          <label class="text-xs">
+            Stav práce
+            <select name="work" class="select select-sm" aria-label="Filtr stavu práce">
+              <option
+                :for={
+                  {label, value} <-
+                    [{"Vše", "all"}] ++
+                      Workflow.states() ++ [{"Odložené", "snoozed"}, {"Připomenutí", "due"}]
+                }
+                value={value}
+                selected={@work_filter == value}
+              >
+                {label}
+              </option>
+            </select>
+          </label>
+        </form>
+      </div>
+      <p :if={@work_error} role="alert" class="text-error text-sm">{@work_error}</p>
       <form id={@id <> "-search"} phx-change="thread-search" phx-target={@myself}>
         <.input
           name="search"
@@ -136,7 +208,65 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           <span>{Calendar.strftime(thread.last_at, "%d.%m. %Y %H:%M")} (Praha)</span>
         </div>
         <p class="text-sm break-words">{Enum.join(thread.participants, ", ")}</p>
-        <p class="text-sm">Zpráv: {thread.total} · Nepřečtených: {thread.unread}</p>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <span>Zpráv: {thread.total} · Nepřečtených: {thread.unread}</span>
+          <span title={"Poslední změna: #{Workflow.local(thread.changed_local)} · Původ: #{Workflow.source_label(thread.work_source)}"}>{Workflow.label(
+            thread.work_state
+          )}</span>
+          <span :if={thread.remind_at}>{reminder_label(thread.remind_at, thread.remind_local)} (Praha)</span>
+          <details>
+            <summary
+              class="cursor-pointer link"
+              aria-label={"Změnit stav a připomenutí: #{thread.subject}"}
+            >
+              Vyřízení
+            </summary>
+            <p>
+              Společné pro obsluhu a celou konverzaci, nezávislé na přečtenosti. Nová příchozí pošta znovu otevře a zruší odložení.
+            </p>
+            <form id={"work-state-#{thread.id}"} phx-change="work-state" phx-target={@myself}>
+              <input type="hidden" name="conversation" value={thread.id} />
+              <.input
+                type="select"
+                id={"state-#{thread.id}"}
+                name="state"
+                label="Stav vyřízení"
+                value={thread.work_state}
+                options={Workflow.states()}
+              />
+            </form>
+            <form
+              :if={thread.work_state != "done"}
+              id={"reminder-#{thread.id}"}
+              phx-submit="reminder"
+              phx-target={@myself}
+            >
+              <input type="hidden" name="conversation" value={thread.id} />
+              <.input
+                type="datetime-local"
+                id={"reminder-at-#{thread.id}"}
+                name="at"
+                value=""
+                label="Připomenout později (Europe/Prague)"
+                required
+              />
+              <button class="btn btn-xs" type="submit">Uložit / změnit připomenutí</button>
+            </form>
+            <button
+              :if={thread.remind_at}
+              type="button"
+              class="btn btn-xs"
+              phx-click="cancel-reminder"
+              phx-value-id={thread.id}
+              phx-target={@myself}
+            >Zrušit připomenutí</button>
+            <p>
+              Poslední změna: {Workflow.local(thread.changed_local)} · Původ: {Workflow.source_label(
+                thread.work_source
+              )}. PIN nerozlišuje jednotlivé pracovníky.
+            </p>
+          </details>
+        </div>
         <p :if={length(thread.booking_ids) > 1} class="text-warning-dark">
           Konverzace zahrnuje více pobytů ({length(thread.booking_ids)}). Přiřazení je u jednotlivých zpráv.
         </p>

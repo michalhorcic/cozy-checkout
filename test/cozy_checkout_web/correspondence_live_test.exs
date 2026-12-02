@@ -37,6 +37,34 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "shared work controls, reminders and filters are available behind admin PIN", %{conn: conn} do
+    {:ok, message} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "school@example.com"},
+        recipients: [%{"address" => "house@example.com"}],
+        subject: "Work to handle",
+        text_body: "Please reply"
+      })
+
+    id = message.conversation_id
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&work=needs_reply")
+    assert has_element?(view, "#thread-#{id}", "Čeká na naši odpověď")
+    view |> form("#work-state-#{id}", %{state: "waiting_guest"}) |> render_change()
+    refute has_element?(view, "#thread-#{id}")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&work=waiting_guest")
+    assert has_element?(view, "#thread-#{id}", "Čekáme na hosta")
+    view |> form("#reminder-#{id}", %{at: "2099-01-15T10:00"}) |> render_submit()
+    refute has_element?(view, "#thread-#{id}")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&work=snoozed")
+    assert has_element?(view, "#thread-#{id}", "15.01. 2099 10:00")
+    view |> element("#thread-#{id} button", "Zrušit připomenutí") |> render_click()
+    refute has_element?(view, "#thread-#{id}")
+    assert Repo.get!(CozyCheckout.Correspondence.Conversation, id).remind_at == nil
+    assert Repo.get!(Message, message.id).unread
+  end
+
   test "imports both folders, reads mail and allows manual refresh in admin", %{conn: conn} do
     config = Application.get_env(:cozy_checkout, :mailbox_sync)
     adapter = Application.get_env(:cozy_checkout, :imap_adapter)
@@ -491,6 +519,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     for path <- [
           "/admin/correspondence",
           "/admin/correspondence?scope=all&unread=true",
+          "/admin/correspondence?scope=all&work=due",
           "/admin",
           "/admin/bookings",
           "/admin/bookings/#{booking.id}"
@@ -543,7 +572,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     for mail <- [incoming, other, ignored], do: Correspondence.set_unread(mail.id, nil, true)
     Correspondence.mark_irrelevant(ignored.id)
     Correspondence.assign_message(incoming.id, first.id)
-    assert Correspondence.mail_counts() == %{unread: 2, unassigned: 2}
+
+    assert Map.take(Correspondence.mail_counts(), [:unread, :unassigned]) == %{
+             unread: 2,
+             unassigned: 2
+           }
+
     assert {counts, 1} = query_count(fn -> Correspondence.unread_counts([first.id]) end)
     assert counts == %{first.id => 1}
 

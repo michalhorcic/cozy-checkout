@@ -4,6 +4,7 @@ defmodule CozyCheckout.Correspondence.Message do
 
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "correspondence_messages" do
+    field :work_initialized, :boolean, default: false
     belongs_to :conversation, CozyCheckout.Correspondence.Conversation, type: :binary_id
     field :normalized_message_id, :string
     field :in_reply_to, {:array, :string}, default: []
