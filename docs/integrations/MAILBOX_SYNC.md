@@ -1,0 +1,96 @@
+# Čtení e-mailové schránky
+
+Lokální korespondence používá jednu schránku a dvě explicitně povolené složky. Import
+neodesílá zprávy, neoznačuje je jako přečtené, nepřesouvá je a nemaže je. Odpovědi se
+dál píší v e-mailovém klientu. Automatické přiřazování k rezervacím zatím není zapnuté;
+nové zprávy najdete v administraci na `/admin/correspondence` a přiřadíte ručně.
+
+## Konfigurace v Coolify
+
+Funkce je ve výchozím stavu vypnutá. Přidejte tyto proměnné prostředí a restartujte aplikaci:
+
+| Proměnná | Význam |
+| --- | --- |
+| `MAILBOX_SYNC_ENABLED` | `true` pro zapnutí, jinak vypnuto |
+| `MAILBOX_IMAP_HOST` | Hostitel IMAP serveru |
+| `MAILBOX_IMAP_PORT` | Implicitní TLS, výchozí `993`; STARTTLS není podporovaný |
+| `MAILBOX_IMAP_USERNAME` | Přihlašovací jméno |
+| `MAILBOX_IMAP_PASSWORD` | Heslo / heslo aplikace, uložit jako secret |
+| `MAILBOX_ACCOUNT_ID` | Stabilní místní označení účtu, výchozí `primary`; při přechodu na jinou schránku změnit |
+| `MAILBOX_INBOX_FOLDER` | Přesný název složky příchozí pošty na serveru |
+| `MAILBOX_SENT_FOLDER` | Přesný název složky odeslané pošty; musí být jiný než příchozí |
+| `MAILBOX_IMPORT_SINCE` | Povinné pevné datum `YYYY-MM-DD`, nikoli datum v budoucnosti |
+
+Bez úplné a platné konfigurace se schránka nečte. TLS ověřuje certifikát a název
+serveru proti systémovým CA; není dostupná volba pro vypnutí ověření. Názvy složek
+se posílají jako IMAP quoted strings. Pro ne-ASCII názvy použijte serverový název
+v IMAP modified UTF-7; automatické vyhledávání a převod názvů není v této etapě.
+Připojení používá LOGIN přes TLS; OAuth není součástí tohoto adaptéru.
+
+`MAILBOX_IMPORT_SINCE` je včetně zadaného dne podle IMAP `SINCE`, tedy podle
+serverového INTERNALDATE, nikoli hlavičky Date. Rozsah se s časem neposouvá. Pro
+pilot vyberte výslovně krátkou historii. Změna data spustí nový průchod nastaveným
+rozsahem s deduplikací; dříve uložené zprávy tím nejsou smazané. Pokud nastavíte
+starší datum, získáte také starší zprávy. Časové okno pro automatické párování bude
+samostatné nastavení v další etapě a bude se vyhodnocovat vůči datu zprávy.
+
+## Spuštění a průběh
+
+1. Spusťte migrace včetně `20261202170000_add_mailbox_sync.exs`.
+2. Ověřte názvy složek a ukládání odeslaných zpráv z eM Clientu na server.
+3. Na testovacím účtu nastavte krátký rozsah, zapněte import a v administraci
+   klikněte na **Synchronizovat nyní**. Cron stejnou práci zařazuje každých 5 minut.
+4. **Obnovit stav** načte poslední úspěšnou dávku a případné chyby. Po dokončení
+   importu obnovte stránku, aby se načetl nový seznam zpráv.
+5. Otevřete příchozí zprávu i odpověď, přiřaďte je k testovací rezervaci a zkuste
+   zprávu přesunout i odpojit. Další import nesmí ruční rozhodnutí přepsat.
+
+Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvýše 500 UID.
+Nejde o počet po sobě jdoucích zpráv: UID mohou mít mezery. Po úspěšném uložení
+se pokračuje další dávkou; celá úloha má limit 2 minuty a nejvýše 5 pokusů, další
+pravidelný běh může navázat i po vyčerpání pokusů. Počáteční import se tedy může
+skládat z více dávek. Počet dotazů pro stavový přehled je konstantní, bez dotazu na
+každou složku či chybu; časová osa nadále používá jeden dotaz bez těl zpráv.
+
+Obsah, výskyt ve složce a kurzor se zapisují v jedné transakci. Databázový advisory
+lock chrání složku i mezi uzly aplikace. Při výpadku před commitem se dávka vrátí;
+opakování je idempotentní. Změna UIDVALIDITY obnoví průchod povoleným rozsahem.
+Výskyty staré generace zůstávají dohledatelné. Stejná zpráva v obou složkách se
+sloučí pouze při shodě otisku dekódovaných stabilních hlaviček, struktury a obsahu
+včetně příloh. Message-ID s odlišným obsahem zůstává samostatnou zprávou. Zprávy bez
+Message-ID používají stejný obsahový otisk. Směr lokální zprávy určí první uložený
+výskyt; u kopie ve druhé složce se existující směr nepřepisuje.
+
+## MIME a chyby
+
+Preferuje se text/plain, HTML se převádí na escapovaný prostý text bez stahování
+obrázků nebo odkazů. Podporované znakové sady: UTF-8/ASCII, ISO-8859-1/2 a
+Windows-1250/1252. Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
+originál RFC822 se do databáze neukládá. V UI je pouze informace o existenci příloh.
+Nepodporovaná znaková sada, poškozené MIME a neplatné základní hlavičky se zaevidují
+jako `invalid_mime`. Chybějící Date použije INTERNALDATE, pokud je validní; poškozená hlavička může skončit jako chyba MIME.
+
+Příliš velká nebo nečitelná zpráva se eviduje podle složky, UIDVALIDITY a UID bez
+obsahu; neblokuje další UID. Přehled nabízí nejvýše 30 posledních chyb a tlačítko
+**Zkusit znovu**. Po změně UIDVALIDITY se staré UID nesmí použít pro načtení z nové
+generace; takový pokus bezpečně selže a nový průchod případně vytvoří nový výskyt.
+Zpráva smazaná mezitím ze serveru zůstává jako `message_unavailable`.
+
+Při chybě připojení zkontrolujte konfiguraci, TLS a dostupnost serveru; poté úlohu
+opakujte z administrace nebo vyčkejte na cron. Job arguments neobsahují přihlašovací
+údaje. Provozní log obsahuje kategorii, ID složky, počet a kurzor, nikoli obsah
+zpráv, serverové odpovědi nebo hesla. Stav poslední úspěšné dávky v administraci
+je pro jednoznačnost označen UTC; datum zprávy se v časové ose zobrazuje v Praze.
+
+## Vypnutí a omezení
+
+Nastavte `MAILBOX_SYNC_ENABLED=false` a restartujte aplikaci. Další běhy nic nečtou;
+rozběhnutou úlohu lze zrušit v existujícím Oban dashboardu. Uložená korespondence
+zůstane dostupná jen za admin PINem. Mazání a retenční politiku lokálních kopií
+stanovte před produkčním pilotem, včetně přístupu k zálohám.
+
+Zatím není automatické párování, OpenAI, stahování příloh, odesílání odpovědí,
+OAuth ani podpora více účtů v jednom běhu. Produkční schránka nebyla při vývoji
+použita. Testy používají izolovaný adaptér a skriptovaný TLS transport; ověřují
+čtecí příkazy a nastavení ověření TLS, nikoli skutečné spojení s poskytovatelem.
+Před produkčním zapnutím je nutný pilot na izolované skutečné IMAP schránce.

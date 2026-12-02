@@ -8,6 +8,20 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
   alias CozyCheckout.Correspondence.{Assignment, Message}
   alias CozyCheckoutWeb.AdminAuth
 
+  defmodule ImportedAdapter do
+    def open(_, folder), do: {:ok, %{uid_validity: 11, folder: folder}}
+    def close(_), do: :ok
+
+    def fetch_batch(client, _, _, _, _) do
+      text = if client.folder == "INBOX", do: "Dotaz ze schránky", else: "Odpověď ze schránky"
+
+      raw =
+        "From: School <school@example.com>\r\nTo: house@example.com\r\nDate: Wed, 02 Dec 2026 12:00:00 +0000\r\nSubject: #{text}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n#{text}\r\n"
+
+      {:ok, %{entries: [%{uid: 1, raw: raw, internal_date: nil}], through: 1, more: false}}
+    end
+  end
+
   setup %{conn: conn} do
     previous = Application.get_env(:cozy_checkout, :admin_pin_hash)
     Application.put_env(:cozy_checkout, :admin_pin_hash, AdminAuth.hash_pin("482731"))
@@ -21,6 +35,61 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     {:ok,
      conn:
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
+  end
+
+  test "imports both folders, reads mail and allows manual refresh in admin", %{conn: conn} do
+    config = Application.get_env(:cozy_checkout, :mailbox_sync)
+    adapter = Application.get_env(:cozy_checkout, :imap_adapter)
+
+    Application.put_env(:cozy_checkout, :mailbox_sync,
+      enabled: true,
+      host: "imap.invalid",
+      port: 993,
+      username: "test",
+      password: "test-secret",
+      account: "test",
+      inbox: "INBOX",
+      sent: "Sent",
+      since: "2026-01-01"
+    )
+
+    Application.put_env(:cozy_checkout, :imap_adapter, ImportedAdapter)
+
+    on_exit(fn ->
+      if config,
+        do: Application.put_env(:cozy_checkout, :mailbox_sync, config),
+        else: Application.delete_env(:cozy_checkout, :mailbox_sync)
+
+      if adapter,
+        do: Application.put_env(:cozy_checkout, :imap_adapter, adapter),
+        else: Application.delete_env(:cozy_checkout, :imap_adapter)
+    end)
+
+    {:ok, opts} = CozyCheckout.Correspondence.Config.get()
+    assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "INBOX", "incoming")
+    assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "Sent", "outgoing")
+    booking = booking("Importovaná škola")
+    for message <- Repo.all(Message), do: Correspondence.assign_message(message.id, booking.id)
+    assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "INBOX", "incoming")
+    assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "Sent", "outgoing")
+    assert Enum.all?(Repo.all(Assignment), &(&1.booking_id == booking.id))
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}")
+
+    for message <- Repo.all(Message) do
+      assert view |> element("#message-#{message.id} button", "Číst zprávu") |> render_click() =~
+               message.text_body
+    end
+
+    {:ok, inbox, html} = live(conn, "/admin/correspondence")
+    assert html =~ "01.01. 2026"
+    refute html =~ "test-secret"
+    assert has_element?(inbox, "#mailbox-sync-status", "Import dokončen")
+    inbox |> element("button", "Synchronizovat nyní") |> render_click()
+
+    assert Repo.aggregate(
+             from(j in Oban.Job, where: j.worker == "CozyCheckout.Workers.MailboxSyncWorker"),
+             :count
+           ) == 2
   end
 
   test "reads both directions safely, moves a message, detaches and assigns it again", %{
@@ -43,7 +112,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert html =~ "Příchozí"
     assert html =~ "Odchozí"
     assert html =~ "škola@example.com"
-    assert html =~ "02.12.2026 13:00"
+    assert html =~ "02.12. 2026 13:00"
     refute html =~ "Příjezd v 10."
     assert has_element?(view, "#booking-email-history")
     assert has_element?(view, "#booking-email-history", "E-maily odeslané z aplikace")

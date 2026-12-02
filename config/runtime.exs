@@ -241,3 +241,19 @@ config :cozy_checkout, :product_images,
   api_key: System.get_env("OPENAI_API_KEY"),
   model: System.get_env("PRODUCT_IMAGES_OPENAI_MODEL", "gpt-image-1.5"),
   quality: System.get_env("PRODUCT_IMAGES_OPENAI_QUALITY", "medium")
+
+# Read-only mailbox import: requires explicit folders and an initial-history boundary.
+config :cozy_checkout, :mailbox_sync,
+  enabled: System.get_env("MAILBOX_SYNC_ENABLED", "false") == "true",
+  host: System.get_env("MAILBOX_IMAP_HOST"),
+  port:
+    (case Integer.parse(System.get_env("MAILBOX_IMAP_PORT", "993")) do
+       {port, ""} -> port
+       _ -> nil
+     end),
+  username: System.get_env("MAILBOX_IMAP_USERNAME"),
+  password: System.get_env("MAILBOX_IMAP_PASSWORD"),
+  account: System.get_env("MAILBOX_ACCOUNT_ID", "primary"),
+  inbox: System.get_env("MAILBOX_INBOX_FOLDER"),
+  sent: System.get_env("MAILBOX_SENT_FOLDER"),
+  since: System.get_env("MAILBOX_IMPORT_SINCE")

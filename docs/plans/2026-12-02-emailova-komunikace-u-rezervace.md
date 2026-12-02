@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: první implementační etapa připravena k ověření
+- Stav: lokální korespondence a IMAP synchronizace implementovány; integrační pilot čeká
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-02
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -73,9 +73,9 @@ Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené 
 ## Postup realizace
 
 - [x] Připravit datový model, indexy, kontext korespondence a testovací zprávy. Postavit časovou osu v existující sekci Komunikace a ruční přiřazení s testy oprávnění. Přehled nepřiřazených zpráv je součástí této etapy; automatické párování zůstává navazující prací.
-- [ ] Přidat IMAP adaptér a Oban synchronizaci. Ověřit MIME, opakování, obnovu po chybě a nedestruktivní čtení na testovací schránce. Při implementaci ověřit dokumentaci vybraného IMAP klienta a použité verze Phoenix/LiveView.
+- [ ] Přidat IMAP adaptér a Oban synchronizaci. **Implementováno a ověřeno testovacím adaptérem i skriptovaným TLS transportem v PR #174; pilot na skutečné izolované schránce zbývá.** MIME, opakování, obnovu po chybě a nedestruktivní příkazy pokrývají testy. API Obanu ověřeno přes Context7, MIME a charset knihovny podle oficiálního zdroje, IMAP/TLS podle RFC 9051 a dokumentace OTP SSL.
 - [ ] Přidat párovací pravidla a přehled nepřiřazených zpráv. Spustit pilot na známých vláknech nejdřív s ručním potvrzením návrhů, poté povolit jednoznačná pravidla. Zaznamenat chybné shody a podle nich upravit pravidla a testy.
-- [ ] Doplnit provozní dokumentaci, výchozí rozsah importu, signalizaci chyb, obnovu synchronizace a postup vypnutí.
+- [x] Doplnit provozní dokumentaci, explicitní rozsah importu, signalizaci chyb, obnovu synchronizace a postup vypnutí: [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Potvrzení retenční politiky a produkčních parametrů zůstává před pilotem.
 - [ ] Po pilotu rozhodnout o návrzích a souhrnech přes OpenAI API podle toho, kolik nejasných zpráv a dlouhých vláken reálně zbývá.
 
 ## Ověření a podmínky dokončení MVP
@@ -97,9 +97,23 @@ Nasadit aditivní databázovou migraci, zapnout funkci konfigurací a nejdřív 
 - Kontext `CozyCheckout.Correspondence` poskytuje uložení lokální zprávy, stránkování po 20 položkách stabilně podle času a ID, načtení textu a ruční opravu přiřazení. Výpis jedním SQL dotazem nevybírá tělo zprávy; místní čas počítá PostgreSQL pro `Europe/Prague`. Otevření textu používá samostatný dotaz omezený na danou rezervaci. Tento postup proti N+1 schválil zadavatel.
 - Detail rezervace obsahuje korespondenci v sekci Komunikace, původní historii odesílání a stavy zachovává odděleně. `/admin/correspondence` nabízí nepřiřazené zprávy a hledání podle adresy, předmětu a data `RRRR-MM-DD`. Rezervace se hledají podle jména či termínu s limitem 30 výsledků. Přesun i odpojení jsou dostupné u jednotlivé zprávy.
 - K novému přiřazení jsou povolené jen nesmazané rezervace ve stavu `upcoming` a `active` s nesmazaným hostem. Dokončené (uzavřené), zrušené a smazané rezervace nejsou kandidáty; omezení kontroluje také kontext při zápisu. Dříve přiřazená korespondence zůstává čitelná i po dokončení rezervace.
-- Text se vykresluje jako escapovaný prostý text; přílohy pouze jako informace. Obě stránky chrání existující admin PIN v routeru i při LiveView mountu. Zprávy se tímto PR neodesílají ani nenačítají ze schránky.
+- Text se vykresluje jako escapovaný prostý text; přílohy pouze jako informace. Obě stránky chrání existující admin PIN v routeru i při LiveView mountu. V první etapě se zprávy neodesílaly ani nenačítaly ze schránky; následující rozšíření stejného PR přidává IMAP čtení.
 - Testovací data vznikají výhradně v SQL sandboxu testu `test/cozy_checkout_web/correspondence_live_test.exs` přes `create_message/1`; nejsou produkčním seedem. Test pokrývá přečtení obou směrů, přesun do druhé rezervace, odpojení a opětovné přiřazení, HTML escapování, odmítnutí nepovolených rezervací a přístupu bez PINu, stránkování a konstantní počet SQL dotazů pro 1 a 22 zpráv.
 - Ověření: lokálně prošlo všech 10 testů v `correspondence_live_test.exs` a `guest_email_live_test.exs` na izolovaném PostgreSQL 17 (včetně aplikace migrací na čisté databázi). Použit Elixir 1.20.4 / OTP 29 dle `.tool-versions`. Prošla také projektová kontrola `MIX_ENV=test mix format --check-formatted` a `git diff --check`. Celou testovací sadu ponecháváme GitHub CI; její výsledek ověří zadavatel.
-- Není třeba nová konfigurace ani přístup k produkční schránce. Před nasazením spustit migraci. IMAP, zdrojové výskyty, synchronizační kurzory, deduplikace a automatické párování nejsou součástí této etapy; pro ně zatím nepřidáváme nevyužívané tabulky ani předstírané údaje o synchronizaci.
+- Není třeba nová konfigurace ani přístup k produkční schránce. Před nasazením spustit migraci. Toto platilo pro první commit; IMAP konfiguraci a další migraci doplňuje pokračování níže. Automatické párování zůstává navazující etapou.
 
-Následuje IMAP adaptér a Oban synchronizace na izolované testovací schránce: MIME, omezený import, idempotence, obnova po chybě a respektování uloženého ručního rozhodnutí včetně odpojení. Poté konzervativní párovací pravidla a provozní pilot. Souhrny a návrhy přes OpenAI API zůstávají další etapou.
+### Pokračování ve stejném PR #174 (2026-12-02)
+
+- Na žádost zadavatele doplněno IMAP čtení a Oban synchronizace do stejné větve. Aktuální `origin/main` zkontrolován, bez nových commitů proti základu.
+- Migrace `20261202170000_add_mailbox_sync.exs` přidává obsahový otisk a Message-ID k lokální zprávě, tabulky schránek/složek s kurzorem a zdrojové výskyty s unikátním klíčem složka/UIDVALIDITY/UID. Výskyty obsahují odkaz na zprávu nebo kategorii chyby bez obsahu. Změny jsou aditivní; původní ruční data a přiřazení zachováváme.
+- Čtecí IMAP adaptér nad OTP SSL používá implicitní TLS s ověřením certifikátu a hostitele, `EXAMINE`, `UID SEARCH`, `UID FETCH RFC822.SIZE INTERNALDATE` a `BODY.PEEK[]`. Neprovádí `SELECT`, `STORE`, přesuny, mazání ani zápis příznaků. Podporuje LOGIN přes TLS; STARTTLS a OAuth nikoli. Ne-ASCII názvy složek se konfigurují serverovým názvem v modified UTF-7.
+- Povinné pevné `MAILBOX_IMPORT_SINCE` nastavuje počátek historie podle serverového INTERNALDATE. Bez něj a úplné konfigurace se nic nenačítá. Změna data nebo UIDVALIDITY znovu projde povolený rozsah, s deduplikací. Rozsah není automaticky odvozen od dnešního dne ani od nejbližší rezervace.
+- Jedna dávka načítá nejvýše 20 zpráv do 2 MB, prohledává nejvýše 500 UID, úloha má limit 2 minuty. Cron každých 5 minut i ruční spuštění plánují stejné úlohy pro jednotlivé složky; oddělený plánovač nezablokuje druhou složku kvůli retry první. Obsah, výskyty a kurzor jsou ve stejné transakci; databázový advisory lock serializuje stejnou složku napříč uzly. Výpadek před commitem neposune kurzor.
+- Deduplikace porovnává otisk dekódovaných stabilních hlaviček, struktury i obsahu včetně příloh. Různý obsah se stejným Message-ID se nezahodí. Kopie v jiné složce nebo nové UIDVALIDITY využije původní místní zprávu; směr zachovává první výskyt. Synchronizace nevytváří ani nemění přiřazení k rezervaci, takže zachovává ruční přesun i odpojení.
+- MIME zpracovává `mail` 0.5.2, charset `codepagex` 0.3.0 s vlastním backendem ISO-8859-1/2 a Windows-1250/1252 a HTML entity `html_entities`. Preferuje text/plain, HTML se převádí na inertní prostý text. Originál ani přílohy se neukládají. Poškozené, nepodporované nebo příliš velké zprávy neblokují další UID; mají samostatnou možnost opakovaného načtení.
+- Admin přehled zobrazuje počátek historie, průběh, poslední úspěšnou dávku a nejvýše 30 posledních chyb. Stav načítá dvěma hromadnými dotazy bez N+1, bez per-row načítání. Časová osa zachovává dříve schválený dotaz bez těl zpráv. PIN chrání také nové akce.
+- Ověření: **24 cílených testů prošlo** v souborech `correspondence_sync_test.exs`, `correspondence_imap_test.exs`, `correspondence_live_test.exs` a `guest_email_live_test.exs`. Pokrytý je import obou složek a čtení v rezervaci, opakování a kopie, kolize/chybějící Message-ID, UIDVALIDITY, rollback uprostřed dávky, obnovení po síťové chybě, ruční odpojení, chyby MIME, limity, český/polský text i Windows-1250, HTML a přílohy, čtecí IMAP příkazy a nastavení TLS. Testovací PostgreSQL 17 zůstává izolovaný. Skutečné spojení s poskytovatelem nebylo provedeno; transportový test kontroluje nastavení TLS a protokol, nikoli síťový handshake.
+- Kontroly `MIX_ENV=test mix compile --warnings-as-errors`, `MIX_ENV=test mix format --check-formatted` a `git diff --check` prošly na připnutém toolchainu.
+- Provozní konfigurace, obnova a vypnutí jsou v [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Produkční schránka ani reálné odesílání nebyly použity. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+Následuje pilot na skutečné izolované IMAP schránce a ověření názvů složek eM Clientu. Poté konzervativní párovací pravidla s odděleným časovým oknem vůči datu zprávy a ochranou ručních rozhodnutí. Konkrétní počátek produkční historie a retenční politiku potvrdíme před zapnutím. Souhrny a návrhy přes OpenAI API zůstávají další etapou.

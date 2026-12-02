@@ -4,6 +4,8 @@ defmodule CozyCheckout.Correspondence.Message do
 
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "correspondence_messages" do
+    field :message_id_header, :string
+    field :content_fingerprint, :string
     field :direction, :string
     field :sent_at, :utc_datetime_usec
     field :sender, :map

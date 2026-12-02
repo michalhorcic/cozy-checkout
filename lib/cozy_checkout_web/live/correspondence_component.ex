@@ -124,7 +124,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         <p class="font-semibold">
           {if message.direction == "incoming", do: "Příchozí", else: "Odchozí"} · {Calendar.strftime(
             message.local_time,
-            "%d.%m.%Y %H:%M"
+            "%d.%m. %Y %H:%M"
           )} (Praha)
         </p>
         <p class="break-words">Od: {address(message.sender)}</p>
@@ -178,7 +178,9 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             phx-value-booking={booking.id}
             phx-target={@myself}
             class="btn btn-sm m-1"
-          >{booking.name} · {booking.check_in_date} – {booking.check_out_date}</button>
+          >{booking.name} · {Calendar.strftime(booking.check_in_date, "%d.%m. %Y")} – {if booking.check_out_date,
+            do: Calendar.strftime(booking.check_out_date, "%d.%m. %Y"),
+            else: "neuvedeno"}</button>
         </div>
       </article>
       <div class="flex gap-3 items-center">
