@@ -31,7 +31,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 26")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Nepřečtených: 1")
     refute has_element?(view, "pre")
-    view |> element("#thread-#{root.conversation_id} button") |> render_click()
+    view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
     assert has_element?(view, "#message-#{root.id}")
     refute has_element?(view, "#message-#{unread.id}")
     assert Repo.get!(Message, unread.id).unread
@@ -60,7 +60,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     other = message(2, "other@school", "Separate request")
     Correspondence.set_unread(other.id, :all, true)
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
-    view |> element("#thread-#{root.conversation_id} button") |> render_click()
+    view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
 
     view
     |> form("#mail-conversations-merge-search", search: "Separate request")
@@ -94,7 +94,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     [root, reply] = messages
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 2")
-    view |> element("#thread-#{root.conversation_id} button") |> render_click()
+    view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
     assert has_element?(view, "#message-#{root.id}")
     assert has_element?(view, "#message-#{reply.id}")
   end

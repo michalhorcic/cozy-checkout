@@ -65,6 +65,80 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get!(Message, message.id).unread
   end
 
+  test "communication uses a dedicated reader beside the list in both scopes", %{conn: conn} do
+    stay = booking("Pošta vedle seznamu")
+    mail = message("incoming", "Čtení v panelu", "Text až po otevření")
+    Correspondence.assign_message(mail.id, stay.id)
+
+    for {path, browser_id} <- [
+          {"/admin/correspondence?scope=all", "mail-conversations"},
+          {"/admin/bookings/#{stay.id}?communication=true", "booking-conversations"}
+        ] do
+      {:ok, view, html} = live(conn, path)
+      assert has_element?(view, "##{browser_id}.mail-workspace > ##{browser_id}-list")
+      assert has_element?(view, "##{browser_id}.mail-workspace > ##{browser_id}-reader")
+      refute has_element?(view, "#mailbox-sync-status[open]")
+      refute html =~ "Označení konverzace přečtené zahrnuje"
+      view |> element("##{browser_id} [data-open-thread]") |> render_click()
+      assert has_element?(view, "##{browser_id}-reader ##{browser_id}-open #message-#{mail.id}")
+      assert has_element?(view, "#thread-#{mail.conversation_id}.is-selected [aria-current=true]")
+      view |> element("##{browser_id} [data-back-to-list]") |> render_click()
+      refute has_element?(view, "##{browser_id}-open")
+    end
+  end
+
+  test "mail errors can be hidden and restored after revisiting the mailbox", %{conn: conn} do
+    previous = Application.get_env(:cozy_checkout, :mailbox_sync)
+
+    Application.put_env(:cozy_checkout, :mailbox_sync,
+      enabled: true,
+      host: "imap.invalid",
+      username: "local",
+      password: "local",
+      account: "visibility",
+      inbox: "INBOX",
+      sent: "Sent",
+      since: "2026-01-01",
+      port: 993
+    )
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:cozy_checkout, :mailbox_sync, previous),
+        else: Application.delete_env(:cozy_checkout, :mailbox_sync)
+    end)
+
+    mailbox =
+      Repo.insert!(%CozyCheckout.Correspondence.Mailbox{
+        account: "visibility",
+        folder: "INBOX",
+        uid_validity: 1
+      })
+
+    error =
+      Repo.insert!(%CozyCheckout.Correspondence.Occurrence{
+        mailbox_id: mailbox.id,
+        uid_validity: 1,
+        uid: 1,
+        error: "unsupported_charset",
+        error_subject: "Unreadable mail"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#mail-errors[open]")
+    view |> element("#mail-error-#{error.id} [aria-label='Skrýt chybu']") |> render_click()
+    refute has_element?(view, "#mail-error-#{error.id}")
+    {:ok, revisited, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(revisited, "#mail-error-#{error.id}")
+    revisited |> element("button[phx-click=toggle-hidden-errors]") |> render_click()
+    assert has_element?(revisited, "#mail-error-#{error.id}", "Unreadable mail")
+    revisited |> element("#mail-error-#{error.id} [aria-label='Obnovit chybu']") |> render_click()
+    revisited |> element("button[phx-click=toggle-hidden-errors]") |> render_click()
+    assert has_element?(revisited, "#mail-error-#{error.id}")
+    revisited |> element("button[phx-click=hide-errors]") |> render_click()
+    refute has_element?(revisited, "#mail-error-#{error.id}")
+  end
+
   test "imports both folders, reads mail and allows manual refresh in admin", %{conn: conn} do
     config = Application.get_env(:cozy_checkout, :mailbox_sync)
     adapter = Application.get_env(:cozy_checkout, :imap_adapter)
@@ -388,7 +462,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert {:ok, _} = Correspondence.assign_message(outgoing.id, first.id)
     {:ok, view, html} = live_messages(conn, "/admin/bookings/#{first.id}")
     assert html =~ "Příchozí"
-    assert has_element?(view, "#message-#{incoming.id} [role=note]", "neplatné znaky")
+    assert has_element?(view, "#message-#{incoming.id} [role=note]", "nečitelné znaky")
     refute has_element?(view, "#message-#{outgoing.id} [role=note]")
     assert html =~ "Odchozí"
     assert html =~ "škola@example.com"
@@ -663,7 +737,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&work=needs_reply")
     refute has_element?(view, "#thread-#{mail.conversation_id}")
-    assert has_element?(view, "#mail-overview a[aria-label='Odložené: 1 konverzací']")
+
+    assert has_element?(
+             view,
+             "#mail-conversations-work-filter option[value=snoozed]",
+             "Odložené · 1"
+           )
 
     conversation = Repo.get!(Correspondence.Conversation, mail.conversation_id)
 
@@ -675,7 +754,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     send(view.pid, :refresh_mail)
     assert has_element?(view, "#thread-#{mail.conversation_id}", "Připomenutí:")
-    assert has_element?(view, "#mail-overview a[aria-label='Připomenutí: 1 konverzací']")
+    assert has_element?(view, "#mail-conversations-work-filter option[value=due]", "Připomenutí")
   end
 
   defp live_messages(conn, path) do

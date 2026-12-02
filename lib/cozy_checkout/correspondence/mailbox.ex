@@ -4,6 +4,7 @@ defmodule CozyCheckout.Correspondence.Mailbox do
   schema "correspondence_mailboxes" do
     field :imported_count, :integer, virtual: true, default: 0
     field :error_count, :integer, virtual: true, default: 0
+    field :hidden_error_count, :integer, virtual: true, default: 0
     field :running_count, :integer, virtual: true, default: 0
     field :queued_count, :integer, virtual: true, default: 0
     field :retry_count, :integer, virtual: true, default: 0

@@ -8,6 +8,7 @@
 @import "./adventure/game-interface.css";
 @import "./noir.css";
 @import "./noir-workspaces.css";
+@import "./mail-workspace.css";
 @source "../css";
 @source "../js";
 @source "../../lib/cozy_checkout_web";

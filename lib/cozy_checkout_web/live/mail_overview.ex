@@ -41,7 +41,7 @@ defmodule CozyCheckoutWeb.MailOverview do
 
   def refresh(socket) do
     counts = Correspondence.mail_counts()
-    status = Sync.status()
+    status = Sync.status(socket.assigns[:show_hidden_errors] || false)
 
     socket =
       Phoenix.Component.assign(socket,

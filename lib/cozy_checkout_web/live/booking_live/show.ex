@@ -143,94 +143,6 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
               id="booking-invoice"
               booking={@booking}
             />
-            <%!-- Email History --%>
-            <details
-              id="booking-email-history"
-              open={@open_communication}
-              phx-hook="ReservationDisclosure"
-              data-force-open={
-                to_string(Enum.any?(@email_deliveries, &(&1.state in ["failed", "retrying"])))
-              }
-              class="order-5 min-w-0 rounded-lg bg-white p-4 shadow lg:order-none"
-            >
-              <summary class="cursor-pointer font-semibold">
-                Komunikace
-              </summary>
-              <.link
-                patch={build_path_with_params(~p"/admin/bookings/#{@booking.id}", Map.merge(@filter_params, %{"communication" => "true", "view" => if(@thread_view, do: "messages", else: "threads")})) <> "#booking-email-history"}
-                class="link"
-              >{if @thread_view, do: "Zprávy jednotlivě", else: "Konverzační vlákna"}</.link>
-              <.live_component
-                :if={@thread_view}
-                module={CozyCheckoutWeb.ConversationBrowser}
-                id="booking-conversations"
-                booking_id={@booking.id}
-                unread_only={false}
-                refresh_token={@mail_refresh}
-              />
-              <.live_component
-                :if={!@thread_view}
-                module={CozyCheckoutWeb.CorrespondenceComponent}
-                id="booking-correspondence"
-                booking_id={@booking.id}
-                refresh_token={@mail_refresh}
-              />
-              <h3 class="font-semibold my-3">
-                E-maily odeslané z aplikace · {length(@email_deliveries)}
-              </h3>
-              <p :if={@email_deliveries == []} class="text-primary-400">
-                Zatím žádné zprávy.
-              </p>
-              <div :if={@email_deliveries != []} class="space-y-3">
-                <article
-                  :for={delivery <- @email_deliveries}
-                  id={"booking-email-delivery-#{delivery.id}"}
-                  class="rounded-lg border border-secondary-200 p-4"
-                >
-                  <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div class="min-w-0">
-                      <p class="break-all font-semibold text-primary-700">
-                        {delivery.recipient_email}
-                      </p>
-                      <p class="mt-1 text-sm text-primary-500">{delivery.subject}</p>
-                      <details>
-                        <summary class="cursor-pointer text-xs py-2">
-                          Technické údaje odeslání
-                        </summary>
-
-                        <p class="mt-1 text-xs text-primary-400">
-                          {email_content_label(delivery.content_mode, delivery.template_id)} · Queued {format_email_datetime(
-                            delivery.inserted_at
-                          )}
-                        </p>
-                        <p :if={delivery.started_at} class="mt-1 text-xs text-primary-400">
-                          Attempt started {format_email_datetime(delivery.started_at)}
-                        </p>
-                        <p :if={delivery.accepted_at} class="mt-1 text-xs text-primary-400">
-                          Accepted by provider {format_email_datetime(delivery.accepted_at)}
-                        </p>
-                        <p
-                          :if={delivery.completed_at && delivery.state != "accepted"}
-                          class="mt-1 text-xs text-primary-400"
-                        >
-                          Finished {format_email_datetime(delivery.completed_at)}
-                        </p>
-                      </details>
-
-                      <p :if={delivery.last_error} class="mt-1 text-sm text-error">
-                        {delivery.last_error}
-                      </p>
-                    </div>
-                    <span class={[
-                      "rounded-full px-3 py-1 text-xs font-semibold",
-                      email_delivery_badge_class(delivery.state)
-                    ]}>
-                      {email_delivery_state_label(delivery.state)}
-                    </span>
-                  </div>
-                </article>
-              </div>
-            </details>
           </div>
           <div class="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
             <section
@@ -401,6 +313,94 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
               <% end %>
             </details>
           </div>
+          <%!-- Email History --%>
+          <details
+            id="booking-email-history"
+            open={@open_communication}
+            phx-hook="ReservationDisclosure"
+            data-force-open={
+              to_string(Enum.any?(@email_deliveries, &(&1.state in ["failed", "retrying"])))
+            }
+            class="order-5 min-w-0 rounded-lg bg-white p-4 shadow lg:col-span-2 lg:order-none"
+          >
+            <summary class="cursor-pointer font-semibold">
+              Komunikace
+            </summary>
+            <.link
+              patch={build_path_with_params(~p"/admin/bookings/#{@booking.id}", Map.merge(@filter_params, %{"communication" => "true", "view" => if(@thread_view, do: "messages", else: "threads")})) <> "#booking-email-history"}
+              class="btn btn-sm mail-action my-3"
+            >{if @thread_view, do: "Zprávy jednotlivě", else: "Konverzační vlákna"}</.link>
+            <.live_component
+              :if={@thread_view}
+              module={CozyCheckoutWeb.ConversationBrowser}
+              id="booking-conversations"
+              booking_id={@booking.id}
+              unread_only={false}
+              refresh_token={@mail_refresh}
+            />
+            <.live_component
+              :if={!@thread_view}
+              module={CozyCheckoutWeb.CorrespondenceComponent}
+              id="booking-correspondence"
+              booking_id={@booking.id}
+              refresh_token={@mail_refresh}
+            />
+            <h3 class="font-semibold my-3">
+              E-maily odeslané z aplikace · {length(@email_deliveries)}
+            </h3>
+            <p :if={@email_deliveries == []} class="text-primary-400">
+              Zatím žádné zprávy.
+            </p>
+            <div :if={@email_deliveries != []} class="space-y-3">
+              <article
+                :for={delivery <- @email_deliveries}
+                id={"booking-email-delivery-#{delivery.id}"}
+                class="rounded-lg border border-secondary-200 p-4"
+              >
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="break-all font-semibold text-primary-700">
+                      {delivery.recipient_email}
+                    </p>
+                    <p class="mt-1 text-sm text-primary-500">{delivery.subject}</p>
+                    <details>
+                      <summary class="cursor-pointer text-xs py-2">
+                        Technické údaje odeslání
+                      </summary>
+
+                      <p class="mt-1 text-xs text-primary-400">
+                        {email_content_label(delivery.content_mode, delivery.template_id)} · Queued {format_email_datetime(
+                          delivery.inserted_at
+                        )}
+                      </p>
+                      <p :if={delivery.started_at} class="mt-1 text-xs text-primary-400">
+                        Attempt started {format_email_datetime(delivery.started_at)}
+                      </p>
+                      <p :if={delivery.accepted_at} class="mt-1 text-xs text-primary-400">
+                        Accepted by provider {format_email_datetime(delivery.accepted_at)}
+                      </p>
+                      <p
+                        :if={delivery.completed_at && delivery.state != "accepted"}
+                        class="mt-1 text-xs text-primary-400"
+                      >
+                        Finished {format_email_datetime(delivery.completed_at)}
+                      </p>
+                    </details>
+
+                    <p :if={delivery.last_error} class="mt-1 text-sm text-error">
+                      {delivery.last_error}
+                    </p>
+                  </div>
+                  <span class={[
+                    "rounded-full px-3 py-1 text-xs font-semibold",
+                    email_delivery_badge_class(delivery.state)
+                  ]}>
+                    {email_delivery_state_label(delivery.state)}
+                  </span>
+                </div>
+              </article>
+            </div>
+          </details>
         </div>
       </div>
     </Layouts.app>

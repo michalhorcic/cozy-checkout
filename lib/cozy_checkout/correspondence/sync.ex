@@ -180,6 +180,11 @@ defmodule CozyCheckout.Correspondence.Sync do
             end
         end
 
+      attrs =
+        if attrs[:error] != occurrence.error or is_nil(attrs[:error]),
+          do: Map.put(attrs, :error_hidden, false),
+          else: attrs
+
       occurrence |> Ecto.Changeset.change(attrs) |> Repo.insert_or_update!(log: false)
     end
 
@@ -307,6 +312,8 @@ defmodule CozyCheckout.Correspondence.Sync do
          true <-
            mailbox.account == opts[:account] and
              Enum.any?(Config.folders(opts), &(elem(&1, 0) == mailbox.folder)) do
+      occurrence |> Ecto.Changeset.change(error_hidden: false) |> Repo.update!()
+
       CozyCheckout.Workers.MailboxSyncWorker.new(%{
         account: opts[:account],
         folder: mailbox.folder,
@@ -318,10 +325,26 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
-  def status do
+  def set_errors_hidden(ids, hidden) when is_boolean(hidden) do
+    with {:ok, opts} <- Config.get() do
+      folders = Enum.map(Config.folders(opts), &elem(&1, 0))
+
+      query =
+        from o in Occurrence,
+          join: m in Mailbox,
+          on: o.mailbox_id == m.id,
+          where: m.account == ^opts[:account] and m.folder in ^folders and not is_nil(o.error)
+
+      query = if ids == :all, do: query, else: from(o in query, where: o.id in ^ids)
+      {count, _} = Repo.update_all(query, set: [error_hidden: hidden])
+      {:ok, count}
+    end
+  end
+
+  def status(show_hidden \\ false) do
     case Config.get() do
       :disabled ->
-        %{enabled: false, since: nil, mailboxes: [], errors: []}
+        %{enabled: false, since: nil, mailboxes: [], errors: [], hidden_error_count: 0}
 
       {:ok, opts} ->
         folders = Enum.map(Config.folders(opts), &elem(&1, 0))
@@ -335,7 +358,8 @@ defmodule CozyCheckout.Correspondence.Sync do
             select: %{
               mailbox_id: o.mailbox_id,
               imported: count(o.message_id, :distinct),
-              errors: filter(count(o.id), not is_nil(o.error))
+              errors: filter(count(o.id), not is_nil(o.error)),
+              hidden_errors: filter(count(o.id), not is_nil(o.error) and o.error_hidden)
             }
 
         jobs =
@@ -373,7 +397,8 @@ defmodule CozyCheckout.Correspondence.Sync do
               where: m.account == ^opts[:account] and m.folder in ^folders,
               select_merge: %{
                 imported_count: coalesce(c.imported, 0),
-                error_count: coalesce(c.errors, 0)
+                error_count: coalesce(c.errors, 0),
+                hidden_error_count: coalesce(c.hidden_errors, 0)
               }
           )
 
@@ -394,7 +419,8 @@ defmodule CozyCheckout.Correspondence.Sync do
             from o in Occurrence,
               join: m in Mailbox,
               on: o.mailbox_id == m.id,
-              where: o.mailbox_id in ^ids and not is_nil(o.error),
+              where:
+                o.mailbox_id in ^ids and not is_nil(o.error) and o.error_hidden == ^show_hidden,
               order_by: [desc: o.updated_at, desc: o.id],
               limit: 30,
               select: %{
@@ -407,7 +433,13 @@ defmodule CozyCheckout.Correspondence.Sync do
               }
           )
 
-        %{enabled: true, since: opts[:since], mailboxes: boxes, errors: errors}
+        %{
+          enabled: true,
+          since: opts[:since],
+          mailboxes: boxes,
+          errors: errors,
+          hidden_error_count: Enum.sum(Enum.map(boxes, & &1.hidden_error_count))
+        }
     end
   end
 

@@ -6,6 +6,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   def update(%{reload: true}, socket), do: {:ok, load(socket)}
 
   def update(assigns, socket) do
+    assigns = Map.put_new(assigns, :work_counts, %{})
     incoming_filter = Map.get(assigns, :work_filter, "all")
 
     filter =
@@ -31,6 +32,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
             page: 1,
             search: "",
             selected: nil,
+            selected_thread: nil,
             merge_search: "",
             merge_targets: []
           ),
@@ -40,30 +42,45 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   end
 
   defp load(socket) do
+    conversations =
+      Conversations.list(
+        socket.assigns.booking_id,
+        socket.assigns.page,
+        socket.assigns.search,
+        socket.assigns.unread_only,
+        socket.assigns.work_filter
+      )
+
+    selected_thread =
+      Enum.find(conversations.entries, &(&1.id == socket.assigns.selected)) ||
+        socket.assigns[:selected_thread]
+
     assign(socket,
-      conversations:
-        Conversations.list(
-          socket.assigns.booking_id,
-          socket.assigns.page,
-          socket.assigns.search,
-          socket.assigns.unread_only,
-          socket.assigns.work_filter
-        ),
+      conversations: conversations,
+      selected_thread: selected_thread,
       revision: System.unique_integer([:positive])
     )
   end
 
   @impl true
   def handle_event("open-thread", %{"id" => id}, socket) do
-    if Enum.any?(socket.assigns.conversations.entries, &(&1.id == id)) do
-      {:noreply, assign(socket, selected: id, merge_targets: [], merge_search: "")}
-    else
-      {:noreply, load(socket)}
+    case Enum.find(socket.assigns.conversations.entries, &(&1.id == id)) do
+      nil ->
+        {:noreply, load(socket)}
+
+      thread ->
+        {:noreply,
+         assign(socket,
+           selected: id,
+           selected_thread: thread,
+           merge_targets: [],
+           merge_search: ""
+         )}
     end
   end
 
   def handle_event("close-thread", _, socket),
-    do: {:noreply, socket |> assign(selected: nil) |> load()}
+    do: {:noreply, socket |> assign(selected: nil, selected_thread: nil) |> load()}
 
   def handle_event("thread-search", %{"search" => search}, socket),
     do: {:noreply, socket |> assign(search: search, page: 1) |> load()}
@@ -112,7 +129,16 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
     if socket.assigns.selected && Enum.any?(socket.assigns.merge_targets, &(&1.id == id)) do
       {:ok, _} = Threading.merge(socket.assigns.selected, id)
       send(self(), :mail_changed)
-      {:noreply, socket |> assign(selected: id, merge_targets: [], merge_search: "") |> load()}
+
+      {:noreply,
+       socket
+       |> assign(
+         selected: id,
+         selected_thread: Enum.find(socket.assigns.merge_targets, &(&1.id == id)),
+         merge_targets: [],
+         merge_search: ""
+       )
+       |> load()}
     else
       {:noreply, socket}
     end
@@ -148,6 +174,14 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         do: nil,
         else: "Změnu nelze uložit. Připomenutí vyžaduje budoucí čas a nevyřízený stav."
 
+    socket =
+      if is_nil(error) && socket.assigns.selected == id && socket.assigns.selected_thread do
+        attrs = if attrs[:work_state] == "done", do: Map.put(attrs, :remind_at, nil), else: attrs
+        assign(socket, selected_thread: Map.merge(socket.assigns.selected_thread, attrs))
+      else
+        socket
+      end
+
     {:noreply, socket |> assign(work_error: error) |> load()}
   end
 
@@ -157,195 +191,336 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
       else: "Připomenutí: " <> Workflow.local(local)
   end
 
+  defp subject(value) when value in [nil, ""], do: "Bez předmětu"
+  defp subject(value), do: value
+
+  defp state_icon("needs_reply"), do: "hero-chat-bubble-left-right"
+  defp state_icon("waiting_guest"), do: "hero-clock"
+  defp state_icon(_), do: "hero-check-circle"
+
+  defp filter_label(label, value, counts) do
+    case Enum.find(counts, fn {key, _} -> to_string(key) == value end) do
+      {_, count} -> "#{label} · #{count}"
+      nil -> label
+    end
+  end
+
+  attr :thread, :map, required: true
+  attr :target, :any, required: true
+  attr :prefix, :string, required: true
+
+  defp work_form(assigns) do
+    ~H"""
+    <div class="mail-work-form">
+      <form id={@prefix <> "work-state-#{@thread.id}"} phx-change="work-state" phx-target={@target}>
+        <input type="hidden" name="conversation" value={@thread.id} />
+        <.input
+          type="select"
+          id={@prefix <> "state-#{@thread.id}"}
+          name="state"
+          label="Stav vyřízení"
+          value={@thread.work_state}
+          options={Workflow.states()}
+        />
+      </form>
+      <form
+        :if={@thread.work_state != "done"}
+        id={@prefix <> "reminder-#{@thread.id}"}
+        phx-submit="reminder"
+        phx-target={@target}
+      >
+        <input type="hidden" name="conversation" value={@thread.id} />
+        <.input
+          type="datetime-local"
+          id={@prefix <> "reminder-at-#{@thread.id}"}
+          name="at"
+          value=""
+          label="Připomenout (Praha)"
+          required
+        />
+        <button class="btn btn-sm mail-action mt-2" type="submit"><.icon
+          name="hero-bell"
+          class="size-4"
+        />Připomenout</button>
+      </form>
+      <button
+        :if={@thread.remind_at}
+        type="button"
+        class="btn btn-sm mail-action"
+        phx-click="cancel-reminder"
+        phx-value-id={@thread.id}
+        phx-target={@target}
+      ><.icon name="hero-bell-slash" class="size-4" />Zrušit připomenutí</button>
+    </div>
+    """
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
-    <section id={@id} class="space-y-4 my-4">
-      <div class="flex flex-wrap items-center gap-2">
-        <h3 class="font-semibold">Konverzace</h3>
-        <form id={@id <> "-work-filter"} phx-change="work-filter" phx-target={@myself}>
-          <label class="text-xs">
-            Stav práce
-            <select name="work" class="select select-sm" aria-label="Filtr stavu práce">
-              <option
-                :for={
-                  {label, value} <-
-                    [{"Vše", "all"}] ++
-                      Workflow.states() ++ [{"Odložené", "snoozed"}, {"Připomenutí", "due"}]
-                }
-                value={value}
-                selected={@work_filter == value}
+    <section
+      id={@id}
+      class="mail-workspace"
+      phx-hook="MailWorkspace"
+      data-selected={@selected}
+      aria-label="Komunikace"
+    >
+      <div id={@id <> "-list"} class="mail-list-pane" aria-label="Seznam konverzací">
+        <header class="mail-list-toolbar">
+          <div class="flex items-center justify-between gap-3">
+            <h3 class="font-semibold">Konverzace</h3>
+            <form id={@id <> "-work-filter"} phx-change="work-filter" phx-target={@myself}>
+              <select
+                name="work"
+                class="select select-sm w-full max-w-48"
+                aria-label="Filtr stavu práce"
               >
-                {label}
-              </option>
-            </select>
-          </label>
-        </form>
-      </div>
-      <p :if={@work_error} role="alert" class="text-error text-sm">{@work_error}</p>
-      <form id={@id <> "-search"} phx-change="thread-search" phx-target={@myself}>
-        <.input
-          name="search"
-          value={@search}
-          label="Hledat adresu, předmět nebo datum (RRRR-MM-DD)"
-          phx-debounce="300"
-        />
-      </form>
-      <p :if={@conversations.entries == []}>Žádné konverzace k zobrazení.</p>
-      <article
-        :for={thread <- @conversations.entries}
-        id={"thread-#{thread.id}"}
-        class="rounded-lg border p-3 space-y-1"
-      >
-        <div class="flex flex-wrap justify-between gap-2">
-          <button
-            type="button"
-            phx-click="open-thread"
-            phx-value-id={thread.id}
+                <option
+                  :for={
+                    {label, value} <-
+                      [{"Vše", "all"}] ++
+                        Workflow.states() ++ [{"Odložené", "snoozed"}, {"Připomenutí", "due"}]
+                  }
+                  value={value}
+                  selected={@work_filter == value}
+                >
+                  {filter_label(label, value, @work_counts)}
+                </option>
+              </select>
+            </form>
+          </div>
+          <form
+            id={@id <> "-search"}
+            phx-change="thread-search"
             phx-target={@myself}
-            class="font-semibold text-left link"
-          >{if thread.subject in [nil, ""], do: "Bez předmětu", else: thread.subject}</button>
-          <span>{Calendar.strftime(thread.last_at, "%d.%m. %Y %H:%M")} (Praha)</span>
-        </div>
-        <p class="text-sm break-words">{Enum.join(thread.participants, ", ")}</p>
-        <div class="flex flex-wrap items-center gap-2 text-xs">
-          <span>Zpráv: {thread.total} · Nepřečtených: {thread.unread}</span>
-          <span title={"Poslední změna: #{Workflow.local(thread.changed_local)} · Původ: #{Workflow.source_label(thread.work_source)}"}>{Workflow.label(
-            thread.work_state
-          )}</span>
-          <span :if={thread.remind_at}>{reminder_label(thread.remind_at, thread.remind_local)} (Praha)</span>
-          <details>
-            <summary
-              class="cursor-pointer link"
-              aria-label={"Změnit stav a připomenutí: #{thread.subject}"}
-            >
-              Vyřízení
-            </summary>
-            <p>
-              Společné pro obsluhu a celou konverzaci, nezávislé na přečtenosti. Nová příchozí pošta znovu otevře a zruší odložení.
-            </p>
-            <form id={"work-state-#{thread.id}"} phx-change="work-state" phx-target={@myself}>
-              <input type="hidden" name="conversation" value={thread.id} />
-              <.input
-                type="select"
-                id={"state-#{thread.id}"}
-                name="state"
-                label="Stav vyřízení"
-                value={thread.work_state}
-                options={Workflow.states()}
-              />
-            </form>
-            <form
-              :if={thread.work_state != "done"}
-              id={"reminder-#{thread.id}"}
-              phx-submit="reminder"
-              phx-target={@myself}
-            >
-              <input type="hidden" name="conversation" value={thread.id} />
-              <.input
-                type="datetime-local"
-                id={"reminder-at-#{thread.id}"}
-                name="at"
-                value=""
-                label="Připomenout později (Europe/Prague)"
-                required
-              />
-              <button class="btn btn-xs" type="submit">Uložit / změnit připomenutí</button>
-            </form>
-            <button
-              :if={thread.remind_at}
-              type="button"
-              class="btn btn-xs"
-              phx-click="cancel-reminder"
-              phx-value-id={thread.id}
-              phx-target={@myself}
-            >Zrušit připomenutí</button>
-            <p>
-              Poslední změna: {Workflow.local(thread.changed_local)} · Původ: {Workflow.source_label(
-                thread.work_source
-              )}. PIN nerozlišuje jednotlivé pracovníky.
-            </p>
-          </details>
-        </div>
-        <p :if={length(thread.booking_ids) > 1} class="text-warning-dark">
-          Konverzace zahrnuje více pobytů ({length(thread.booking_ids)}). Přiřazení je u jednotlivých zpráv.
-        </p>
-        <p :if={thread.ambiguous} class="text-warning-dark">
-          Nejednoznačný identifikátor zprávy. Seskupení ověřte ručně.
-        </p>
-        <p :if={thread.pending_headers > 0} class="text-sm text-primary-400">
-          Nedoplněné hlavičky: {thread.pending_headers}. Chybějící vazby lze doplnit z dostupné starší pošty.
-        </p>
-        <p :if={thread.header_errors > 0} class="text-sm text-warning-dark">
-          Hlavičky nelze bezpečně doplnit u {thread.header_errors} zpráv. Původní obsah zůstal zachován.
-        </p>
-        <p class="truncate text-sm text-primary-400">{thread.preview}</p>
-      </article>
-      <div class="flex gap-3 items-center">
-        <button
-          type="button"
-          phx-click="thread-page"
-          phx-value-step="previous"
-          phx-target={@myself}
-          disabled={@page == 1}
-          class="btn btn-sm"
-        >Novější konverzace</button>
-        <span>Strana {@page}</span>
-        <button
-          type="button"
-          phx-click="thread-page"
-          phx-value-step="next"
-          phx-target={@myself}
-          disabled={!@conversations.has_more}
-          class="btn btn-sm"
-        >Starší konverzace</button>
-      </div>
-      <section :if={@selected} id={@id <> "-open"} class="rounded-lg border p-3 space-y-3">
-        <h3 class="font-semibold">Otevřená konverzace · od nejstarších zpráv</h3>
-        <p :if={@booking_id != :all} class="text-sm">
-          Zobrazené jsou zprávy odpovídající tomuto přehledu. Další pobyty otevřete v celé poště.
-        </p>
-        <p class="text-sm">
-          Označení konverzace přečtené zahrnuje všechny příchozí zprávy odpovídající tomuto přehledu, i mimo aktuální stránku.
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" phx-click="first-unread" phx-target={@myself} class="btn btn-sm">Přejít na první nepřečtenou</button>
-          <button type="button" phx-click="thread-read" phx-target={@myself} class="btn btn-sm">Označit zobrazení konverzace přečtené</button>
-          <button type="button" phx-click="close-thread" phx-target={@myself} class="btn btn-sm">Zavřít konverzaci</button>
-        </div>
-        <.live_component
-          module={CozyCheckoutWeb.CorrespondenceComponent}
-          id={@id <> "-messages"}
-          booking_id={@booking_id}
-          conversation_id={@selected}
-          browser_id={@id}
-          unread_only={false}
-          refresh_token={@revision}
-        />
-        <details>
-          <summary class="cursor-pointer font-semibold">
-            Opravit seskupení: sloučit s jinou konverzací
-          </summary>
-          <p class="text-sm">
-            Sloučení zachová obsah, přečtenost, přiřazení k pobytům i irelevanci všech zpráv. Může propojit více pobytů. Ruční opravu import nepřepíše.
-          </p>
-          <form id={@id <> "-merge-search"} phx-change="merge-search" phx-target={@myself}>
-            <.input
+            class="mail-search"
+          >
+            <.icon name="hero-magnifying-glass" class="size-4" />
+            <input
+              type="search"
               name="search"
-              value={@merge_search}
-              label="Vyhledat cílovou konverzaci"
+              value={@search}
+              placeholder="Hledat v poště…"
+              aria-label="Hledat adresu, předmět nebo datum"
               phx-debounce="300"
             />
           </form>
+          <p :if={@work_error && !@selected} role="alert" class="text-error text-sm">{@work_error}</p>
+        </header>
+        <div class="mail-list-scroll">
+          <div :if={@conversations.entries == []} class="mail-empty">
+            <.icon name="hero-inbox" class="size-9" />
+            <p>Žádné konverzace</p>
+          </div>
+          <article
+            :for={thread <- @conversations.entries}
+            id={"thread-#{thread.id}"}
+            class={[
+              "mail-thread",
+              @selected == thread.id && "is-selected",
+              thread.unread > 0 && "is-unread"
+            ]}
+          >
+            <button
+              type="button"
+              data-open-thread
+              phx-click="open-thread"
+              phx-value-id={thread.id}
+              phx-target={@myself}
+              aria-current={if @selected == thread.id, do: "true", else: "false"}
+              aria-controls={@id <> "-reader"}
+              class="mail-thread-open"
+            >
+              <span class="flex items-center justify-between gap-2">
+                <span class="truncate font-semibold">{Enum.join(thread.participants, ", ")}</span>
+                <time
+                  class="shrink-0 text-xs font-normal text-primary-400"
+                  title={Calendar.strftime(thread.last_at, "%d.%m. %Y %H:%M")}
+                >{Calendar.strftime(thread.last_at, "%d.%m. %Y")}</time>
+              </span>
+              <span class="flex min-w-0 items-center gap-2">
+                <span :if={thread.unread > 0} class="mail-unread-dot" aria-hidden="true"></span>
+                <span class="truncate">{subject(thread.subject)}</span>
+                <span class="mail-count" title={"Zpráv: #{thread.total}"}><span class="sr-only">Zpráv: </span>{thread.total}</span>
+                <span :if={thread.unread > 0} class="sr-only">Nepřečtených: {thread.unread}</span>
+              </span>
+              <span class="block truncate text-xs font-normal text-primary-400">{thread.preview}</span>
+            </button>
+            <div class="mail-thread-footer">
+              <span
+                class={["mail-state", "mail-state-#{thread.work_state}"]}
+                title={"#{Workflow.label(thread.work_state)} · #{Workflow.local(thread.changed_local)} · #{Workflow.source_label(thread.work_source)}"}
+              >
+                <.icon name={state_icon(thread.work_state)} class="size-3.5" />{Workflow.label(
+                  thread.work_state
+                )}
+              </span>
+              <span
+                :if={thread.remind_at}
+                class="mail-reminder"
+                title={reminder_label(thread.remind_at, thread.remind_local)}
+              >
+                <.icon name="hero-bell" class="size-3.5" />{reminder_label(
+                  thread.remind_at,
+                  thread.remind_local
+                )}
+              </span>
+              <span
+                :if={length(thread.booking_ids) > 1}
+                title="Více pobytů"
+                aria-label="Více pobytů"
+              ><.icon name="hero-building-office-2" class="size-4" /></span>
+              <span
+                :if={thread.ambiguous || thread.header_errors > 0}
+                title="Seskupení vyžaduje kontrolu"
+                aria-label="Seskupení vyžaduje kontrolu"
+              ><.icon name="hero-exclamation-triangle" class="size-4 text-warning-dark" /></span>
+              <details
+                id={"work-controls-#{thread.id}"}
+                phx-hook="ReservationDisclosure"
+                class="mail-work-controls"
+              >
+                <summary
+                  class="mail-icon-button"
+                  aria-label={"Změnit stav a připomenutí: #{subject(thread.subject)}"}
+                  title="Stav a připomenutí"
+                >
+                  <.icon name="hero-adjustments-horizontal" class="size-4" />
+                </summary>
+                <.work_form thread={thread} target={@myself} prefix="" />
+              </details>
+            </div>
+          </article>
+        </div>
+        <footer class="mail-pagination">
           <button
-            :for={target <- @merge_targets}
             type="button"
-            phx-click="merge-thread"
-            phx-value-id={target.id}
+            phx-click="thread-page"
+            phx-value-step="previous"
             phx-target={@myself}
-            class="btn btn-sm m-1"
-          >Sloučit s: {target.subject} · {Calendar.strftime(target.last_at, "%d.%m. %Y")} · {target.total} zpráv</button>
-        </details>
+            disabled={@page == 1}
+            class="mail-icon-button"
+            aria-label="Novější konverzace"
+            title="Novější konverzace"
+          ><.icon name="hero-chevron-left" class="size-4" /></button>
+          <span>Strana {@page}</span>
+          <button
+            type="button"
+            phx-click="thread-page"
+            phx-value-step="next"
+            phx-target={@myself}
+            disabled={!@conversations.has_more}
+            class="mail-icon-button"
+            aria-label="Starší konverzace"
+            title="Starší konverzace"
+          ><.icon name="hero-chevron-right" class="size-4" /></button>
+        </footer>
+      </div>
+      <section id={@id <> "-reader"} class="mail-reader" aria-label="Detail konverzace">
+        <div :if={!@selected} class="mail-empty mail-reader-empty">
+          <span class="mail-empty-icon"><.icon name="hero-envelope-open" class="size-9" /></span>
+          <h3 class="font-semibold text-primary-500">Vyberte konverzaci</h3>
+        </div>
+        <section :if={@selected} id={@id <> "-open"} class="mail-open-thread">
+          <header class="mail-reader-header">
+            <div class="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                phx-click="close-thread"
+                phx-target={@myself}
+                class="mail-icon-button"
+                data-back-to-list
+                aria-label="Zpět na seznam konverzací"
+                title="Zpět na seznam"
+              ><.icon name="hero-arrow-left" class="size-5" /></button>
+              <h3 class="min-w-0 break-words text-lg font-semibold" tabindex="-1" data-reader-heading>
+                {subject(@selected_thread.subject)}
+              </h3>
+            </div>
+            <div class="mail-reader-actions">
+              <details
+                :if={@selected_thread}
+                id={@id <> "-work-controls"}
+                phx-hook="ReservationDisclosure"
+                class="mail-thread-repair"
+              >
+                <summary
+                  class="mail-icon-button"
+                  title="Stav a připomenutí"
+                  aria-label="Stav a připomenutí"
+                >
+                  <.icon name={state_icon(@selected_thread.work_state)} class="size-5" />
+                </summary>
+                <div class="mail-repair-form">
+                  <.work_form thread={@selected_thread} target={@myself} prefix="reader-" />
+                </div>
+              </details>
+
+              <button
+                type="button"
+                phx-click="first-unread"
+                phx-target={@myself}
+                class="mail-icon-button"
+                title="Přejít na první nepřečtenou"
+                aria-label="Přejít na první nepřečtenou"
+              ><.icon name="hero-envelope" class="size-5" /><span class="sr-only">Přejít na první nepřečtenou</span></button>
+              <button
+                type="button"
+                phx-click="thread-read"
+                phx-target={@myself}
+                class="mail-icon-button"
+                title="Označit konverzaci přečtenou"
+                aria-label="Označit zobrazení konverzace přečtené"
+              ><.icon name="hero-envelope-open" class="size-5" /><span class="sr-only">Označit zobrazení konverzace přečtené</span></button>
+              <details
+                id={@id <> "-repair"}
+                phx-hook="ReservationDisclosure"
+                class="mail-thread-repair"
+              >
+                <summary
+                  class="mail-icon-button"
+                  title="Sloučit konverzace"
+                  aria-label="Sloučit konverzace"
+                >
+                  <.icon name="hero-link" class="size-5" />
+                </summary>
+                <div class="mail-repair-form">
+                  <form id={@id <> "-merge-search"} phx-change="merge-search" phx-target={@myself}>
+                    <.input
+                      name="search"
+                      value={@merge_search}
+                      label="Sloučit s konverzací"
+                      placeholder="Hledat konverzaci…"
+                      phx-debounce="300"
+                    />
+                  </form>
+                  <button
+                    :for={target <- @merge_targets}
+                    type="button"
+                    phx-click="merge-thread"
+                    phx-value-id={target.id}
+                    phx-target={@myself}
+                    class="btn btn-sm mail-action w-full justify-start mt-2"
+                  ><.icon name="hero-link" class="size-4 shrink-0" /><span class="truncate">Sloučit s: {subject(
+                    target.subject
+                  )}</span></button>
+                </div>
+              </details>
+            </div>
+          </header>
+          <p :if={@work_error} role="alert" class="p-3 text-error text-sm">{@work_error}</p>
+          <div class="mail-reader-scroll">
+            <.live_component
+              module={CozyCheckoutWeb.CorrespondenceComponent}
+              id={@id <> "-messages"}
+              booking_id={@booking_id}
+              conversation_id={@selected}
+              browser_id={@id}
+              unread_only={false}
+              refresh_token={@revision}
+            />
+          </div>
+        </section>
       </section>
     </section>
     """
