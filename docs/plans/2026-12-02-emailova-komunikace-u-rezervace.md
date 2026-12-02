@@ -56,6 +56,41 @@ Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené 
 2. V detailu rezervace přidat souhrn na vyžádání. Uvést, co je potvrzené, co skupina nově navrhuje a kde čekáme na odpověď. Každý závěr odkázat na konkrétní zprávu. Nová zpráva nebo změna přiřazení označí uložený souhrn za neaktuální.
 3. Pro výpadek modelu zůstává dostupná celá časová osa a ruční přiřazení. Text e-mailu se zpracovává jako externí vstup. Model nedostane akce k odeslání e-mailu, změně rezervace ani práci s fakturací. Před zapnutím se určí rozsah údajů posílaných do API a vynechají se přílohy a zbytečné osobní údaje.
 
+## Nejbližší navazující etapy
+
+Následující tři kroky jsou plán další implementace, v uvedeném pořadí. Stávající
+čtení schránky, návrhy, ruční rozhodnutí a irelevance zůstávají základem.
+
+### 1. Vstupy do komunikace, rychlá synchronizace a nepřečtená pošta
+
+- V seznamu rezervací přidat u pobytu odkaz přímo do jeho komunikace a odznak počtu nepřečtených příchozích zpráv. Otevření má rovnou zobrazit sekci Komunikace a zachovat kontext návratu do seznamu.
+- Na hlavním přehledu administrace přidat vstup do pošty, celkový počet nepřečtených a samostatný přístup k nepřiřazeným zprávám. Kliknutí na počet otevře odpovídající filtr; počty platí pro celou nabídku, nikoli jen aktuální stránku.
+- Nabídnout rychlé spuštění synchronizace ze seznamu rezervací i hlavního přehledu. Použít stávající Oban úlohy a ochranu před duplicitami, ukázat čekání/běh/chybu a čas poslední úspěšné dávky. Synchronizace načítá povolené složky účtu; nevytvářet samostatný import pro každý řádek rezervace. Po dokončení obnovit odznaky bez reloadu stránky.
+- Před implementací rozhodnout význam nepřečtenosti: lokální přečtení v Cozy Checkoutu versus serverový IMAP příznak `\Seen`. Doporučený začátek je samostatný lokální stav sdílený obsluhou, protože admin PIN nemá identity jednotlivých uživatelů. Případný serverový stav zobrazovat odděleně; import a otevření zprávy dál nemění schránku. Určit také výchozí stav počátečního historického importu, aby stará pošta nezahltila odznak nové pošty.
+- Počítat jedinečné logické příchozí zprávy, ne výskyty ve složkách; irelevantní zprávy a odchozí poštu do odznaku nezahrnovat. Lokální přečtení zachovat při opakovaném importu, přesunu a změně UIDVALIDITY. Označit přečtení až při zpřístupnění textu a nabídnout explicitní označení přečtené/nepřečtené. Souhrny a odznaky načítat hromadně bez N+1, se stávající ochranou admin PINem.
+
+**Podmínka dokončení:** ze seznamu rezervací i hlavního přehledu se jedním kliknutím dostanu k odpovídající poště, vidím správný počet nepřečtených a mohu spustit synchronizaci. Přečtení změní správné odznaky; opakovaný import je neobnoví a kopie téže zprávy počet nezvýší. Stav schránky zůstane beze změny.
+
+### 2. Konverzační vlákna jako v moderním e-mailovém klientu
+
+- Doplnit ukládání a indexy pro `In-Reply-To` a `References`, normalizaci Message-ID a samostatnou identitu konverzace. Pro starší zprávy připravit omezené doplnění hlaviček ze schránky, pokud jsou ještě dostupné. Zprávy bez dostatečných vodítek ponechat samostatně; shodný předmět nebo kontakt sám o sobě není důvodem ke sloučení.
+- Přehled zobrazí jeden řádek na vlákno: účastníky, předmět, poslední aktivitu, náhled, počet zpráv a nepřečtených. Uvnitř bude chronologická konverzace obou směrů s rozbalováním zpráv a načtením textu na vyžádání, možností přejít na první nepřečtenou a rozbalit dřívější zprávy. Opakované citace lze vizuálně sbalit, ale musí zůstat dostupné v plném uloženém textu. Zachovat escapovaný prostý text a zamezit načítání vzdálených obrázků.
+- Umožnit opravu chybného seskupení rozdělením nebo sloučením vláken. Ošetřit chybějící rodiče, pozdě došlé zprávy, přeposlání, chybné cykly a kolize Message-ID. Seskupení konverzace nesmí zaměnit ani zahodit obsah odlišných zpráv.
+- Přiřazení k rezervaci zůstává na jednotlivých zprávách. Vlákno může obsahovat více pobytů a bude to jasně označené; sloučení vláken nebo nová odpověď nepřepíše ruční rozhodnutí ani irelevanci. Případné hromadné přiřazení nabídnout po náhledu s výběrem zpráv. Rozbalení vlákna samo neoznačí nepřečtené skryté zprávy za přečtené; explicitní označení celého vlákna je samostatná akce podle pravidel první etapy.
+- Stránkovat vlákna i delší konverzace v databázi, souhrny načítat hromadně a ověřit konstantní počet dotazů na stránku. Odpovědi se v této etapě dál odesílají z e-mailového klientu.
+
+**Podmínka dokončení:** běžné školní vlákno vidím jako jednu přehlednou konverzaci, rozliším příchozí zprávy a odpovědi, otevřu starší text i citace a vidím nepřečtené. Stejný předmět jiné školy či nového pobytu se nesloučí bez spolehlivého vodítka. Ruční oprava seskupení zachová zprávy, přečtení i jejich přiřazení.
+
+### 3. Založení rezervace ze zprávy nebo vlákna, volitelně s AI
+
+- Přidat akci **Vytvořit rezervaci** u zprávy i konverzace. Otevře existující rezervační formulář s editovatelným předvyplněním a odkazy na zdrojové zprávy. Nabídnout výběr existujícího hosta/kontaktu a upozornit na možné existující rezervace; samotná shoda domény neznamená totožnost hosta.
+- Nejprve dodat ruční cestu, která funguje bez AI. Volitelná AI extrakce navrhne kontakt, termín, počty hostů, stravování a poznámky z vybraných zpráv. Každý odvozený údaj doplní zdrojem/citací a označí nejistotu či rozpory; chybějící rok, počty nebo dohodu o termínu nesmí vydávat za potvrzené údaje. Odlišit aktuální dohodu od starších citací, návrhů a zrušených variant.
+- Uživatel údaje zkontroluje a rezervaci výslovně uloží. Použít stávající kontexty, validace termínu/dostupnosti a oprávnění. Opakované kliknutí, retry či obnovení stránky nesmí založit duplicitního hosta nebo rezervaci. Původ zpráv uchovat pro dohledání; vytvoření rezervace a potvrzené přiřazení vybraných zpráv provést atomicky.
+- Z celého vlákna přiřadit pouze zprávy, které uživatel vybere. U zpráv již přiřazených jinam nebo označených jako irelevantní ukázat konflikt a vyžádat explicitní ruční rozhodnutí; žádné tiché přesuny. Připravený formulář lze zavřít bez vytvoření rezervace a bez změn vazeb.
+- AI pouze navrhuje hodnoty, nemá akce pro ukládání rezervací, odesílání pošty ani účetní operace. E-mail zůstává nedůvěryhodný vstup. Před zapnutím určit rozsah údajů posílaných do API a vynechat přílohy a nepotřebné osobní údaje. Model testovat přes `Req.Test`, včetně chyb, rozporných údajů a podvržených instrukcí. Při výpadku zůstává dostupný běžný ruční formulář.
+
+**Podmínka dokončení:** ze zprávy i delšího vlákna založím po kontrole jednu rezervaci, dohledám podklady a vybrané zprávy se správně přiřadí. Zrušení formuláře nic nezmění; opakování nevytvoří duplicitu a chyba AI neblokuje ruční založení. Existující rezervace, vazby a finanční dokumenty se samovolně nemění.
+
 ## Rozhodnutí
 
 | Datum | Rozhodnutí a důvod | Zdroj |
@@ -63,6 +98,7 @@ Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené 
 | 2026-12-02 | První dodávka má umožnit prohlížení pošty u rezervace. Souhrny a pokročilé návrhy lze dodat po ověření dat. | Zadání |
 | 2026-12-02 | Pilot načítá omezenou historii jedné schránky. Ruční oprava je dostupná od prvního dne. | Návrh k realizaci |
 | 2026-12-02 | Text korespondence je přístupný v administraci. První verze pracuje s originálem příloh ve schránce. | Návrh k realizaci |
+| 2026-12-02 | Další pořadí dodávek: odkazy/rychlá synchronizace/nepřečtené, konverzační vlákna, vytvoření rezervace ze zprávy nebo vlákna s volitelnou AI. | Navazující zadání |
 
 ## Otevřené otázky před produkčním pilotem
 
@@ -71,6 +107,14 @@ Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené 
 - Pokud se objeví vlákna o více pobytech, ověřit, zda individuální přiřazení zpráv stačí, nebo je potřeba vícenásobná vazba. První verze dovolí rozdělit vlákno po zprávách.
 
 ## Postup realizace
+
+Nejbližší navazující dodávky (podrobný rozsah a podmínky dokončení jsou výše):
+
+- [ ] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; předem potvrdit význam přečtenosti a počáteční stav historie.
+- [ ] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv.
+- [ ] Doplnit vytvoření rezervace ze zprávy nebo vlákna přes kontrolovaný formulář; následně volitelné AI předvyplnění s citacemi a ručním potvrzením.
+
+Dosavadní MVP a provozní ověření:
 
 - [x] Připravit datový model, indexy, kontext korespondence a testovací zprávy. Postavit časovou osu v existující sekci Komunikace a ruční přiřazení s testy oprávnění. Přehled nepřiřazených zpráv je součástí této etapy; automatické párování zůstává navazující prací.
 - [ ] Přidat IMAP adaptér a Oban synchronizaci. **Implementováno a ověřeno testovacím adaptérem i skriptovaným TLS transportem v PR #174; pilot na skutečné izolované schránce zbývá.** MIME, opakování, obnovu po chybě a nedestruktivní příkazy pokrývají testy. API Obanu ověřeno přes Context7, MIME a charset knihovny podle oficiálního zdroje, IMAP/TLS podle RFC 9051 a dokumentace OTP SSL.
@@ -302,3 +346,14 @@ Migrace včetně down/up ověřena na izolované DB; produkční schránka nebyl
 Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
 
 Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.
+
+
+### Doplnění dalších kroků do plánu (02.12. 2026)
+
+Na požadavek zadavatele doplněny tři navazující etapy v požadovaném pořadí, včetně
+podmínek dokončení: vstupy do pošty a nepřečtené, moderní konverzační vlákna a
+vytvoření rezervace ze zprávy/vlákna s volitelnou AI. Před první etapou zůstává k
+potvrzení význam přečtenosti (lokální společná administrace versus IMAP Seen)
+a počáteční stav historického importu. Jde pouze o aktualizaci plánu; nové funkce,
+migrace ani konfigurace se tímto commitem neimplementují. Lokální testy nebyly
+spuštěny, protože se měnila jen dokumentace; výsledek CI ověří zadavatel.
