@@ -18,6 +18,8 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
 
     {:ok, product} = Catalog.create_product(%{name: "Česká limonáda"})
 
+    # This unsent conn carries an injected test session, not a signed response cookie.
+    # Reuse it directly for independent requests; recycle/1 would discard that session.
     admin =
       Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})
 
@@ -66,7 +68,7 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
 
     {:ok, _} = Catalog.update_product(ctx.product, %{visible_in_pos: false})
     assert get(recycle(ctx.conn), path).status == 404
-    assert get(recycle(ctx.admin), "/admin" <> path).status == 200
+    assert get(ctx.admin, "/admin" <> path).status == 200
   end
 
   test "category visibility and soft delete prevent public media reads", ctx do
@@ -80,7 +82,7 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
     {:ok, _} = Catalog.delete_category(category)
     assert get(recycle(ctx.conn), path).status == 404
     {:ok, _} = Catalog.delete_product(product)
-    assert get(recycle(ctx.admin), "/admin" <> path).status == 404
+    assert get(ctx.admin, "/admin" <> path).status == 404
   end
 
   test "admin upload form stores valid media; generating double click enqueues only one request",
@@ -113,10 +115,10 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
     assert has_element?(view, "#generation-disabled")
     render_click(view, "generate")
     assert ProductImages.status(ctx.product.id) == nil
-    preview = get(recycle(ctx.admin), "/admin/products/#{ctx.product.id}/card/preview")
+    preview = get(ctx.admin, "/admin/products/#{ctx.product.id}/card/preview")
     assert html_response(preview, 200) =~ "zástupný motiv"
     refute Catalog.get_product!(ctx.product.id).card_export_fingerprint
-    svg = get(recycle(ctx.admin), "/admin/products/#{ctx.product.id}/card/svg")
+    svg = get(ctx.admin, "/admin/products/#{ctx.product.id}/card/svg")
     assert response(svg, 200) =~ "width=\"100mm\""
     assert Catalog.get_product!(ctx.product.id).card_export_fingerprint != nil
     assert ProductImages.status(ctx.product.id) == nil
@@ -128,9 +130,9 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
     old = get(ctx.admin, "/admin/products/#{ctx.product.id}/card/svg")
     assert response(old, 200) =~ "data:image/jpeg;base64,"
     {:ok, p} = Catalog.update_product(ctx.product, %{name: "<script>alert(1)</script> & Čaj"})
-    {:ok, view, _} = live(recycle(ctx.admin), "/admin/products/#{p.id}/image")
+    {:ok, view, _} = live(ctx.admin, "/admin/products/#{p.id}/image")
     assert has_element?(view, "#reprint-needed")
-    conn = get(recycle(ctx.admin), "/admin/products/#{p.id}/card/svg")
+    conn = get(ctx.admin, "/admin/products/#{p.id}/card/svg")
     assert response(conn, 200) =~ "&lt;script&gt;"
     refute response(conn, 200) =~ "<script>"
     assert ProductImages.image(p.id).version == image.version
