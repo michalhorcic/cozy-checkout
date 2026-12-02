@@ -60,7 +60,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
             </p>
             <p>Poslední úspěšná dávka: {format_time(mailbox.last_success_at)}</p>
             <p :if={mailbox.last_error} class="text-error">
-              Načtení se nezdařilo. Úloha bude opakována; ověřte připojení a nastavení.
+              Načtení se nezdařilo ({mailbox.last_error}). Úloha bude opakována; ověřte připojení a nastavení.
             </p>
           </div>
           <button type="button" phx-click="sync" class="btn btn-sm">Synchronizovat nyní</button>

@@ -24,23 +24,26 @@ defmodule CozyCheckout.Correspondence.IMAP do
         client = %{socket: socket, transport: transport}
 
         try do
-          with {:ok, greeting} <- transport.recv(socket, 0, @timeout),
-               true <- String.starts_with?(greeting, "* OK"),
+          with {:ok, _} <- greeting(client),
                {:ok, _} <-
-                 command(client, [
-                   "LOGIN ",
-                   quoted_string(opts[:username]),
-                   " ",
-                   quoted_string(opts[:password])
-                 ]),
-               {:ok, lines} <- command(client, ["EXAMINE ", quoted_string(folder)]),
+                 stage(
+                   command(client, [
+                     "LOGIN ",
+                     quoted_string(opts[:username]),
+                     " ",
+                     quoted_string(opts[:password])
+                   ]),
+                   :imap_login_failed
+                 ),
+               {:ok, lines} <-
+                 stage(command(client, ["EXAMINE ", quoted_string(folder)]), :imap_examine_failed),
                {:ok, validity} <- response_number(lines, "UIDVALIDITY"),
                {:ok, next_uid} <- response_number(lines, "UIDNEXT") do
             {:ok, Map.merge(client, %{uid_validity: validity, next_uid: next_uid})}
           else
-            _ ->
+            {:error, reason} ->
               close(client)
-              {:error, :imap_open_failed}
+              {:error, reason}
           end
         rescue
           _ ->
@@ -48,10 +51,37 @@ defmodule CozyCheckout.Correspondence.IMAP do
             {:error, :imap_open_failed}
         end
 
+      {:error, :nxdomain} ->
+        {:error, :imap_dns_failed}
+
+      {:error, :econnrefused} ->
+        {:error, :imap_connection_refused}
+
+      {:error, :timeout} ->
+        {:error, :imap_connect_timeout}
+
+      {:error, {:tls_alert, _}} ->
+        {:error, :imap_tls_failed}
+
       _ ->
         {:error, :imap_connect_failed}
     end
   end
+
+  defp greeting(client) do
+    case client.transport.recv(client.socket, 0, @timeout) do
+      {:ok, line} ->
+        if String.starts_with?(line, "* OK"),
+          do: {:ok, :ready},
+          else: {:error, :imap_greeting_failed}
+
+      _ ->
+        {:error, :imap_greeting_failed}
+    end
+  end
+
+  defp stage({:ok, _} = result, _category), do: result
+  defp stage({:error, _}, category), do: {:error, category}
 
   def close(client), do: client.transport.close(client.socket)
 

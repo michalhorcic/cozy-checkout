@@ -117,3 +117,16 @@ Nasadit aditivní databázovou migraci, zapnout funkci konfigurací a nejdřív 
 - Provozní konfigurace, obnova a vypnutí jsou v [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Produkční schránka ani reálné odesílání nebyly použity. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
 
 Následuje pilot na skutečné izolované IMAP schránce a ověření názvů složek eM Clientu. Poté konzervativní párovací pravidla s odděleným časovým oknem vůči datu zprávy a ochranou ručních rozhodnutí. Konkrétní počátek produkční historie a retenční politiku potvrdíme před zapnutím. Souhrny a návrhy přes OpenAI API zůstávají další etapou.
+
+
+### Diagnostika po prvním pokusu o připojení (2026-12-02)
+
+Po hlášení obecné chyby doplněny bezpečné kategorie připojení, TLS, přihlášení,
+otevření složky a importu. Kategorie a ID složky jsou přímo v textu logu i při
+produkčním formátu bez metadat; administrace zobrazuje uloženou kategorii. U výjimek
+se loguje jen třída a místo v aplikačním kódu, nikoli zpráva či argumenty. Přidány
+regresní testy odmítnutého přihlášení/složky a redakce neznámých detailů. Lokálně
+prošlo 22 cílených testů synchronizace, IMAP a LiveView; bez produkčních přihlašovacích
+údajů nelze z původního obecného logu určit skutečnou příčinu nasazeného importu.
+Nejde o změnu databáze ani konfigurace; po nasazení lze podle nové kategorie
+pokračovat v diagnostice. Nové dotazy ani N+1 nevznikají.

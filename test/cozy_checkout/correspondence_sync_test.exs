@@ -97,7 +97,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert Repo.aggregate(Message, :count) == 1
     mailbox = Repo.get_by!(Mailbox, folder: "INBOX")
     assert mailbox.last_uid == 1
-    assert mailbox.last_error == "sync_failed"
+    assert mailbox.last_error == "sync_exception"
     Process.put(:batch, {:error, :disconnected})
     assert {:error, :mailbox_sync_failed} = Sync.run(opts, "INBOX", "incoming")
     assert Repo.get!(Mailbox, mailbox.id).last_uid == 1
@@ -158,6 +158,25 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     batch([], 1)
     assert {:ok, :done} = Sync.run(Keyword.put(opts, :since, ~D[2025-01-01]), "INBOX", "incoming")
     assert_received {:batch, 0, ~D[2025-01-01], 20, 2_000_000}
+  end
+
+  test "failure logs retain a safe category but discard untrusted error details", %{opts: opts} do
+    import ExUnit.CaptureLog
+    Process.put(:batch, {:error, :imap_login_failed})
+    log = capture_log(fn -> assert {:error, _} = Sync.run(opts, "INBOX", "incoming") end)
+    assert log =~ "category=imap_login_failed"
+    assert Repo.get_by!(Mailbox, folder: "INBOX").last_error == "imap_login_failed"
+    Process.put(:batch, {:error, "password=test-secret message=private-body"})
+    log = capture_log(fn -> assert {:error, _} = Sync.run(opts, "INBOX", "incoming") end)
+    assert log =~ "category=sync_failed"
+    refute log =~ "test-secret"
+    refute log =~ "private-body"
+    batch([entry("invalid-uid", "private-body")], 1)
+    log = capture_log(fn -> assert {:error, _} = Sync.run(opts, "INBOX", "incoming") end)
+    assert log =~ "category=sync_exception"
+    assert log =~ "exception=Ecto."
+    assert log =~ "location=CozyCheckout.Correspondence.Sync."
+    refute log =~ "private-body"
   end
 
   test "missing configuration disables all mailbox access" do

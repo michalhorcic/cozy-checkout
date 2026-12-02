@@ -149,12 +149,24 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     assert Process.get(:script) == []
   end
 
+  test "folder rejection is distinct from authentication failure" do
+    [{login, replies} | _] = opening()
+
+    Process.put(:script, [
+      {login, replies},
+      {"EXAMINE \"Sent Items\"", ["C NO missing-folder secret-looking response\r\n"]}
+    ])
+
+    assert {:error, :imap_examine_failed} = IMAP.open(opts(), "Sent Items")
+    assert Process.get(:closed)
+  end
+
   test "authentication failure closes socket without returning server response or credentials" do
     Process.put(:script, [
       {"LOGIN \"reader\" \"p\\\\\\\"ass\"", ["C NO secret-looking server response\r\n"]}
     ])
 
-    assert {:error, :imap_open_failed} = IMAP.open(opts(), "Sent Items")
+    assert {:error, :imap_login_failed} = IMAP.open(opts(), "Sent Items")
     assert Process.get(:closed)
   end
 end

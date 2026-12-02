@@ -52,21 +52,25 @@ defmodule CozyCheckout.Correspondence.Sync do
       )
 
     case result do
-      {:error, _} ->
-        record_error(mailbox)
+      {:error, reason} ->
+        record_error(mailbox, reason)
         {:error, :mailbox_sync_failed}
 
       other ->
         other
     end
   rescue
-    _ ->
-      # Exceptions (including parser/driver details) must never be serialized into Oban errors.
-      record_folder_error(opts, folder)
+    error ->
+      # Exception messages and stack arguments can contain mail content or credentials.
+      record_folder_error(opts, folder, :sync_exception,
+        exception: inspect(error.__struct__),
+        location: safe_location(__STACKTRACE__)
+      )
+
       {:error, :mailbox_sync_failed}
   catch
     :exit, _ ->
-      record_folder_error(opts, folder)
+      record_folder_error(opts, folder, :sync_exit)
       {:error, :mailbox_sync_failed}
   end
 
@@ -246,19 +250,37 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
-  defp record_error(mailbox) do
-    Logger.warning("Mailbox synchronization failed",
-      mailbox_id: mailbox.id,
-      category: :sync_failed
+  @error_categories ~w(imap_dns_failed imap_connection_refused imap_connect_timeout imap_tls_failed imap_connect_failed imap_greeting_failed imap_login_failed imap_examine_failed imap_invalid_mailbox imap_open_failed imap_command_failed imap_io_failed imap_response_too_large imap_literal_too_large imap_invalid_search uid_validity_changed sync_exception sync_exit)a
+
+  defp record_error(mailbox, reason, details \\ []) do
+    category = if reason in @error_categories, do: Atom.to_string(reason), else: "sync_failed"
+    # Put safe diagnostics in the message: production console formats may omit metadata.
+    suffix = Enum.map_join(details, " ", fn {key, value} -> "#{key}=#{value}" end)
+
+    Logger.warning(
+      "Mailbox synchronization failed category=#{category} mailbox_id=#{mailbox.id} #{suffix}"
     )
 
-    mailbox |> Ecto.Changeset.change(last_error: "sync_failed") |> Repo.update()
+    mailbox |> Ecto.Changeset.change(last_error: category) |> Repo.update()
   end
 
-  defp record_folder_error(opts, folder) do
+  defp record_folder_error(opts, folder, category, details \\ []) do
     if mailbox = Repo.get_by(Mailbox, account: opts[:account], folder: folder),
-      do: record_error(mailbox)
+      do: record_error(mailbox, category, details)
   rescue
     _ -> :ok
+  end
+
+  defp safe_location(stacktrace) do
+    case Enum.find(stacktrace, fn {module, _, _, _} ->
+           module |> Atom.to_string() |> String.starts_with?("Elixir.CozyCheckout.")
+         end) do
+      {module, function, args_or_arity, info} ->
+        arity = if is_list(args_or_arity), do: length(args_or_arity), else: args_or_arity
+        "#{inspect(module)}.#{function}/#{arity}:#{Keyword.get(info, :line, 0)}"
+
+      _ ->
+        "external"
+    end
   end
 end

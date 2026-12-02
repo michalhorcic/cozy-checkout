@@ -82,6 +82,29 @@ opakujte z administrace nebo vyčkejte na cron. Job arguments neobsahují přihl
 zpráv, serverové odpovědi nebo hesla. Stav poslední úspěšné dávky v administraci
 je pro jednoznačnost označen UTC; datum zprávy se v časové ose zobrazuje v Praze.
 
+### Diagnostika synchronizace
+
+Log `Mailbox synchronization failed` obsahuje přímo v textu `category=…` a
+`mailbox_id=…`, takže diagnostika funguje i bez zapnutého zobrazování Logger
+metadat. Stejná kategorie je v administraci u poslední chyby složky:
+
+| Kategorie | Co ověřit |
+| --- | --- |
+| `imap_dns_failed` | IMAP hostitele a DNS |
+| `imap_connection_refused` / `imap_connect_timeout` | Port 993, firewall a dostupnost serveru |
+| `imap_tls_failed` | Implicitní TLS, správného hostitele a certifikát |
+| `imap_greeting_failed` | Zda cílová služba odpovídá jako IMAP |
+| `imap_login_failed` | Přihlašovací jméno (obvykle celá adresa), heslo schránky / aplikace a povolení IMAP; může jít i o chybu komunikace v této fázi |
+| `imap_examine_failed` | Přesný serverový název složky a oprávnění k jejímu čtení |
+| `imap_invalid_mailbox` | Odpověď serveru neobsahuje očekávané UIDVALIDITY nebo UIDNEXT |
+| `imap_io_failed` / `imap_command_failed` | Komunikaci s IMAP během importu |
+| `sync_exception` | V logu je také třída výjimky a místo v kódu; ověřit migrace a ukládání |
+| `uid_validity_changed` | Starý chybný výskyt už nelze načíst pomocí jeho UID; spustit běžnou synchronizaci |
+
+Text výjimky, argumenty stacktrace, serverové odpovědi a neznámé detaily chyb se
+nevypisují: mohou obsahovat zprávy nebo přihlašovací údaje. Neznámá chyba zůstává
+`sync_failed`. Samotný řádek `Sync.run/4` za SQL dotazem není určením příčiny.
+
 ## Vypnutí a omezení
 
 Nastavte `MAILBOX_SYNC_ENABLED=false` a restartujte aplikaci. Další běhy nic nečtou;
