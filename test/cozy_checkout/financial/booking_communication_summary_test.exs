@@ -34,6 +34,25 @@ defmodule CozyCheckout.BookingCommunicationSummaryTest do
     })
   end
 
+  test "welcome reminder includes today and day 14, but excludes past and later arrivals" do
+    today = ~D[2026-12-02]
+
+    for offset <- [-1, 0, 1, 13, 14, 15], state <- [:unsent, :pending, :failed, :sent] do
+      booking = %{check_in_date: Date.add(today, offset), status: "upcoming"}
+
+      assert CommunicationSummary.welcome_email_due?(booking, %{welcome: state}, today) ==
+               (offset in 0..14 and state != :sent)
+    end
+
+    for status <- ["cancelled", "completed"] do
+      refute CommunicationSummary.welcome_email_due?(
+               %{check_in_date: today, status: status},
+               %{welcome: :unsent},
+               today
+             )
+    end
+  end
+
   test "counts documents, preserves prior acceptance and excludes tax receipts", %{
     booking: booking
   } do

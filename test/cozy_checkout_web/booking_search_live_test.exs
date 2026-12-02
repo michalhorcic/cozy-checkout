@@ -21,6 +21,50 @@ defmodule CozyCheckoutWeb.BookingSearchLiveTest do
     {:ok, conn: conn}
   end
 
+  test "welcome warning appears inside upcoming reservation rows", %{conn: conn} do
+    today = CozyCheckout.Billing.today()
+
+    bookings =
+      for offset <- [-1, 0, 14, 15] do
+        menu_booking_fixture(%{
+          check_in_date: Date.add(today, offset),
+          check_out_date: Date.add(today, offset + 2),
+          status: "upcoming"
+        })
+      end
+
+    [past, arriving, fortnight, later] = bookings
+    {:ok, view, _} = live(conn, "/admin/bookings?show_all=true")
+
+    for booking <- [arriving, fortnight] do
+      assert has_element?(
+               view,
+               "#booking-row-#{booking.id} #booking-welcome-warning-#{booking.id}",
+               "Neodeslaný uvítací e-mail"
+             )
+    end
+
+    for booking <- [past, later] do
+      assert has_element?(view, "#booking-row-#{booking.id}")
+      refute has_element?(view, "#booking-welcome-warning-#{booking.id}")
+    end
+
+    CozyCheckout.Repo.insert!(%CozyCheckout.GuestEmails.Delivery{
+      booking_id: arriving.id,
+      batch_id: Ecto.UUID.generate(),
+      recipient_email: "guest@example.com",
+      booking_name: "Host",
+      subject: "Uvítání",
+      content_mode: "template",
+      template_id: "cs_winter",
+      state: "accepted"
+    })
+
+    {:ok, refreshed, _} = live(conn, "/admin/bookings?show_all=true")
+    refute has_element?(refreshed, "#booking-welcome-warning-#{arriving.id}")
+    assert has_element?(refreshed, "#booking-welcome-warning-#{fortnight.id}")
+  end
+
   for show_all <- [false, true] do
     @show_all show_all
     test "search and filters respect show_all=#{show_all}", %{conn: conn} do

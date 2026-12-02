@@ -32,7 +32,8 @@ jobs:
   tests:
     name: Elixir and browser tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Cold runs also install WebKit system packages; slow mirrors can exceed 20 minutes.
+    timeout-minutes: 45
 
     env:
       MIX_ENV: test
