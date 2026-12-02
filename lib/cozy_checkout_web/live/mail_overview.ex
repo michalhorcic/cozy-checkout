@@ -12,6 +12,9 @@ defmodule CozyCheckoutWeb.MailOverview do
     |> attach_hook(:mail_info, :handle_info, fn
       :refresh_mail, socket ->
         Process.send_after(self(), :refresh_mail, 3_000)
+        # Only the scheduled refresh advances the list revision. Reading mail
+        # refreshes badges immediately without filtering away the opened body.
+        socket = assign(socket, :mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
         {:halt, refresh(socket)}
 
       :mail_changed, socket ->
@@ -44,7 +47,7 @@ defmodule CozyCheckoutWeb.MailOverview do
       Phoenix.Component.assign(socket,
         mail_counts: counts,
         mail_sync: status,
-        mail_refresh: {status, counts, div(System.system_time(:second), 3)}
+        mail_refresh: {status, Map.get(socket.assigns, :mail_revision, 0)}
       )
 
     if socket.assigns[:bookings] do

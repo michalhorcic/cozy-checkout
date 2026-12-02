@@ -163,7 +163,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
     <section id={@id} class="space-y-4 my-4">
       <div class="flex flex-wrap items-center gap-2">
         <h3 class="font-semibold">Konverzace</h3>
-        <form phx-change="work-filter" phx-target={@myself}>
+        <form id={@id <> "-work-filter"} phx-change="work-filter" phx-target={@myself}>
           <label class="text-xs">
             Stav práce
             <select name="work" class="select select-sm" aria-label="Filtr stavu práce">

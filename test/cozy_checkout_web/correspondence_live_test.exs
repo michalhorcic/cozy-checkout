@@ -604,6 +604,10 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(inbox, "#body-#{incoming.id}", "Soukromý text")
     assert has_element?(inbox, "#mail-unread", "Nepřečtené: 1")
     refute Repo.get!(Message, incoming.id).unread
+    # The read event updates badges but leaves the opened text until the next tick.
+    send(inbox.pid, :refresh_mail)
+    refute has_element?(inbox, "#message-#{incoming.id}")
+    assert has_element?(inbox, "#message-#{other.id}")
     send(dashboard.pid, :refresh_mail)
     assert has_element?(dashboard, "#mail-unread", "Nepřečtené: 1")
     assert {:ok, _} = Correspondence.assign_message(incoming.id, second.id)
@@ -645,6 +649,33 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get!(Message, mail.id).unread
     send(index.pid, :refresh_mail)
     assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
+  end
+
+  test "timer restores due conversations without interrupting immediate read updates", %{
+    conn: conn
+  } do
+    mail = message("incoming", "Odložená práce", "Dotaz")
+
+    Correspondence.Workflow.change(mail.conversation_id, :all, %{
+      work_state: "needs_reply",
+      remind_at: DateTime.add(DateTime.utc_now(), 3600, :second)
+    })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&work=needs_reply")
+    refute has_element?(view, "#thread-#{mail.conversation_id}")
+    assert has_element?(view, "#mail-overview a[aria-label='Odložené: 1 konverzací']")
+
+    conversation = Repo.get!(Correspondence.Conversation, mail.conversation_id)
+
+    Repo.update!(
+      Ecto.Changeset.change(conversation,
+        remind_at: DateTime.add(DateTime.utc_now(), -60, :second)
+      )
+    )
+
+    send(view.pid, :refresh_mail)
+    assert has_element?(view, "#thread-#{mail.conversation_id}", "Připomenutí:")
+    assert has_element?(view, "#mail-overview a[aria-label='Připomenutí: 1 konverzací']")
   end
 
   defp live_messages(conn, path) do

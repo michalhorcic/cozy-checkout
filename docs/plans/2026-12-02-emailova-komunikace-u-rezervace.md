@@ -692,3 +692,30 @@ a `git diff --check` na Elixir 1.20.4 / OTP 29.1. Lokální testy ani migrace na
 běžící DB nebyly spuštěny podle výchozího režimu AGENTS.md; jejich výsledek
 neprohlašujeme za ověřený. Skutečná schránka, odesílání a interaktivní prohlížeč
 nebyly použity. Na CI se nečeká a jeho stav se neprochází; ověří zadavatel.
+
+### Oprava okamžitého odfiltrování otevřené zprávy v PR #179
+
+Na výslovnou žádost zadavatele zkontrolován log selhaného jobu
+`143822996900` nad původní revizí PR `c57dacb`. Z 1424 testů selhal jediný:
+po otevření zprávy ve filtru nepřečtených zmizel právě zpřístupněný text.
+Nový refresh token obsahoval počty pošty i aktuální čas; čtecí akce přes
+`:mail_changed` proto okamžitě vyvolala opětovné načtení filtrovaného seznamu.
+Přečtená zpráva už filtrem neprošla.
+
+Refresh token nyní používá stav synchronizace a explicitní revizi posouvanou
+jen při pravidelném `:refresh_mail`. Čtecí akce ihned aktualizuje souhrn, ale
+otevřený text ponechá do dalšího tiku. Tik dál obnovuje seznamy a vrací splatné
+konverzace do pozornosti i bez změny IMAP. Nevznikají nové dotazy ani N+1.
+Doplněno regresní ověření obou kroků a návratu připomenutí na tiku. Formulář
+filtru má stabilní ID, čímž se odstranilo související varování LiveView.
+
+Skutečné ověření opravy: **51 cílených testů prošlo** v souborech
+`correspondence_live_test.exs`, `correspondence_workflow_test.exs`,
+`correspondence_threading_test.exs`, `correspondence_sync_test.exs` a
+`dashboard_live_test.exs`. Spuštěny přes `PGUSER=elixir PGPASSWORD='' mix test …`
+na izolovaném PostgreSQL 17 v kontejneru; příprava čisté testovací databáze
+úspěšně aplikovala migrace včetně etapy 3. Prošla kompilace s kontrolou varování,
+formátování změněných souborů, celoprojektový formatter a `git diff --check`
+na připnutém toolchainu. Tímto jsou doplněny původní limity lokálního ověření
+uvedené výše. Bez změny migrace nebo konfigurace, bez skutečné schránky
+nebo odesílání. Celá sada nebyla lokálně spuštěna; na nový běh CI se nečeká.
