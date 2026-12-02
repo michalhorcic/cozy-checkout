@@ -6,6 +6,12 @@ defmodule CozyCheckout.Bookings.CommunicationSummary do
   alias CozyCheckout.GuestEmails
   alias CozyCheckout.GuestEmails.TemplateCatalog
 
+  @doc "Whether an upcoming arrival within 14 days still needs its welcome email sent."
+  def welcome_email_due?(booking, summary, today) do
+    booking.status not in ["cancelled", "completed"] and summary.welcome != :sent and
+      Date.diff(booking.check_in_date, today) in 0..14
+  end
+
   def for_bookings([]), do: %{}
 
   def for_bookings(ids) do
