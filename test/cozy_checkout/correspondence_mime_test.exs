@@ -2,6 +2,30 @@ defmodule CozyCheckout.CorrespondenceMIMETest do
   use ExUnit.Case, async: true
   alias CozyCheckout.Correspondence.MIME
 
+  test "diagnostic headers survive broken MIME without persisting body or controls" do
+    raw =
+      "From: =?UTF-8?B?xaBrb2xh?= <school@example.com>\r\nSubject: =?UTF-8?B?RG90YXo=?=\r\n na pobyt\r\nContent-Type: text/plain; charset=unknown\r\n\r\nPrivate body\r\nSubject: body injection"
+
+    assert %{error_sender: "Škola <school@example.com>", error_subject: "Dotaz na pobyt"} =
+             MIME.error_headers(raw)
+
+    assert %{error_sender: nil, error_subject: nil} =
+             MIME.error_headers("broken\nSubject: not a header")
+
+    assert %{error_subject: "Safetitle"} =
+             MIME.error_headers("Subject: Safe\0title\r\n\r\nPrivate")
+
+    preview =
+      MIME.error_headers(
+        "From: sender@example.com\nSubject: " <> String.duplicate("x", 1000) <> "\n\nPrivate"
+      )
+
+    assert String.length(preview.error_subject) == 512
+    assert preview.error_sender == "sender@example.com"
+    combined = MIME.error_headers("Subject: " <> String.duplicate("a\u0301", 1000) <> "\r\n\r\n")
+    assert length(String.codepoints(combined.error_subject)) == 512
+  end
+
   test "accepts common charset aliases and preserves Central European text" do
     for charset <- ["CP1250", "windows-1250", "x-cp1250"] do
       encoded =

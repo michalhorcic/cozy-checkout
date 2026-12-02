@@ -78,7 +78,14 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
           {"UID FETCH 2 (UID BODY.PEEK[]<0.101>)",
            ["* 1 FETCH (UID 2 BODY[]<0> {#{byte_size(raw)}}\r\n", raw, ")\r\n", "C OK body\r\n"]},
           {"UID FETCH 4 (UID RFC822.SIZE INTERNALDATE)",
-           ["* 2 FETCH (UID 4 RFC822.SIZE 500)\r\n", "C OK metadata\r\n"]}
+           ["* 2 FETCH (UID 4 RFC822.SIZE 500)\r\n", "C OK metadata\r\n"]},
+          {"UID FETCH 4 (UID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]<0.16384>)",
+           [
+             "* 2 FETCH (UID 4 BODY[HEADER.FIELDS (FROM SUBJECT)]<0> {48}\r\n",
+             "From: school@example.com\r\nSubject: Too large\r\n\r\n",
+             ")\r\n",
+             "C OK headers\r\n"
+           ]}
         ]
     )
 
@@ -90,7 +97,12 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
 
     assert [
              %{uid: 2, raw: ^raw, internal_date: %DateTime{}},
-             %{uid: 4, error: "message_too_large"}
+             %{
+               uid: 4,
+               error: "message_too_large",
+               error_sender: "school@example.com",
+               error_subject: "Too large"
+             }
            ] = batch.entries
 
     IMAP.close(client)

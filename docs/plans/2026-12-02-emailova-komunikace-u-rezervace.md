@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP a ručně potvrzované návrhy implementovány; provozní ověření pokračuje
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost a konverzační vlákna implementovány; provozní ověření pokračuje
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-02
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -163,7 +163,7 @@ Při doplnění odpovědního workflow je doporučené pořadí: vstupy/nepřeč
 Navazující dodávky po sloučení PR #174 (podrobný rozsah a závislosti jsou výše; první implementační PR řeší pouze etapu 1):
 
 - [x] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; lokální sdílený stav a historický import schváleny zadavatelem, implementace a ověření popsány níže.
-- [ ] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv.
+- [x] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv; průběh a omezení níže.
 - [ ] Doplnit stavy vyřízení vláken, přehled čekající práce a připomenutí později.
 - [ ] Doplnit rychlou ruční odpověď, uložené koncepty a šablony; ověřit transport, outbox, threading a kopii v Odeslané poště.
 - [ ] Doplnit AI návrh odpovědi se záměrem obsluhy, úpravou textu a výslovným odesláním přes existující odpovědní workflow.
@@ -496,3 +496,135 @@ Předání další etapě: zachovat lokální přečtenost na jednotlivých zpr�
 aktivaci a ochranu ručních rozhodnutí i irelevance. Vlákna, odpovědi, AI a založení
 rezervace nejsou součástí této dodávky. Ověření na skutečné izolované schránce
 zůstává provozním pilotem podle MAILBOX_SYNC.md.
+
+
+### Etapa 2: konverzační vlákna (02.12. 2026)
+
+Po pokynu pokračovat podle plánu připravena samostatná větev
+`feat/mail-conversation-threads`. Načten aktuální origin/main (`eda993e`), větev
+založena z main a navázána na implementaci první etapy (`3bea758`, otevřené #177).
+PR bylo původně založeno nad větví #177. Po sloučení #177 rebazováno na aktuální
+main (`807c058`) a základ PR #178 přesměrován přímo na main.
+
+Zadavatel před implementací schválil hromadné dotazy: jeden stránkovaný agregovaný
+SQL dotaz na přehled vláken, jeden na metadata otevřené stránky konverzace, tělo
+samostatně na vyžádání a nadále jeden hromadný dotaz na návrhy přiřazení.
+Stávající globální/rezervační počty a tři stavové dotazy synchronizace zůstávají.
+
+Migrace `20261202230000_add_correspondence_conversations.exs` aditivně zakládá
+samostatné UUID konverzací a doplňuje FK zprávy, normalizované Message-ID,
+In-Reply-To/References, stav doplnění hlaviček a indexy včetně GIN. Každá dosavadní
+zpráva dostane vlastní konverzaci. Běžné jednoznačné historické Message-ID se
+normalizuje; chybné nebo vícenásobné ID se jako kotva nepoužije. Obsahové otisky
+ani původní Message-ID se nemění. Nové parsování doplňuje pouze metadata vláken.
+Normalizace zachovává velikost písmen identifikátoru, odstraňuje obalové závorky,
+přijímá jen bracketed ID s @ a omezuje velikost hlavičky i počet References.
+
+Seskupení používá jednoznačné identifikátory odpovědí a nejbližší dostupné
+References, nikoli shodný předmět, kontakt nebo text citace. Chybějící rodič
+ponechá zprávu samostatně do jeho příchodu; pozdější příchod propojí přímé odpovědi.
+Cykly se řeší slučováním identit bez rekurzivního průchodu. Nová zpráva s kolidujícím
+Message-ID zůstane samostatná, obě původní těla zůstanou uložená a UI upozorní na
+nejednoznačnost. Již existující vazby u kolize jsou viditelně k ruční kontrole;
+nové automatické vazby nepoužijí kolidující ID jako kotvu.
+
+Import a ruční opravy serializuje transakční advisory lock nad seskupováním.
+**Oddělit do nového vlákna** oddělí konkrétní zprávu a ochrání obě konverzace jako
+ruční rozhodnutí. **Sloučit s…** po vyhledání cíle přesune pouze identitu seskupení
+všech zpráv zdrojové konverzace, zachová všechna těla i přiřazení. Ručně oddělené
+konverzace se při dalším importu automaticky nespojí. Nová jednoznačná odpověď se
+může připojit k jedné ruční konverzaci, ale nepřemostí dvě ručně oddělené skupiny.
+
+Výchozí přehled pošty i sekce Komunikace u rezervace nyní ukazují vlákna po 20:
+účastníky (nejvýše 30 adres v souhrnu), předmět, poslední aktivitu v Praze, náhled
+nejvýše 180 znaků a celkové/nepřečtené počty. Více přiřazených pobytů i nedoplněné
+nebo neověřitelné hlavičky jsou viditelně označené. Hledání vybírá vlákna podle
+metadat zpráv. Souhrn popisuje celou relevantní konverzaci; v detailu rezervace
+nebo nepřiřazených se otevírají pouze zprávy odpovídající danému rozsahu, s jasným
+upozorněním na toto omezení. Irelevantní zprávy zůstávají skryté a nezvyšují počty.
+
+Uvnitř je chronologická konverzace stránkovaná v SQL po 20 zprávách. **Přejít na
+první nepřečtenou** najde stránku a přesune pozornost na konkrétní zprávu bez
+načtení těla či změny přečtenosti. **Číst zprávu** nadále označí jen zpřístupněný
+text; otevření vlákna nepřečte skryté zprávy. Samostatná akce označení zobrazení
+konverzace přečtené výslovně zahrnuje všechny příchozí zprávy odpovídající rozsahu,
+i mimo aktuální stránku. Citace zůstávají v plném escapovaném textu, bez vzdálených
+obrázků. Původní jednotlivý přehled a kompaktní návrhy přiřazení zůstávají dostupné
+přepínačem **Zprávy jednotlivě a návrhy přiřazení** (`view=messages`).
+
+Ruční akce **Doplnit hlavičky starší pošty** zařazuje unikátní úlohu pro každou
+povolenou složku. Každý běh přečte nejvýše 20 dosud nedoplněných zpráv jen ze
+zdrojových výskytů v aktuální UIDVALIDITY. Používá stávající čtecí IMAP fetch a
+limity velikosti. Doplní metadata pouze po shodě původního obsahového otisku;
+změněný nebo nedostupný obsah nepřepíše, uloží bezpečnou kategorii a přeskočí jej
+do explicitního opakování. Další dávku spouští obsluha znovu. Běh neaktualizuje
+importní kurzor ani čas úspěšné importní dávky a nemění schránku. Žádné nové env.
+
+Ověření: **76 cílených testů prošlo** (nové seskupování a LiveView vláken,
+synchronizace včetně backfillu, dosavadní jednotlivý přehled, MIME, IMAP,
+přiřazovací návrhy, dashboard, hledání rezervací a rozesílka). Pokryté pozdní
+rodiče, References, stejný předmět bez vazby, cykly, kolize, ruční rozdělení/sloučení,
+přečtenost skrytých zpráv, přesun na první nepřečtenou, více pobytů a scoped čtení,
+konstantní počet dotazů pro krátký a delší seznam i SQL stránkování. Backfill testy
+ověřují shodu obsahu, zachování přečtenosti/irelevance, hranici 20 a starou
+UIDVALIDITY. Testovací zdroje jsou izolované; skutečná schránka ani odesílání nebyly
+použity. Migrace ověřena down/up i nad dosavadní zprávou s ručním rozhodnutím a
+lokální nepřečteností. Kompilace s kontrolou varování, projektový formatter,
+whitespace a syntaktická kontrola změněného JavaScriptu prošly na připnutém
+Elixir/OTP. Celou sadu a výsledek CI ověří zadavatel, na CI se nečeká.
+
+Předání další etapě: následují stavy vyřízení a připomenutí (etapa 3). Přečtenost
+zůstává nezávislá na vyřízení a přiřazení je na jednotlivých zprávách. Zachovat
+ruční hranice konverzací, deduplikaci, irelevanci i admin PIN. Před nasazením spustit
+migrace první a druhé etapy. Pilot na skutečné izolované schránce nadále zbývá;
+odpovědi se stále odesílají z e-mailového klientu. AI, odpovědi a zakládání rezervací
+se v této etapě neimplementují.
+
+
+### Rebase PR #178 a identifikace nečitelných zpráv (02.12. 2026)
+
+Po sloučení #177 zadavatelem načten aktuální origin/main (`807c058`) a větev PR
+#178 na něj rebazována bez konfliktů. Základ PR přesměrován z implementační větve
+první etapy na main; PR už nečeká na sloučení #177.
+
+Na další požadavek doplněn odesílatel a předmět u chybových výskytů. Aditivní
+migrace `20261202233000_add_mail_error_headers.exs` přidává dva nullable sloupce.
+Při chybě MIME se hlavičky čtou samostatně z omezeného úvodu, nezávisle na těle;
+podporují encoded words a dostupné charsety, nečitelné hlavičky mají bezpečný
+textový fallback. U příliš velkých zpráv se přes BODY.PEEK přečte nejvýše 16 KiB
+From/Subject bez stahování těla nebo příloh. Uložený náhled každého údaje má
+nejvýše 512 Unicode znaků, neobsahuje řídicí znaky a UI ho escapuje. Nejde o
+ověřenou identitu odesílatele. Obsah ani původní hlavičky se nelogují.
+
+Dosavadní chyby doplní náhled při výslovném **Zkusit znovu**, pokud zdroj stále
+existuje a souhlasí UIDVALIDITY. Nedostupné údaje jsou v UI označené; úspěšné načtení
+náhledy vyčistí. Nepřibyly SQL dotazy ani N+1, jen metadata ve stávajícím hromadném
+dotazu na nejvýše 30 chyb. PIN, importní limity, ruční rozhodnutí a irelevance se
+nemění. Žádné nové env proměnné.
+
+Ověření: 53 cílených testů MIME, IMAP transportu, synchronizace, jednotlivého
+přehledu a vláken prošlo. Doplněné pokrytí encoded words, folded headers, hranice
+hlaviček vůči tělu, řídicích znaků, limitů včetně kombinujících Unicode znaků,
+identifikace příliš velké zprávy přes čtecí IMAP, uložení a vyčištění náhledu po
+retry i HTML escapování v přehledu. Po doplnění limitu Unicode znovu prošlo 8 testů
+MIME. Migrace ověřena down/up na izolovaném PostgreSQL 17; kompilace s kontrolou
+varování, projektový formatter a whitespace prošly na připnutém toolchainu.
+Skutečná schránka ani odesílání nebyly použity; celou sadu a výsledek CI ověří
+zadavatel, na CI se nečeká.
+
+
+### Kompaktní souhrn pošty v nadpisech (02.12. 2026)
+
+Na požadavek zadavatele přesunut souhrn pošty do řádku s nadpisem hlavního přehledu
+a seznamu rezervací. Samostatný vysoký panel odstraněn. Souhrn tvoří jediný malý
+řádek: Pošta, ikonové odkazy s počtem nepřečtených a nepřiřazených a ikonové
+spuštění synchronizace. Úplné popisky počtů, stavy složek, poslední úspěšná dávka
+a chyba jsou v nápovědě při najetí; textové popisky zůstávají dostupné čtečkám.
+Probíhající synchronizace otáčí ikonou, chyby ji zvýrazní červeně a vypnutá
+synchronizace má neaktivní tlačítko. Na úzké obrazovce se souhrn může přesunout
+pod nadpis, samotný souhrn se nezalamuje. Formulář nové/úpravy rezervace už poštovní
+souhrn nezobrazuje.
+
+Jde o změnu prezentace, bez nových dotazů, migrací nebo konfigurace. Kompilace
+s kontrolou varování, projektový formatter a whitespace prošly. Lokální testy
+pro tuto vzhledovou úpravu nebyly spuštěny; výsledek CI ověří zadavatel.

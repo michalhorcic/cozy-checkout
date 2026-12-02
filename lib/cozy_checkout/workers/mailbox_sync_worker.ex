@@ -5,7 +5,7 @@ defmodule CozyCheckout.Workers.MailboxSyncWorker do
     unique: [
       period: :infinity,
       states: [:available, :scheduled, :executing, :retryable],
-      keys: [:account, :folder, :retry_id]
+      keys: [:account, :folder, :retry_id, :backfill_headers]
     ]
 
   alias CozyCheckout.Correspondence.{Config, Sync}
@@ -27,7 +27,12 @@ defmodule CozyCheckout.Workers.MailboxSyncWorker do
           end)
 
         if args["account"] == opts[:account] and direction do
-          case Sync.run(opts, args["folder"], direction, args["retry_id"]) do
+          case Sync.run(
+                 opts,
+                 args["folder"],
+                 direction,
+                 if(args["backfill_headers"], do: :backfill_headers, else: args["retry_id"])
+               ) do
             {:ok, :more} -> {:snooze, 1}
             {:ok, :busy} -> {:snooze, 10}
             {:ok, :done} -> :ok

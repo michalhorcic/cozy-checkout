@@ -7,10 +7,29 @@ defmodule CozyCheckout.Correspondence do
 
   @page_size 20
 
-  def create_message(attrs), do: %Message{} |> Message.changeset(attrs) |> Repo.insert()
+  def create_message(attrs) do
+    Repo.transact(fn ->
+      CozyCheckout.Correspondence.Threading.lock!()
+
+      case %Message{} |> Message.changeset(attrs) |> Repo.insert() do
+        {:ok, message} ->
+          {:ok,
+           CozyCheckout.Correspondence.Threading.attach!(message.id, Map.from_struct(message))}
+
+        error ->
+          error
+      end
+    end)
+  end
 
   # Only metadata is projected. There are no per-row association queries or body loads.
-  def list_messages(booking_id, page \\ 1, search \\ "", unread_only \\ false) do
+  def list_messages(
+        booking_id,
+        page \\ 1,
+        search \\ "",
+        unread_only \\ false,
+        conversation_id \\ nil
+      ) do
     pattern = "%#{String.trim(search)}%"
 
     query =
@@ -22,6 +41,7 @@ defmodule CozyCheckout.Correspondence do
         offset: ^((max(page, 1) - 1) * @page_size),
         select: %{
           id: m.id,
+          conversation_id: m.conversation_id,
           unread: m.unread,
           booking_id: a.booking_id,
           manual_decision: not is_nil(a.id),
@@ -59,6 +79,16 @@ defmodule CozyCheckout.Correspondence do
 
     query =
       if unread_only, do: where(query, [m], m.unread and m.direction == "incoming"), else: query
+
+    query =
+      if conversation_id do
+        query
+        |> where([m], m.conversation_id == ^conversation_id)
+        |> exclude(:order_by)
+        |> order_by([m], asc: m.sent_at, asc: m.id)
+      else
+        query
+      end
 
     rows = Repo.all(query)
     %{entries: Enum.take(rows, @page_size), has_more: length(rows) > @page_size}

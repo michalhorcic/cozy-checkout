@@ -149,7 +149,8 @@ kategorii; pokud se nehýbe ani čas dávky, nejde o potvrzený postup importu.
 Po aktualizaci dekodéru klikněte u dosavadní chyby na **Zkusit znovu**. Opravená
 zpráva se načte, jinak se uloží přesnější kategorie. Staré obecné chyby zůstávají
 obecné až do tohoto pokusu; obsah ani přihlašovací údaje se do diagnostiky nelogují.
-U chyb stále vidíte složku a UID, nikoli náhled předmětu/odesílatele. Původní příčinu
+U starších chyb bez uložených hlaviček vidíte jen složku a UID, dokud nepoužijete
+**Zkusit znovu**. Nové chyby doplňují dostupný náhled odesílatele a předmětu. Původní příčinu
 konkrétní zprávy nelze z historického `invalid_mime` zpětně určit.
 
 
@@ -293,3 +294,79 @@ přečtenosti se místní počty obnoví ihned a ostatní otevřené přehledy p
 Počty používají jeden hromadný dotaz pro rezervace a jeden pro globální souhrn;
 zdrojové výskyty se do nich nespojují. Stávající tři dotazy stavu synchronizace
 zůstávají hromadné. Bez přístupu přes PIN nejsou dostupné ani nové filtry a akce.
+
+
+## Konverzační vlákna
+
+Po migraci `20261202230000_add_correspondence_conversations.exs` je výchozí
+zobrazení pošty i komunikace u rezervace po vláknech. Řádek ukazuje účastníky,
+předmět, poslední aktivitu, krátký náhled a počty zpráv/nepřečtených. Souhrn je za
+celou relevantní konverzaci. U více přiřazených pobytů se zobrazí upozornění;
+v detailu pobytu či nepřiřazených se otevřou jen zprávy odpovídající rozsahu.
+Celou konverzaci otevřete v **Pošta**. Irelevantní zprávy zůstávají skryté.
+
+Seskupení vychází pouze z jednoznačných Message-ID, In-Reply-To a References.
+Shodný předmět ani e-mail kontaktu sám o sobě zprávy nespojí. Chybějící rodič se
+může připojit po pozdějším importu. Kolize Message-ID jsou označené k ruční kontrole
+bez zahazování odlišného obsahu. Hlavičky jsou velikostně omezené a zachovává se
+velikost písmen identifikátoru; nevěrohodné identifikátory se nepoužijí.
+
+Otevření vlákna nepřečte jeho skryté zprávy. Konverzace je od nejstarších zpráv,
+po 20 na stránku. **Přejít na první nepřečtenou** přesune na její stránku a konkrétní
+zprávu, ale text neotevře. Přečtení se zaznamená až přes **Číst zprávu**, případně
+samostatnou explicitní akcí. **Označit zobrazení konverzace přečtené** zahrne všechny
+příchozí zprávy odpovídající tomuto přehledu i mimo aktuální stránku. Přečtenost
+neznamená vyřízení dotazu. Citace zůstávají dostupné v plném prostém textu.
+
+Při chybném seskupení použijte u zprávy **Oddělit do nového vlákna**. Sloučení je
+v otevřené konverzaci pod **Opravit seskupení**: vyhledejte cíl a klikněte na
+**Sloučit s…**. Akce mění pouze seskupení, nikoli text, přiřazení k pobytu, irelevanci
+nebo přečtenost. Ručně oddělené konverzace import znovu nespojí. Původní jednotlivý
+přehled s kompaktními návrhy zůstává pod **Zprávy jednotlivě a návrhy přiřazení**.
+
+### Doplnění hlaviček starších zpráv
+
+Migrace ponechá dosavadní zprávy v samostatných konverzacích. Pod synchronizací
+otevřete **Doplnit vlákna starší pošty** a spusťte **Doplnit hlavičky starší pošty**.
+Jedno spuštění načte nejvýše 20 nedoplněných zpráv v každé povolené složce. Pro
+pokračování spusťte další dávku; nevzniká automatický neomezený historický import.
+Stav běhu je ve stejném přehledu Obanu jako běžná synchronizace. Úlohy obou režimů
+mají oddělenou unikátnost, ale stejný zámek složky a čtecí IMAP adaptér.
+
+Doplňování načítá pouze dostupné úspěšné zdrojové výskyty v aktuální UIDVALIDITY.
+Staré UID se v nové generaci nepoužije. Zprávu doplní jen po ověření původního
+obsahového otisku. Těla, původní otisky, přiřazení, irelevance, přečtenost, kurzor
+importu ani stav schránky se nepřepisují. Souhrn vlákna ukazuje počet nedoplněných
+hlaviček a počet těch, které nešlo bezpečně ověřit. Nedostupné nebo změněné zdroje
+se přeskočí; **Zkusit nedostupné hlavičky znovu** je znovu zpřístupní pro omezenou
+dávku. Zprávy bez dostupného serverového výskytu mohou zůstat samostatné a lze je
+seskupit ručně. Nejsou potřeba nové proměnné prostředí.
+
+Přehled používá jeden agregovaný SQL dotaz, stránka konverzace jeden metadata
+dotaz a návrhy přiřazení nadále jeden společný dotaz. Text se dotazuje jednotlivě
+jen na výslovné otevření; nevzniká dotaz pro každý řádek při vykreslování seznamu.
+Migraci spusťte po migraci lokální přečtenosti a před nasazením nové aplikace.
+
+
+### Identifikace zpráv, které nelze načíst
+
+Migrace `20261202233000_add_mail_error_headers.exs` doplňuje do chybového výskytu
+omezený náhled odesílatele a předmětu. Přehled chyb je ukazuje vedle složky, UID a
+kategorie. Hlavičky se zpracují nezávisle na chybě těla MIME; podporují stejné běžné
+znakové sady a MIME encoded words. Při nečitelném kódování zůstane bezpečný původní
+text hlavičky, nikoli odhad adresy nebo předmětu. Pokud údaj chybí, UI výslovně
+uvede, že není dostupný.
+
+U zprávy odmítnuté kvůli velikosti se navíc přes čtecí
+`BODY.PEEK[HEADER.FIELDS (FROM SUBJECT)]` načte nejvýše 16 KiB hlaviček. Tělo ani
+přílohy takové zprávy se nestahují. U chyby dekódování se použije pouze úvodní
+hlavičková část již načtené zprávy; tělo se do diagnostiky neukládá. Náhled má
+nejvýše 512 znaků na údaj, zbaví se řídicích znaků a vykresluje se escapovaně.
+Nejde o ověření identity odesílatele. Hlavičky se nezapisují do provozních logů.
+
+U dosavadních chyb klikněte na **Zkusit znovu**: pokud je původní výskyt ještě
+dostupný ve správné UIDVALIDITY, doplní se hlavičky nebo se zpráva úspěšně načte.
+Úspěšný pokus chybové náhledy vyčistí. Nedostupnou nebo smazanou zprávu ani staré
+UID v nové generaci schránky nelze takto zpětně identifikovat. Stavový přehled dál
+používá stejné tři hromadné SQL dotazy, bez nových dotazů pro jednotlivé chyby.
+Bez nových proměnných prostředí; migraci spustit před nasazením aplikace.

@@ -13,7 +13,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
     {:noreply,
      assign(socket,
        scope: if(params["scope"] == "all", do: :all, else: nil),
-       unread_only: params["unread"] == "true"
+       unread_only: params["unread"] == "true",
+       thread_view: params["view"] != "messages"
      )}
   end
 
@@ -39,6 +40,26 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
 
   def handle_event("refresh-status", _, socket),
     do: {:noreply, CozyCheckoutWeb.MailOverview.refresh(socket)}
+
+  def handle_event("backfill-headers", _, socket) do
+    result = Sync.enqueue_header_backfill()
+
+    message =
+      if result == :disabled,
+        do: "Synchronizace není nakonfigurovaná.",
+        else: "Doplnění hlaviček zařazeno: nejvýše 20 starších zpráv v každé složce."
+
+    {:noreply, socket |> put_flash(:info, message) |> CozyCheckoutWeb.MailOverview.refresh()}
+  end
+
+  def handle_event("retry-headers", _, socket) do
+    Sync.retry_header_backfill()
+
+    {:noreply,
+     socket
+     |> put_flash(:info, "Opakování doplnění hlaviček zařazeno.")
+     |> CozyCheckoutWeb.MailOverview.refresh()}
+  end
 
   def handle_event("retry-message", %{"id" => id}, socket) do
     case Sync.retry(id) do
@@ -128,12 +149,26 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           </div>
           <button type="button" phx-click="sync" class="btn btn-sm">Synchronizovat nyní</button>
           <button type="button" phx-click="refresh-status" class="btn btn-sm">Obnovit stav</button>
+          <details class="my-2">
+            <summary class="cursor-pointer">Doplnit vlákna starší pošty</summary>
+            <p>
+              Nejvýše 20 zpráv na složku a spuštění. Čte pouze výskyty v aktuální generaci schránky, ověří shodu obsahu a doplní hlavičky. Obsah, přiřazení, irelevance a přečtenost se nemění. Nedostupné zprávy zůstanou samostatné; chyby se přeskočí do výslovného opakování. Pro další dávku spusťte znovu.
+            </p>
+            <button type="button" phx-click="backfill-headers" class="btn btn-sm">Doplnit hlavičky starší pošty</button>
+            <button type="button" phx-click="retry-headers" class="btn btn-sm">Zkusit nedostupné hlavičky znovu</button>
+          </details>
           <p>
             Počty se aktualizují po uložení každé dávky. Celkový počet zbývajících zpráv zatím není známý.
           </p>
           <div :if={@mail_sync.errors != []}>
             <h3 class="font-semibold">Chyby zpráv (nejvýše 30 posledních)</h3>
             <p :for={error <- @mail_sync.errors}>
+              <span class="block break-words">Od: {if error.sender in [nil, ""],
+                do: "Odesílatel není dostupný",
+                else: error.sender}</span>
+              <span class="block break-words">Předmět: {if error.subject in [nil, ""],
+                do: "Předmět není dostupný",
+                else: error.subject}</span>
               {error.folder} · UID {error.uid} · {error_label(error.category)}
               <button
                 type="button"
@@ -145,7 +180,22 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           </div>
         </div>
       </section>
+      <.link
+        patch={
+          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, view: if(@thread_view, do: "messages", else: "threads")}}"
+        }
+        class="link"
+      >{if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"}</.link>
       <.live_component
+        :if={@thread_view}
+        module={CozyCheckoutWeb.ConversationBrowser}
+        id="mail-conversations"
+        booking_id={@scope}
+        unread_only={@unread_only}
+        refresh_token={@mail_refresh}
+      />
+      <.live_component
+        :if={!@thread_view}
         module={CozyCheckoutWeb.CorrespondenceComponent}
         id="unassigned-messages"
         booking_id={@scope}

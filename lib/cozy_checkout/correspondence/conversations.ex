@@ -1,0 +1,134 @@
+defmodule CozyCheckout.Correspondence.Conversations do
+  @moduledoc "One bounded aggregate query per conversation page; bodies stay on demand."
+  import Ecto.Query
+  alias CozyCheckout.Repo
+  alias CozyCheckout.Correspondence.{Assignment, Message}
+
+  def scope(nil), do: "unassigned"
+  def scope(:all), do: "all"
+  def scope(id), do: id
+
+  def list(booking_id, page \\ 1, search \\ "", unread \\ false) do
+    result =
+      Repo.query!(
+        """
+        WITH visible AS (
+          SELECT m.*, a.booking_id FROM correspondence_messages m
+          LEFT JOIN correspondence_assignments a ON a.message_id = m.id
+          WHERE NOT COALESCE(a.irrelevant, false) AND m.conversation_id IS NOT NULL
+        ), duplicates AS (
+          SELECT normalized_message_id FROM correspondence_messages
+          WHERE normalized_message_id IS NOT NULL GROUP BY normalized_message_id HAVING count(*) > 1
+        ), summaries AS (
+          SELECT m.conversation_id, count(*) AS total,
+            count(*) FILTER (WHERE m.unread AND m.direction = 'incoming') AS unread,
+            max(m.sent_at) AS last_at,
+            (array_agg(m.subject ORDER BY m.sent_at DESC, m.id DESC))[1] AS subject,
+            (array_agg(left(m.text_body, 180) ORDER BY m.sent_at DESC, m.id DESC))[1] AS preview,
+            coalesce(array_agg(DISTINCT m.booking_id::text) FILTER (WHERE m.booking_id IS NOT NULL), '{}') AS booking_ids,
+            bool_or(d.normalized_message_id IS NOT NULL) AS ambiguous,
+        count(*) FILTER (WHERE NOT m.thread_headers_loaded) AS pending_headers,
+        count(*) FILTER (WHERE m.thread_headers_error IS NOT NULL) AS header_errors
+          FROM visible m LEFT JOIN duplicates d USING (normalized_message_id)
+          GROUP BY m.conversation_id
+          HAVING bool_or(
+            ($1 = 'all' OR ($1 = 'unassigned' AND m.booking_id IS NULL) OR m.booking_id::text = $1)
+            AND (NOT $3 OR (m.unread AND m.direction = 'incoming'))
+            AND ($2 = '%%' OR m.subject ILIKE $2 OR m.sender::text ILIKE $2 OR m.recipients::text ILIKE $2
+              OR to_char(timezone('Europe/Prague', m.sent_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD') ILIKE $2)
+          )
+        ), page AS (
+          SELECT * FROM summaries ORDER BY last_at DESC, conversation_id DESC LIMIT 21 OFFSET $4
+        ), participants AS (
+          SELECT m.conversation_id, (array_agg(DISTINCT person->>'address'))[1:30] AS addresses
+          FROM visible m JOIN page p USING (conversation_id)
+          CROSS JOIN LATERAL jsonb_array_elements(jsonb_build_array(m.sender) || to_jsonb(m.recipients)) person
+          GROUP BY m.conversation_id
+        )
+        SELECT p.conversation_id::text, p.total, p.unread,
+          timezone('Europe/Prague', p.last_at AT TIME ZONE 'UTC'), p.subject, p.preview,
+          p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors
+        FROM page p LEFT JOIN participants USING (conversation_id)
+        ORDER BY p.last_at DESC, p.conversation_id DESC
+        """,
+        [scope(booking_id), "%#{String.trim(search)}%", unread, (max(page, 1) - 1) * 20]
+      )
+
+    entries =
+      Enum.map(result.rows, fn [
+                                 id,
+                                 total,
+                                 unread,
+                                 last_at,
+                                 subject,
+                                 preview,
+                                 bookings,
+                                 ambiguous,
+                                 participants,
+                                 pending_headers,
+                                 header_errors
+                               ] ->
+        %{
+          id: id,
+          total: total,
+          unread: unread,
+          last_at: last_at,
+          subject: subject,
+          preview: preview,
+          booking_ids: bookings,
+          ambiguous: ambiguous,
+          participants: participants,
+          pending_headers: pending_headers,
+          header_errors: header_errors
+        }
+      end)
+
+    %{entries: Enum.take(entries, 20), has_more: length(entries) > 20}
+  end
+
+  def first_unread_page(conversation, booking_id) do
+    %{rows: [[page]]} =
+      Repo.query!(
+        """
+        SELECT coalesce(((min(position) FILTER (WHERE unread AND direction = 'incoming') - 1) / 20)::integer + 1, 1)
+        FROM (
+          SELECT m.unread, m.direction, row_number() OVER (ORDER BY m.sent_at, m.id) AS position
+          FROM correspondence_messages m LEFT JOIN correspondence_assignments a ON a.message_id = m.id
+          WHERE m.conversation_id::text = $1 AND NOT coalesce(a.irrelevant, false)
+            AND ($2 = 'all' OR ($2 = 'unassigned' AND a.booking_id IS NULL) OR a.booking_id::text = $2)
+        ) ordered
+        """,
+        [conversation, scope(booking_id)]
+      )
+
+    page
+  end
+
+  def mark_read(conversation, booking_id) do
+    Repo.transact(fn ->
+      CozyCheckout.Correspondence.Threading.lock!()
+
+      query =
+        from m in Message,
+          left_join: a in Assignment,
+          on: a.message_id == m.id,
+          where:
+            m.conversation_id == ^conversation and m.direction == "incoming" and
+              (is_nil(a.id) or not a.irrelevant),
+          select: m.id
+
+      query =
+        case booking_id do
+          :all -> query
+          nil -> where(query, [m, a], is_nil(a.booking_id))
+          id -> where(query, [m, a], a.booking_id == ^id)
+        end
+
+      Repo.update_all(from(m in Message, where: m.id in subquery(query)),
+        set: [unread: false, updated_at: DateTime.utc_now()]
+      )
+
+      {:ok, :read}
+    end)
+  end
+end

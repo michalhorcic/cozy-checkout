@@ -32,7 +32,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
       end
 
     # Extract filter params (all params except "id")
-    filter_params = Map.drop(params, ["id", "communication"])
+    filter_params = Map.drop(params, ["id", "communication", "view"])
 
     {:noreply,
      socket
@@ -43,7 +43,8 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
      |> assign(:rooms, rooms)
      |> assign(:email_deliveries, email_deliveries)
      |> assign(:filter_params, filter_params)
-     |> assign(:open_communication, params["communication"] == "true")}
+     |> assign(:open_communication, params["communication"] == "true")
+     |> assign(:thread_view, params["view"] != "messages")}
   end
 
   @impl true
@@ -155,7 +156,20 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
               <summary class="cursor-pointer font-semibold">
                 Komunikace
               </summary>
+              <.link
+                patch={build_path_with_params(~p"/admin/bookings/#{@booking.id}", Map.merge(@filter_params, %{"communication" => "true", "view" => if(@thread_view, do: "messages", else: "threads")})) <> "#booking-email-history"}
+                class="link"
+              >{if @thread_view, do: "Zprávy jednotlivě", else: "Konverzační vlákna"}</.link>
               <.live_component
+                :if={@thread_view}
+                module={CozyCheckoutWeb.ConversationBrowser}
+                id="booking-conversations"
+                booking_id={@booking.id}
+                unread_only={false}
+                refresh_token={@mail_refresh}
+              />
+              <.live_component
+                :if={!@thread_view}
                 module={CozyCheckoutWeb.CorrespondenceComponent}
                 id="booking-correspondence"
                 booking_id={@booking.id}

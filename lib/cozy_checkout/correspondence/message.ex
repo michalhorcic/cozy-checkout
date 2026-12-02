@@ -4,6 +4,12 @@ defmodule CozyCheckout.Correspondence.Message do
 
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "correspondence_messages" do
+    belongs_to :conversation, CozyCheckout.Correspondence.Conversation, type: :binary_id
+    field :normalized_message_id, :string
+    field :in_reply_to, {:array, :string}, default: []
+    field :reference_ids, {:array, :string}, default: []
+    field :thread_headers_error, :string
+    field :thread_headers_loaded, :boolean, default: false
     field :message_id_header, :string
     field :content_fingerprint, :string
     field :unread, :boolean, default: false, read_after_writes: true
@@ -22,6 +28,10 @@ defmodule CozyCheckout.Correspondence.Message do
   def changeset(message, attrs) do
     message
     |> cast(attrs, [
+      :normalized_message_id,
+      :in_reply_to,
+      :reference_ids,
+      :thread_headers_loaded,
       :mailbox_received_at,
       :direction,
       :sent_at,
