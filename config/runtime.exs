@@ -257,3 +257,15 @@ config :cozy_checkout, :mailbox_sync,
   inbox: System.get_env("MAILBOX_INBOX_FOLDER"),
   sent: System.get_env("MAILBOX_SENT_FOLDER"),
   since: System.get_env("MAILBOX_IMPORT_SINCE")
+
+# Proposal window is relative to message date, independent of mailbox import history.
+matching_days = fn name, default ->
+  case Integer.parse(System.get_env(name, default)) do
+    {days, ""} when days in 0..3650 -> days
+    _ -> nil
+  end
+end
+
+config :cozy_checkout, :correspondence_matching,
+  days_before: matching_days.("MAILBOX_MATCH_DAYS_BEFORE", "180"),
+  days_after: matching_days.("MAILBOX_MATCH_DAYS_AFTER", "30")

@@ -80,6 +80,17 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
              "manual"
   end
 
+  test "reimport preserves explicit irrelevance", %{opts: opts} do
+    batch([entry(1, "Nesouvisející")], 1)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    mail = Repo.one!(Message)
+    assert {:ok, _} = Correspondence.mark_irrelevant(mail.id)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    assert Repo.get_by!(CozyCheckout.Correspondence.Assignment, message_id: mail.id).irrelevant
+    assert Correspondence.list_messages(nil).entries == []
+    assert Repo.aggregate(Message, :count) == 1
+  end
+
   test "without Message-ID duplicates survive rescans without multiplying", %{opts: opts} do
     raw = raw("Bez identifikátoru") |> String.replace("Message-ID: <same@example.com>\r\n", "")
     batch([%{uid: 1, raw: raw, internal_date: ~U[2026-12-02 12:00:00Z]}], 1)

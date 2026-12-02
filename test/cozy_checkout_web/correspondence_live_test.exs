@@ -158,6 +158,54 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
            ) == 2
   end
 
+  test "suggestions require confirmation and irrelevant mail stays hidden after reconnect", %{
+    conn: conn
+  } do
+    guest =
+      %Guest{}
+      |> Guest.changeset(%{name: "Škola návrh", email: "škola@example.com"})
+      |> Repo.insert!()
+
+    booking =
+      %Booking{}
+      |> Booking.changeset(%{
+        guest_id: guest.id,
+        check_in_date: ~D[2026-12-20],
+        check_out_date: ~D[2026-12-21],
+        status: "completed"
+      })
+      |> Repo.insert!()
+
+    mail = message("incoming", "Návrh rezervace", "Podrobnosti pobytu")
+    {:ok, view, _} = live(conn, "/admin/correspondence")
+    assert has_element?(view, "#suggestions-#{mail.id}", "Dokončený pobyt")
+    assert Repo.aggregate(Assignment, :count) == 0
+
+    view
+    |> element("#suggestions-#{mail.id} button[phx-value-booking='#{booking.id}']")
+    |> render_click()
+
+    refute has_element?(view, "#message-#{mail.id}")
+    decision = Repo.get_by!(Assignment, message_id: mail.id)
+    assert decision.booking_id == booking.id
+    assert decision.reason =~ "Potvrzený návrh"
+    {:ok, booking_view, _} = live(conn, "/admin/bookings/#{booking.id}")
+    assert has_element?(booking_view, "#message-#{mail.id}")
+
+    unrelated = message("incoming", "Nesouvisející", "Obsah zůstává uložen")
+    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+
+    inbox
+    |> element("#message-#{unrelated.id} button", "Nesouvisí s rezervacemi")
+    |> render_click()
+
+    refute has_element?(inbox, "#message-#{unrelated.id}")
+    assert Repo.get_by!(Assignment, message_id: unrelated.id).irrelevant
+    {:ok, reconnected, _} = live(conn, "/admin/correspondence")
+    refute has_element?(reconnected, "#message-#{unrelated.id}")
+    assert Repo.get!(Message, unrelated.id).text_body == "Obsah zůstává uložen"
+  end
+
   test "reads both directions safely, moves a message, detaches and assigns it again", %{
     conn: conn
   } do

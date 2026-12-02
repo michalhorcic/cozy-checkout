@@ -1,6 +1,7 @@
 defmodule CozyCheckoutWeb.CorrespondenceComponent do
   use CozyCheckoutWeb, :live_component
   alias CozyCheckout.Correspondence
+  alias CozyCheckout.Correspondence.Suggestions
 
   @impl true
   def update(assigns, socket) do
@@ -26,14 +27,22 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   defp load(socket) do
-    assign(
-      socket,
-      :messages,
+    messages =
       Correspondence.list_messages(
         socket.assigns.booking_id,
         socket.assigns.page,
         socket.assigns.search
       )
+
+    proposals =
+      if socket.assigns.booking_id,
+        do: %{},
+        else: Suggestions.list(Enum.map(messages.entries, & &1.id))
+
+    assign(socket,
+      messages: messages,
+      proposals: proposals,
+      matching_settings: Suggestions.settings()
     )
   end
 
@@ -78,7 +87,46 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
     correct(socket, socket.assigns.editing, booking)
   end
 
+  def handle_event("confirm-suggestion", %{"id" => id, "booking" => booking}, socket) do
+    if visible?(socket, id) and
+         Enum.any?(Map.get(socket.assigns.proposals, id, []), &(&1.id == booking)) do
+      suggestion_result(socket, Suggestions.confirm(id, booking))
+    else
+      suggestion_result(socket, {:error, :stale_suggestion})
+    end
+  end
+
+  def handle_event("dismiss-suggestions", %{"id" => id}, socket) do
+    if visible?(socket, id),
+      do: suggestion_result(socket, Suggestions.dismiss(id)),
+      else: {:noreply, load(socket)}
+  end
+
   def handle_event("detach", %{"id" => id}, socket), do: correct(socket, id, nil)
+
+  def handle_event("irrelevant", %{"id" => id}, socket) do
+    if is_nil(socket.assigns.booking_id) and visible?(socket, id) do
+      case Correspondence.mark_irrelevant(id) do
+        {:ok, _} -> {:noreply, socket |> assign(bodies: %{}, editing: nil) |> load()}
+        {:error, _} -> suggestion_result(socket, {:error, :stale_message})
+      end
+    else
+      {:noreply, load(socket)}
+    end
+  end
+
+  defp suggestion_result(socket, {:ok, _}),
+    do: {:noreply, socket |> assign(bodies: %{}, editing: nil) |> load()}
+
+  defp suggestion_result(socket, {:error, _}) do
+    {:noreply,
+     socket
+     |> put_flash(
+       :error,
+       "Návrh už není platný nebo bylo přiřazení ručně změněno. Obnovili jsme nabídku."
+     )
+     |> load()}
+  end
 
   defp correct(socket, id, booking) do
     if visible?(socket, id) do
@@ -95,6 +143,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   defp visible?(socket, id), do: Enum.any?(socket.assigns.messages.entries, &(&1.id == id))
+
+  defp match_count(1), do: "1 shoda"
+  defp match_count(n) when n in 2..4, do: "#{n} shody"
+  defp match_count(n), do: "#{n} shod"
 
   defp address(value) do
     if value["name"] in [nil, ""],
@@ -117,6 +169,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           phx-debounce="300"
         />
       </form>
+      <p :if={!@booking_id && @matching_settings} class="text-sm">
+        Návrhy podle přesné adresy a data zprávy: {@matching_settings.days_before} dní před příjezdem až {@matching_settings.days_after} dní po odjezdu. Přiřazení vždy potvrďte ručně.
+      </p>
+      <p :if={!@booking_id && !@matching_settings} class="text-sm">
+        Návrhy nejsou dostupné kvůli neplatnému nastavení časového okna.
+      </p>
       <p :if={@messages.entries == []}>Žádné zprávy k zobrazení.</p>
       <article
         :for={message <- @messages.entries}
@@ -159,6 +217,61 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           id={"body-#{message.id}"}
           class="whitespace-pre-wrap break-words font-sans"
         >{@bodies[message.id]}</pre>
+        <button
+          :if={!@booking_id}
+          type="button"
+          class="btn btn-sm"
+          phx-click="irrelevant"
+          phx-value-id={message.id}
+          phx-target={@myself}
+        >Nesouvisí s rezervacemi</button>
+        <p :if={!@booking_id && message.manual_decision} class="text-sm">
+          Ruční odpojení nebo odmítnutí návrhů má přednost. Zprávu lze přiřadit ručně.
+        </p>
+        <section
+          :if={!@booking_id && Map.get(@proposals, message.id, []) != []}
+          id={"suggestions-#{message.id}"}
+          class="rounded border p-3 space-y-2"
+        >
+          <h4 class="font-semibold">
+            Návrhy přiřazení · {match_count(hd(@proposals[message.id]).total)}
+          </h4>
+          <p>Shodná e-mailová adresa protistrany a datum v časovém okně pobytu.</p>
+          <p :if={hd(@proposals[message.id]).total > 1}>
+            Více možných pobytů — ověřte, ke kterému zpráva patří.
+          </p>
+          <p :if={hd(@proposals[message.id]).total > 30}>
+            Zobrazeno prvních 30 návrhů. Další rezervaci vyhledejte ručně.
+          </p>
+          <div :for={candidate <- @proposals[message.id]} class="space-y-1">
+            <p>
+              {candidate.name} · {candidate.email} · {Calendar.strftime(
+                candidate.check_in_date,
+                "%d.%m. %Y"
+              )} – {if candidate.check_out_date,
+                do: Calendar.strftime(candidate.check_out_date, "%d.%m. %Y"),
+                else: "odjezd neuveden"}
+            </p>
+            <p :if={candidate.status == "completed"}>
+              Dokončený pobyt — přiřazení starší korespondence vyžaduje ruční potvrzení.
+            </p>
+            <button
+              type="button"
+              class="btn btn-sm"
+              phx-click="confirm-suggestion"
+              phx-value-id={message.id}
+              phx-value-booking={candidate.id}
+              phx-target={@myself}
+            >Potvrdit přiřazení</button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm"
+            phx-click="dismiss-suggestions"
+            phx-value-id={message.id}
+            phx-target={@myself}
+          >Odmítnout návrhy</button>
+        </section>
         <button
           type="button"
           phx-click="edit"

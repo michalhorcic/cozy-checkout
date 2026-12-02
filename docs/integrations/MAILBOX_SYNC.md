@@ -171,3 +171,50 @@ zprávy se stejným výsledným textem a Message-ID nesplynuly. Otisk přitom ig
 transportní hlavičky jako Received, takže kopie v jiné složce zůstává deduplikovatelná.
 Platně dekódované zprávy zachovávají původní otisky. Původní RFC822 obsah se stále
 neukládá a originál ve schránce se nemění.
+
+## Návrhy přiřazení a irelevantní zprávy
+
+U nepřiřazených zpráv se počítají návrhy podle přesné adresy kontaktního hosta
+na rezervaci a data zprávy. U příchozí zprávy se porovnává odesílatel, u odchozí
+příjemci (To i Cc uložené v importu). Ignoruje se pouze velikost písmen a okolní
+mezery; nepoužívají se podobné předměty, domény ani odhady z textu. Známé vlastní
+adresy aplikace (`email_from_address` a e-mailové IMAP username) se vyloučí.
+
+Výchozí okno je 180 dní před příjezdem až 30 dní po odjezdu, včetně hranic.
+Počítá se podle pražského dne zprávy, nikoli dnešního dne ani počátku importu.
+Pokud chybí odjezd, použije se pro konec okna příjezd. Volitelné env proměnné:
+
+```env
+MAILBOX_MATCH_DAYS_BEFORE=180
+MAILBOX_MATCH_DAYS_AFTER=30
+```
+
+Platný rozsah každé hodnoty je 0 až 3650 dní. Neplatná hodnota návrhy vypne s
+upozorněním v UI, aniž by zastavila import nebo běžné ruční přiřazování.
+
+Návrhy zahrnují nesmazané upcoming/active/completed rezervace s nesmazaným hostem;
+zrušené a smazané rezervace nikoli. Dokončený pobyt je viditelně označený. Běžné
+ruční vyhledávání nadále nabízí jen upcoming/active rezervace. U více shod se
+zobrazí nejednoznačnost; nejvýše 30 návrhů na zprávu, ale také skutečný počet shod.
+**Nic se nepřiřazuje samo**, ani při jediné shodě. Potvrzení znovu ověří kandidáta
+vůči aktuálním datům a uloží ruční rozhodnutí s důvodem, adresou a použitým oknem.
+
+Ruční přiřazení, přesun, odpojení i odmítnutí návrhů mají přednost. Zprávu lze
+přiřadit obvyklým ručním vyhledáváním i po odmítnutí návrhů. Návrhy nejsou uložená
+automatická pravidla a jejich odmítnutí neovlivní jiné zprávy či doménu.
+
+Tlačítko **Nesouvisí s rezervacemi** označí nepřiřazenou zprávu jako irelevantní.
+Zpráva zůstane uložená, ale zmizí z nepřiřazených včetně hledání; opakovaný import
+ani nový průchod ji nevrátí a návrhy se pro ni nenabízejí. Akce nikdy potají
+neodpojí mezitím přiřazenou zprávu. Hromadný přehled irelevantních zpráv ani návrat
+příznaku v UI zatím není; explicitní kontextové `assign_message/3` může zprávu
+znovu přiřadit a příznak zruší. E-mail ve schránce se nezmění.
+
+Migrace `20261202190000_index_correspondence_contact_email.exs` přidává index
+normalizované adresy hosta; `20261202200000_add_correspondence_irrelevance.exs`
+přidává příznak irelevance k ručnímu rozhodnutí a omezení, že irelevantní zpráva
+nemůže být zároveň přiřazená k rezervaci. Před nasazením aplikovat migrace.
+Návrhy všech nejvýše 20 zpráv stránky načítá jeden společný SQL dotaz, bez těl zpráv
+a bez dotazů v cyklu vykreslování. Potvrzení je chráněné zámkem zprávy a existujícím
+admin PINem. Odpovědní vlákna, automatické přiřazování, doménová pravidla a OpenAI
+zůstávají dalšími etapami.

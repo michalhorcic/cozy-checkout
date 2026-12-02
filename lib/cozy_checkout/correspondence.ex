@@ -22,6 +22,7 @@ defmodule CozyCheckout.Correspondence do
         offset: ^((max(page, 1) - 1) * @page_size),
         select: %{
           id: m.id,
+          manual_decision: not is_nil(a.id),
           direction: m.direction,
           sent_at: m.sent_at,
           sender: m.sender,
@@ -35,7 +36,7 @@ defmodule CozyCheckout.Correspondence do
     query =
       if booking_id,
         do: where(query, [m, a], a.booking_id == ^booking_id),
-        else: where(query, [m, a], is_nil(a.booking_id))
+        else: where(query, [m, a], is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant))
 
     query =
       if String.trim(search) == "",
@@ -71,7 +72,7 @@ defmodule CozyCheckout.Correspondence do
     query =
       if booking_id,
         do: where(query, [m, a], a.booking_id == ^booking_id),
-        else: where(query, [m, a], is_nil(a.booking_id))
+        else: where(query, [m, a], is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant))
 
     Repo.one!(query)
   end
@@ -103,6 +104,28 @@ defmodule CozyCheckout.Correspondence do
     |> Repo.all()
   end
 
+  @doc "Persistently hides an unassigned message from reservation correspondence without deleting it."
+  def mark_irrelevant(message_id) do
+    Repo.transact(fn ->
+      Repo.one!(from m in Message, where: m.id == ^message_id, select: m.id, lock: "FOR UPDATE")
+      assignment = Repo.get_by(Assignment, message_id: message_id) || %Assignment{}
+
+      if assignment.booking_id do
+        {:error, :already_assigned}
+      else
+        assignment
+        |> Assignment.changeset(%{
+          message_id: message_id,
+          booking_id: nil,
+          source: "manual",
+          reason: "Ručně označeno jako irelevantní pro rezervace",
+          irrelevant: true
+        })
+        |> Repo.insert_or_update()
+      end
+    end)
+  end
+
   @doc "Serializes manual corrections; a detached row preserves manual precedence for future import."
   def assign_message(message_id, booking_id, reason \\ "Ruční oprava v administraci") do
     Repo.transact(fn ->
@@ -123,6 +146,7 @@ defmodule CozyCheckout.Correspondence do
           message_id: message_id,
           booking_id: booking_id,
           source: "manual",
+          irrelevant: false,
           reason: reason
         })
         |> Repo.insert_or_update()

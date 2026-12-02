@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: lokální korespondence a IMAP synchronizace implementovány; integrační pilot čeká
+- Stav: korespondence, IMAP a ručně potvrzované návrhy implementovány; provozní ověření pokračuje
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-02
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -209,3 +209,44 @@ upozornění, idempotentního opakování a rozlišení různých poškozených 
 migrace byla aplikována na izolované testovací DB. Prošla kompilace, formátování a
 whitespace; celou sadu ponecháváme CI. API :unicode.characters_to_binary ověřeno v
 oficiální dokumentaci OTP; produkční schránka nebyla použita.
+
+### Návrhy s ručním potvrzením a irelevance (2026-12-02)
+
+Na souhlas zadavatele doplněny čerstvě počítané návrhy podle přesné e-mailové adresy
+kontaktního hosta a data zprávy. Výchozí okno 180 dní před příjezdem až 30 dní po
+odjezdu je konfigurovatelné MAILBOX_MATCH_DAYS_BEFORE/AFTER. Pražské datum zprávy
+je nezávislé na dnešku a MAILBOX_IMPORT_SINCE. Směr určuje protistranu; vlastní
+známé adresy se vylučují. Domény, podobný předmět a text zprávy nejsou vodítkem.
+
+Návrhy zahrnují i dokončené pobyty s jasným označením; ruční vyhledávání zůstává
+omezené na upcoming/active. Zrušené či smazané rezervace a smazaní hosté se vylučují.
+Návrh nikdy sám nezaloží přiřazení; při potvrzení se znovu ověřuje dostupnost,
+e-mail i okno. Ruční rozhodnutí mají přednost, včetně odpojení a odmítnutí návrhů.
+Důvod potvrzení uchovává adresu a okno. Zámek zprávy brání přepsání mezitím provedené
+ruční změny. Zdroj zůstává manual; nové automatické pravidlo tím nevzniká.
+
+Zadavatel také požádal o možnost označit zprávu jako irelevantní. Tlačítko Nesouvisí
+s rezervacemi ji skryje z nepřiřazených i hledání a zůstane respektováno při importu.
+Obsah se nemaže, rezervace se touto akcí neodpojí. Přehled skrytých zpráv zatím není;
+explicitní kontextové ruční přiřazení může příznak zrušit.
+
+Přidané aditivní migrace: 20261202190000_index_correspondence_contact_email.exs
+(index lower(btrim(email))) a 20261202200000_add_correspondence_irrelevance.exs
+(příznak na rozhodnutí a constraint bránící současnému přiřazení a irelevanci).
+Zadavatel výslovně schválil řešení N+1: jeden hromadný dotaz na kandidáty až 20
+zpráv, s limitem 30 kandidátů na zprávu a plným počtem shod pro nejednoznačnost.
+Zprávy ani těla se pro návrhy nedotazují jednotlivě. Ochrana administrace se nemění.
+
+Ověření: 29 cílených testů návrhů, synchronizace a LiveView prošlo. Pokrytá je oběma
+směry správná protistrana, přesná adresa, nejednoznačnost a limit výsledků, obě
+hranice okna i pražská půlnoc, dokončené/zrušené/smazané pobyty, změna dat mezi
+návrhem a potvrzením, ochrana ručního rozhodnutí, odmítnutí a irelevance včetně
+nového otevření a opakovaného importu. Počet dotazů na návrhy je jeden pro 1 i 20
+zpráv. Nové migrace ověřeny na izolované DB; celou sadu ponecháváme GitHub CI.
+
+Následuje provozní ověření návrhů a zaznamenání chybných/nejasných shod. Teprve podle
+výsledků povolit jednoznačná automatická pravidla, přidat odpovědní hlavičky a
+ověřené kontakty/domény. OpenAI zůstává mimo tuto etapu.
+
+Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.
+Výsledek celé GitHub CI sady ověří zadavatel.
