@@ -492,6 +492,20 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
                     ]}
                   >
                     <td class="col-span-2 min-w-0 px-0 py-2 align-top text-sm text-primary-500 2xl:px-3 2xl:py-3.5">
+                      <div
+                        :if={
+                          CommunicationSummary.welcome_email_due?(
+                            booking,
+                            booking.communications,
+                            @billing_today
+                          )
+                        }
+                        id={"booking-welcome-warning-#{booking.id}"}
+                        class="mb-2 flex items-center gap-2 rounded-md border border-warning bg-warning/20 px-2 py-1.5 text-xs font-semibold text-warning-dark"
+                      >
+                        <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />
+                        Neodeslaný uvítací e-mail
+                      </div>
                       <div class="flex min-w-0 items-center gap-2">
                         <.link
                           navigate={
