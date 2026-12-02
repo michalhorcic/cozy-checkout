@@ -1,5 +1,6 @@
 defmodule CozyCheckoutWeb.PosLive.OrderManagement do
   use CozyCheckoutWeb, :live_view
+  import CozyCheckoutWeb.ProductImageComponents
 
   alias CozyCheckout.{Sales, Catalog}
   alias CozyCheckout.Payments.QrCode

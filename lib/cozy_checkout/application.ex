@@ -24,6 +24,16 @@ defmodule CozyCheckout.Application do
       CozyCheckout.Repo,
       {Task.Supervisor, name: CozyCheckout.Billing.PdfTasks},
       {CozyCheckout.Billing.PdfBrowser, pdf_options},
+      Supervisor.child_spec(
+        {CozyCheckout.Billing.PdfBrowser,
+         Keyword.merge(pdf_options,
+           server: CozyCheckout.ProductImages.PdfBrowser,
+           chrome_module: CozyCheckout.ProductImages.Chrome,
+           offline: true,
+           disable_scripts: true
+         )},
+        id: CozyCheckout.ProductImages.PdfBrowser
+      ),
       {DNSCluster, query: Application.get_env(:cozy_checkout, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: CozyCheckout.PubSub},
       CozyCheckoutWeb.AdminAuthRateLimiter,

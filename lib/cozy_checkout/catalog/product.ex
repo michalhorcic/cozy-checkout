@@ -15,6 +15,9 @@ defmodule CozyCheckout.Catalog.Product do
   schema "products" do
     field :name, :string
     field :description, :string
+    field :image_description, :string
+    field :image_request_id, Ecto.UUID
+    field :card_export_fingerprint, :string
     field :active, :boolean, default: true
     field :track_stock, :boolean, default: true
     field :visible_in_pos, :boolean, default: true
@@ -26,6 +29,7 @@ defmodule CozyCheckout.Catalog.Product do
     field :deleted_at, :utc_datetime
 
     belongs_to :category, CozyCheckout.Catalog.Category
+    has_one :image, CozyCheckout.ProductImages.Image
     has_many :pricelists, CozyCheckout.Catalog.Pricelist
     has_many :order_items, CozyCheckout.Sales.OrderItem
     has_many :pos_product_shortcuts, CozyCheckout.Catalog.PosProductShortcut
@@ -39,6 +43,7 @@ defmodule CozyCheckout.Catalog.Product do
     |> cast(attrs, [
       :name,
       :description,
+      :image_description,
       :category_id,
       :active,
       :track_stock,
@@ -49,6 +54,7 @@ defmodule CozyCheckout.Catalog.Product do
       :track_bar_stock,
       :bar_stock_threshold
     ])
+    |> validate_length(:image_description, max: 2000)
     |> validate_required([:name])
     |> validate_inclusion(:unit, ["ml", "L", "pcs", nil], message: "must be ml, L, pcs, or empty")
     |> validate_number(:low_stock_threshold, greater_than_or_equal_to: 0)

@@ -1,12 +1,12 @@
 # Produktové kartičky a společné ilustrace v POS
 
-- Stav: připraveno; produktové zadání potvrzeno, technický návrh k implementaci
+- Stav: implementováno ve větvi feat/product-cards; čeká na CI a provozní pilot
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-02
 - Podklady: main `015d021ff9dff55145a3e79bb2cdc179cd2eba07`, původní SVG a rozhodnutí uživatele v plánovacím chatu.
 - Související dokumentace: [POS](../features/POS_SYSTEM.md), [administrace](../features/ADMINISTRATION.md).
 - Předání: [zadání pro nový chat](2026-12-02-produktove-karticky-zadani-pro-novy-chat.md).
-- Tento PR dodává plán a předání; funkce, migrace ani nové konfigurace dosud nejsou implementované.
+- Plánovací PR #170 dodal plán a předání. Implementace navazuje z main `2d67f66d87fe4f723c40f70c9a1b9488300d91e3`. Stav ověření je uveden v závěru.
 
 ## Problém a očekávaný výsledek
 
@@ -232,18 +232,18 @@ snapshotem skutečně použitých dat; nová změna nesmí být mylně označena
 
 ## Postup realizace
 
-- [ ] Fetch aktuálního main; porovnat kód s podklady, přečíst AGENTS.md a relevantní testy.
-- [ ] Ověřit podporované OpenAI Images API, knihovny pro obrázky/PDF a navrhnout přesné limity.
-- [ ] Vyřešit podmínku AGENTS.md pro navržené hromadné načítání bez N+1.
-- [ ] Přidat aditivní migrace, image_description, média a běhy s DB ochranou souběhu.
-- [ ] Implementovat uložené obrázky, vlastní upload, náhledy a veřejné čtení s cache.
-- [ ] Přidat klienta, Oban frontu, missing-only akce, ochranu nejistých pokusů a starých výsledků.
-- [ ] Doplnit administraci jednotlivých produktů a hromadné akce s průběhem.
-- [ ] Přidat společné ilustrace do kategorií i rychlých voleb; zkontrolovat dlouhé názvy.
-- [ ] Implementovat společnou šablonu 100 × 140 mm, SVG, jednotlivý/hromadný A4 PDF export.
-- [ ] Doplnit snapshot exportu a informaci o potřebě přetisku.
-- [ ] Přidat relevantní regresní testy; aktualizovat POS_SYSTEM.md a stav tohoto plánu.
-- [ ] Provést formatter dle AGENTS.md, otevřít implementační PR a popsat omezení ověření.
+- [x] Fetch aktuálního main; porovnat kód s podklady, přečíst AGENTS.md a relevantní testy.
+- [x] Ověřit podporované OpenAI Images API, knihovny pro obrázky/PDF a navrhnout přesné limity.
+- [x] Vyřešit podmínku AGENTS.md pro navržené hromadné načítání bez N+1.
+- [x] Přidat aditivní migrace, image_description, média a běhy s DB ochranou souběhu.
+- [x] Implementovat uložené obrázky, vlastní upload, náhledy a veřejné čtení s cache.
+- [x] Přidat klienta, Oban frontu, missing-only akce, ochranu nejistých pokusů a starých výsledků.
+- [x] Doplnit administraci jednotlivých produktů a hromadné akce s průběhem.
+- [x] Přidat společné ilustrace do kategorií i rychlých voleb; zkontrolovat dlouhé názvy.
+- [x] Implementovat společnou šablonu 100 × 140 mm, SVG, jednotlivý/hromadný A4 PDF export.
+- [x] Doplnit snapshot exportu a informaci o potřebě přetisku.
+- [x] Přidat relevantní regresní testy; aktualizovat POS_SYSTEM.md a stav tohoto plánu.
+- [x] Provést formatter dle AGENTS.md, otevřít implementační PR a popsat omezení ověření.
 - [ ] Pilot na třech různých produktech, tablet a skutečný tisk v měřítku 100 %.
 
 ## Ověření a podmínky dokončení
@@ -302,11 +302,41 @@ Technická realizace ověří obrazový model, rozměry/kvalitu výstupu, limit 
 a pixelů, knihovnu pro náhledy a reálné okraje tiskárny.
 Požadavek AGENTS.md na souhlas s řešením N+1 je výslovně uveden výše.
 
-## Průběh a předání dalšímu chatu
+## Průběh implementace a zbývající ověření
 
-- Hotovo: dohledané původní SVG, přečten relevantní main, potvrzené produktové
-  preference, tento plán a samostatné zadání pro nový chat.
-- Zbývá: všechny implementační kroky a ověření uvedené výše.
-- Blokuje plánovací PR: nic.
-- Nejbližší další krok: v implementačním chatu načíst plán, fetch main,
-  ověřit aktuální kód a začít aditivním datovým modelem.
+- Základ: čerstvě stažený `origin/main` `2d67f66d87fe4f723c40f70c9a1b9488300d91e3`,
+  včetně sloučeného plánovacího PR #170. Checkout byl čistý. Struktura katalogu,
+  POS, PINu, Obanu a PDF odpovídala plánu; nové závislosti nebyly potřeba.
+- Souhlas s N+1 řešením: uživatel v implementačním chatu výslovně potvrdil
+  „Schvaluji hromadné načítání“. Metadata se preloadují hromadně bez bytes;
+  export načítá explicitně vybraná média po dávkách osmi. Test porovnává počet
+  SELECTů pro malý a větší katalog i rychlé volby.
+- Implementováno: aditivní migrace, samostatný popis, DB média a náhledy,
+  verzované URL/ETag, validovaný upload, Images klient, Oban fronta i obnova,
+  rezervace placeného pokusu, ochrana souběhu a starých výsledků, administrace,
+  chybějící obrázky a hromadné akce, ilustrace v POS, sdílené SVG/A4 PDF,
+  snapshot exportu a přetisk. Výběr je omezen na aktuální stránku a 40 položek.
+- Limity: vstup 8 MB, 16 megapixelů / 8192 px, jeden snímek PNG/JPEG/WebP;
+  optimalizovaný JPEG do 1024 px / 4 MB, náhled do 240 px / 256 kB.
+  ImageMagick již byl v Dockeru i CI. PDF má samostatný offline Chromium profil
+  a jeden serializovaný session pool; původní billing profil zůstává oddělený.
+- Ověření API a knihoven: aktuální Context7 dokumentace Phoenix LiveView,
+  Ecto, Req, Oban a [OpenAI Images API](https://developers.openai.com/api/reference/resources/images/methods/generate),
+  doplněná zdrojovým kódem nainstalovaného ChromicPDF a Req.
+  Výchozí model je `gpt-image-1.5`, JPEG 1024 × 1024, kvalita medium;
+  model/kvalita jsou samostatně konfigurovatelné. API klíč ani placené
+  generování se automatickými kontrolami neověřovaly.
+- Přidány regresní testy domény, souběhu, chyb Req.Test, ukládání, uploadu,
+  oprávnění, dlouhých názvů, POS porcí, exportů a skutečného Chromium PDF.
+  Lokální testovací sada nebyla spuštěna dle AGENTS.md; CI ověří uživatel.
+- Lokální technická kontrola: připnutý Elixir 1.20.4 / Erlang 29.1,
+  kompilace s warnings-as-errors, projektový formatter a sestavení JS/CSS přes
+  `MIX_ENV=test mix assets.build`. Samostatný ruční
+  render pěti syntetických kartiček bez databáze a AI vytvořil A4 PDF
+  o dvou stranách s českými fonty a vloženými médii. Kontrola přes pdfinfo,
+  pdftotext a náhled rasterizované stránky; nejde o fyzický tisk ani
+  vizuální pilot skutečných produktů.
+- Produkční nasazení ani skutečné placené generování neproběhlo.
+- Zbývá po CI: pilot tří aktuálních produktů (včetně zaměnitelných nápojů),
+  ověření klíče/modelu a kvality ilustrací, tablet, tisk 100 % a okraje tiskárny.
+  Export není potvrzením fyzického tisku. Podmínka dokončení 11 zůstává otevřená.

@@ -3,11 +3,14 @@ defmodule CozyCheckout.Billing.PdfBrowser do
   use GenServer
   require Logger
 
-  def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def start_link(opts),
+    do: GenServer.start_link(__MODULE__, opts, name: Keyword.get(opts, :server, __MODULE__))
 
   def print_to_pdf(source, opts) do
     GenServer.call(__MODULE__, {:print, source, opts}, 55_000)
   end
+
+  def print_on(server, source, opts), do: GenServer.call(server, {:print, source, opts}, 55_000)
 
   @impl true
   def init(opts) do
@@ -21,7 +24,7 @@ defmodule CozyCheckout.Billing.PdfBrowser do
     args = "--disable-dev-shm-usage --user-data-dir=" <> shell_quote(profile)
 
     config =
-      opts
+      Keyword.drop(opts, [:server, :chrome_module])
       |> Keyword.put(:on_demand, false)
       |> Keyword.put(:chrome_args, append: args)
       |> Keyword.put(:session_pool,
@@ -31,14 +34,20 @@ defmodule CozyCheckout.Billing.PdfBrowser do
         checkout_timeout: 15_000
       )
 
-    {:ok, %{profile: profile, config: config, browser: nil}}
+    {:ok,
+     %{
+       profile: profile,
+       config: config,
+       browser: nil,
+       chrome_module: Keyword.get(opts, :chrome_module, ChromicPDF)
+     }}
   end
 
   @impl true
   def handle_call({:print, source, opts}, _from, state) do
     case start_browser(state) do
       {:ok, state} ->
-        result = protect(fn -> ChromicPDF.print_to_pdf(source, opts) end)
+        result = protect(fn -> state.chrome_module.print_to_pdf(source, opts) end)
         {:reply, result, state}
 
       {:error, reason} ->
@@ -70,7 +79,7 @@ defmodule CozyCheckout.Billing.PdfBrowser do
   end
 
   defp start_browser(state) do
-    case protect(fn -> ChromicPDF.start_link(state.config) end) do
+    case protect(fn -> state.chrome_module.start_link(state.config) end) do
       {:ok, pid} -> {:ok, %{state | browser: pid}}
       {:error, reason} -> {:error, reason}
     end

@@ -86,15 +86,22 @@ defmodule CozyCheckout.Catalog do
   def list_products do
     Product
     |> where([p], is_nil(p.deleted_at))
-    |> preload(:category)
+    |> preload([:category, :image])
     |> order_by([p], p.name)
+    |> Repo.all()
+  end
+
+  def list_products_by_ids(ids) do
+    Product
+    |> where([p], p.id in ^ids and is_nil(p.deleted_at))
+    |> preload([:category, :image])
     |> Repo.all()
   end
 
   def list_pos_products do
     Product
     |> where([p], is_nil(p.deleted_at) and p.active == true and p.visible_in_pos == true)
-    |> preload(:category)
+    |> preload([:category, :image])
     |> order_by([p], p.name)
     |> Repo.all()
   end
@@ -107,7 +114,7 @@ defmodule CozyCheckout.Catalog do
       is_nil(s.deleted_at) and is_nil(p.deleted_at) and p.active and p.visible_in_pos
     )
     |> order_by([s, _p], asc: s.position, asc: s.inserted_at)
-    |> preload([_s, p], product: {p, :category})
+    |> preload([_s, p], product: {p, [:category, :image]})
     |> Repo.all()
   end
 
@@ -115,7 +122,7 @@ defmodule CozyCheckout.Catalog do
     PosProductShortcut
     |> where([s], is_nil(s.deleted_at))
     |> order_by([s], asc: s.position, asc: s.inserted_at)
-    |> preload(product: :category)
+    |> preload(product: [:category, :image])
     |> Repo.all()
   end
 
@@ -132,7 +139,7 @@ defmodule CozyCheckout.Catalog do
   def get_pos_shortcut!(id) do
     PosProductShortcut
     |> where([s], is_nil(s.deleted_at))
-    |> preload(product: :category)
+    |> preload(product: [:category, :image])
     |> Repo.get!(id)
   end
 
@@ -231,14 +238,26 @@ defmodule CozyCheckout.Catalog do
       Product
       |> where([p], is_nil(p.deleted_at))
       |> join(:left, [p], c in assoc(p, :category), as: :category)
-      |> preload([p, category: c], category: c)
+      |> preload([p, category: c],
+        category: c,
+        image: ^CozyCheckout.ProductImages.metadata_query()
+      )
       |> order_by([p], asc: p.name)
 
     # Apply custom filters
-    query = apply_product_name_filter(base_query, params)
+    query = base_query |> apply_product_name_filter(params) |> apply_missing_image_filter(params)
 
     Flop.validate_and_run(query, params, for: Product)
   end
+
+  defp apply_missing_image_filter(query, %{"without_image" => "true"}) do
+    from p in query,
+      left_join: i in CozyCheckout.ProductImages.Image,
+      on: i.product_id == p.id,
+      where: is_nil(i.id)
+  end
+
+  defp apply_missing_image_filter(query, _), do: query
 
   # Filter by product name (partial match, case-insensitive)
   defp apply_product_name_filter(query, %{"product_name" => name})
@@ -262,7 +281,7 @@ defmodule CozyCheckout.Catalog do
   def get_product!(id) do
     Product
     |> where([p], is_nil(p.deleted_at))
-    |> preload(:category)
+    |> preload([:category, :image])
     |> Repo.get!(id)
   end
 
@@ -279,18 +298,47 @@ defmodule CozyCheckout.Catalog do
   Updates a product.
   """
   def update_product(%Product{} = product, attrs) do
-    product
-    |> Product.changeset(attrs)
-    |> Repo.update()
+    Repo.transaction(fn ->
+      current = Repo.one!(from p in Product, where: p.id == ^product.id, lock: "FOR UPDATE")
+      changeset = Product.changeset(current, attrs)
+
+      changed? =
+        Enum.any?(
+          [:name, :image_description, :active, :visible_in_pos, :category_id],
+          &Ecto.Changeset.changed?(changeset, &1)
+        )
+
+      changeset =
+        if changed?,
+          do: Ecto.Changeset.put_change(changeset, :image_request_id, Ecto.UUID.generate()),
+          else: changeset
+
+      case Repo.update(changeset) do
+        {:ok, updated} ->
+          if changed?, do: CozyCheckout.ProductImages.invalidate_locked(product.id)
+          updated
+
+        {:error, changeset} ->
+          Repo.rollback(changeset)
+      end
+    end)
   end
 
   @doc """
   Deletes a product (soft delete).
   """
   def delete_product(%Product{} = product) do
-    product
-    |> Ecto.Changeset.change(deleted_at: DateTime.utc_now() |> DateTime.truncate(:second))
-    |> Repo.update()
+    Repo.transaction(fn ->
+      current = Repo.one!(from p in Product, where: p.id == ^product.id, lock: "FOR UPDATE")
+      CozyCheckout.ProductImages.invalidate_locked(product.id)
+
+      current
+      |> Ecto.Changeset.change(
+        deleted_at: DateTime.utc_now(:second),
+        image_request_id: Ecto.UUID.generate()
+      )
+      |> Repo.update!()
+    end)
   end
 
   @doc """
@@ -468,7 +516,7 @@ defmodule CozyCheckout.Catalog do
         |> where([p], p.active == true)
         |> where([p], p.valid_from <= ^date)
         |> where([p], is_nil(p.valid_to) or p.valid_to >= ^date)
-        |> preload([p], product: :category)
+        |> preload([p], product: [:category, :image])
         |> order_by([p], desc: p.valid_from)
         |> Repo.all()
 

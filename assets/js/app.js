@@ -39,6 +39,7 @@ import {IncomingDocumentPreview} from "./incoming_document_preview"
 import {AdventureHelp} from "./adventure/help_dialog"
 import {AdventureContext} from "./adventure/context_panel"
 import {AdventureHero} from "./adventure/hero_preference"
+import {ProductIllustration} from "./hooks/product_illustration"
 import {DesignSwitcher} from "./design_theme"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -62,6 +63,7 @@ function liveViewStorage(name) {
 
 // Custom hooks
 const Hooks = {
+  ProductIllustration,
   ScrollLock,
   BillingActions,
   BillingDraftForm,

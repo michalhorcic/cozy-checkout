@@ -29,6 +29,31 @@ defmodule CozyCheckoutWeb.ProductLive.FormComponent do
         />
 
         <.input field={@form[:description]} type="textarea" label="Description" />
+        <section class="my-6 rounded-lg border border-secondary-200 p-4 space-y-3">
+          <h2 class="text-lg font-semibold">Obrázek a kartička</h2>
+          <.input
+            field={@form[:image_description]}
+            type="textarea"
+            label="Popis pro obrázek"
+            maxlength="2000"
+          />
+          <p class="text-sm">Název a upřesnění určují motiv. Uložení produktu obrázek negeneruje.</p>
+          <img
+            :if={@product.id && @product.image}
+            src={~p"/admin/product-images/#{@product.id}/#{@product.image.version}/thumbnail"}
+            alt={@product.name}
+            class="h-24 w-24 rounded-lg object-contain bg-[#F6F1E7]"
+          />
+          <div :if={@product.id} class="flex flex-wrap gap-4 text-sm">
+            <.link href={~p"/admin/products/#{@product.id}/card/preview"} target="_blank">Náhled uložené kartičky</.link>
+            <.link href={~p"/admin/products/#{@product.id}/card/pdf"}>Stáhnout PDF</.link>
+            <.link href={~p"/admin/products/#{@product.id}/card/svg"}>Stáhnout SVG</.link>
+          </div>
+          <.link :if={@product.id} navigate={~p"/admin/products/#{@product.id}/image"} class="link">Spravovat obrázek a tisk kartičky (nejprve uložte změny)</.link>
+          <p :if={!@product.id} class="text-sm">
+            Po uložení produktu můžete nahrát či vygenerovat obrázek a stáhnout kartičku.
+          </p>
+        </section>
 
         <.input
           field={@form[:unit]}

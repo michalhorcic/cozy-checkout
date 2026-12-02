@@ -6,7 +6,7 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 ## Přehled plánů
 
 - [Produktové kartičky a společné ilustrace v POS](2026-12-02-produktove-karticky-a-ilustrace-pos.md)
-  — **připraveno; plánovací PR, bez implementace**; dynamické produkty,
+  — **implementováno; čeká na CI a provozní pilot**; dynamické produkty,
   uložené ilustrace přes OpenAI, shoda kartiček s POS a tisk 100 × 140 mm.
   [Zadání pro nový chat](2026-12-02-produktove-karticky-zadani-pro-novy-chat.md).
 
