@@ -305,9 +305,21 @@ celou relevantní konverzaci. U více přiřazených pobytů se zobrazí upozorn
 v detailu pobytu či nepřiřazených se otevřou jen zprávy odpovídající rozsahu.
 Celou konverzaci otevřete v **Pošta**. Irelevantní zprávy zůstávají skryté.
 
-Seskupení vychází pouze z jednoznačných Message-ID, In-Reply-To a References.
-Shodný předmět ani e-mail kontaktu sám o sobě zprávy nespojí. Chybějící rodič se
-může připojit po pozdějším importu. Kolize Message-ID jsou označené k ruční kontrole
+Seskupení využívá jednoznačné Message-ID, In-Reply-To a References. Migrace
+`20261202235000_group_correspondence_by_subject.exs` navíc automaticky propojí
+dosavadní i nově importované zprávy podle shodného předmětu a kontaktu. Předmět
+se porovnává bez velikosti písmen, nadbytečných mezer a opakovaných úvodních
+`Re:`, `Fw:`, `Fwd:`, `Aw:`, `Wg:`, `Odp:`, `Př:`, `Sv:`, `Vs:` včetně `Re[2]:`.
+Prázdné předměty a předměty delší než 512 znaků nejsou podkladem tohoto seskupení.
+Kontakt je u příchozí zprávy odesílatel, u odeslané příjemci; musí se shodovat
+alespoň jedna adresa. Samotná společná adresa naší schránky tak nespojí příchozí
+poštu různých hostů. Pro propojení podle předmětu může být mezi zprávami nejvýše
+30 dnů, navazující komunikace může trvat déle. Hlavičky odpovědí tento časový
+limit ani shodný předmět nevyžadují. Ručně upravené konverzace se podle předmětu
+automaticky neslučují. Zprávy s kolizním identifikátorem nebo odkazem na něj se
+také podle předmětu nepropojují.
+
+Chybějící rodič se může připojit po pozdějším importu. Kolize Message-ID jsou označené k ruční kontrole
 bez zahazování odlišného obsahu. Hlavičky jsou velikostně omezené a zachovává se
 velikost písmen identifikátoru; nevěrohodné identifikátory se nepoužijí.
 
@@ -326,8 +338,10 @@ přehled s kompaktními návrhy zůstává pod **Zprávy jednotlivě a návrhy p
 
 ### Doplnění hlaviček starších zpráv
 
-Migrace ponechá dosavadní zprávy v samostatných konverzacích. Pod synchronizací
-otevřete **Doplnit vlákna starší pošty** a spusťte **Doplnit hlavičky starší pošty**.
+Původní migrace ponechala dosavadní zprávy v samostatných konverzacích. Migrace
+seskupení podle předmětu je hromadně propojí bez stahování ze serveru; nevyžaduje
+ruční spouštění dávek. Pro další vazby podle hlaviček pod synchronizací otevřete
+**Doplnit vlákna starší pošty** a spusťte **Doplnit hlavičky starší pošty**.
 Jedno spuštění načte nejvýše 20 nedoplněných zpráv v každé povolené složce. Pro
 pokračování spusťte další dávku; nevzniká automatický neomezený historický import.
 Stav běhu je ve stejném přehledu Obanu jako běžná synchronizace. Úlohy obou režimů
@@ -339,8 +353,17 @@ obsahového otisku. Těla, původní otisky, přiřazení, irelevance, přečten
 importu ani stav schránky se nepřepisují. Souhrn vlákna ukazuje počet nedoplněných
 hlaviček a počet těch, které nešlo bezpečně ověřit. Nedostupné nebo změněné zdroje
 se přeskočí; **Zkusit nedostupné hlavičky znovu** je znovu zpřístupní pro omezenou
-dávku. Zprávy bez dostupného serverového výskytu mohou zůstat samostatné a lze je
-seskupit ručně. Nejsou potřeba nové proměnné prostředí.
+dávku. Zprávy bez dostupného serverového výskytu se mohou propojit podle předmětu
+a kontaktu, případně je lze seskupit ručně. Nejsou potřeba nové proměnné prostředí.
+
+Migraci seskupení podle předmětu spusťte před nasazením aplikace. Používá hromadný
+přepočet konverzací a index na normalizovaný předmět a datum. Nemění obsah zpráv,
+přiřazení, přečtenost ani stav synchronizace. Stavy vyřízení a připomínky slučuje
+stejně jako aplikace: přednost má čekání na naši odpověď, potom čekání na hosta;
+zachová nejbližší připomínku, ale již viditelné aktivní vlákno neodloží.
+Její rollback odstraní pomocné SQL
+funkce a index, ale již sloučená vlákna nerozdělí (nelze bezpečně zrekonstruovat
+pozdější ruční opravy). Požadované chybně spojené zprávy oddělte v UI.
 
 Přehled používá jeden agregovaný SQL dotaz, stránka konverzace jeden metadata
 dotaz a návrhy přiřazení nadále jeden společný dotaz. Text se dotazuje jednotlivě
