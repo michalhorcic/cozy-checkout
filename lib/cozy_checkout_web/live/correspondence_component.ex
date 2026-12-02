@@ -136,6 +136,14 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             else: Enum.map_join(message.recipients, ", ", &address/1)}
         </p>
         <p class="font-semibold break-words">{message.subject}</p>
+        <p
+          :if={message.encoding_repaired}
+          class="rounded border border-warning p-2 text-sm"
+          role="note"
+        >
+          Zpráva obsahovala neplatné znaky. Nečitelné sekvence jsou nahrazené symbolem �;
+          přesné znění ověřte v původním e-mailu.
+        </p>
         <p :if={message.has_attachments}>Obsahuje přílohy – dostupné v původní schránce.</p>
         <button
           type="button"

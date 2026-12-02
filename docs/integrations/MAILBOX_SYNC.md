@@ -81,7 +81,8 @@ obrázků nebo odkazů. Podporované znakové sady: UTF-8/ASCII, ISO-8859-1/2 a
 Windows-1250/1252 (také aliasy CP1250/1252, x-cp1250/1252 a latin1/latin2). Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
 originál RFC822 se do databáze neukládá. V UI je pouze informace o existenci příloh.
 Nepodporovaná znaková sada se eviduje jako `unsupported_charset`, neplatný text
-jako `invalid_encoding`, chybějící/poškozené základní údaje jako `invalid_headers`
+s chybnými UTF-8 bajty se po striktním pokusu načte náhradním postupem,
+chybějící/poškozené základní údaje se evidují jako `invalid_headers`
 a ostatní chyby parseru jako `invalid_mime`. Chybějící nebo nečitelné Date používá
 validní INTERNALDATE; datum se neodhaduje podle dneška. Zprávy bez viditelných To/Cc
 (například skryté kopie) se přijímají s prázdným seznamem příjemců; UI uvádí, že
@@ -150,3 +151,23 @@ zpráva se načte, jinak se uloží přesnější kategorie. Staré obecné chyb
 obecné až do tohoto pokusu; obsah ani přihlašovací údaje se do diagnostiky nelogují.
 U chyb stále vidíte složku a UID, nikoli náhled předmětu/odesílatele. Původní příčinu
 konkrétní zprávy nelze z historického `invalid_mime` zpětně určit.
+
+
+### Náhradní dekódování neplatného UTF-8
+
+Pokud zpráva selže výhradně na neplatném kódování textu, dekodér ji zkusí znovu
+s náhradou neplatných bajtů a neúplných UTF-8 sekvencí symbolem `�`. Zachová přitom
+platné UTF-8 části. Znakovou sadu automaticky neodhaduje: diakritika v poškozené
+části může zůstat nečitelná. Pro přesné údaje ověřte originál v e-mailovém klientu.
+Nepodporovaná znaková sada a skutečné chyby MIME se tímto postupem neobcházejí.
+
+Migrace `20261202180000_add_correspondence_encoding_repaired.exs` přidává příznak
+`encoding_repaired` (u dosavadních zpráv false). U opravené zprávy se v časové ose
+zobrazuje upozornění. Bez další konfigurace. Staré výskyty s `invalid_encoding`
+zkuste po nasazení znovu načíst tlačítkem **Zkusit znovu**; po úspěchu zmizí z chyb.
+
+Původní neplatné bajty se používají také v otisku obsahu, aby dvě odlišné poškozené
+zprávy se stejným výsledným textem a Message-ID nesplynuly. Otisk přitom ignoruje
+transportní hlavičky jako Received, takže kopie v jiné složce zůstává deduplikovatelná.
+Platně dekódované zprávy zachovávají původní otisky. Původní RFC822 obsah se stále
+neukládá a originál ve schránce se nemění.

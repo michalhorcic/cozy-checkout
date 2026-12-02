@@ -28,6 +28,7 @@ defmodule CozyCheckout.Correspondence do
           recipients: m.recipients,
           subject: m.subject,
           has_attachments: m.has_attachments,
+          encoding_repaired: m.encoding_repaired,
           local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", m.sent_at)
         }
 

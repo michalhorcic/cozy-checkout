@@ -3,11 +3,20 @@ defmodule CozyCheckout.Correspondence.MIME do
   alias Mail.Parsers.RFC2822
 
   def decode(raw, direction, internal_date) do
-    mail = raw |> normalize_date_header() |> RFC2822.parse(charset_handler: &charset/2)
-    sender = address(mail.headers["from"])
+    case decode_mode(raw, direction, internal_date, :strict) do
+      {:error, "invalid_encoding"} -> decode_mode(raw, direction, internal_date, :replace)
+      result -> result
+    end
+  end
+
+  defp decode_mode(raw, direction, internal_date, mode) do
+    mail =
+      raw |> normalize_date_header() |> RFC2822.parse(charset_handler: &charset(&1, &2, mode))
+
+    sender = address(mail.headers["from"], mode)
 
     recipients =
-      Enum.map(List.wrap(mail.headers["to"]) ++ List.wrap(mail.headers["cc"]), &address/1)
+      Enum.map(List.wrap(mail.headers["to"]) ++ List.wrap(mail.headers["cc"]), &address(&1, mode))
 
     date =
       case mail.headers["date"] do
@@ -26,13 +35,16 @@ defmodule CozyCheckout.Correspondence.MIME do
     body =
       if plain != [],
         do: Enum.map_join(plain, "\n", &(&1.body || "")),
-        else: Enum.map_join(html, "\n", &html_text(&1.body || ""))
+        else: Enum.map_join(html, "\n", &html_text(clean(&1.body || "", mode)))
 
-    subject = mail.headers["subject"] || ""
+    subject = clean(mail.headers["subject"] || "", mode)
 
     identity =
       {mail.headers["message-id"], mail.headers["date"] || mail.headers["x-cozy-invalid-date"],
        sender, recipients, subject, canonical(mail)}
+
+    # Distinct malformed bytes must not collapse after replacement, even with equal Message-ID.
+    identity = if mode == :replace, do: {identity, source_identity(raw)}, else: identity
 
     fingerprint =
       :crypto.hash(:sha256, :erlang.term_to_binary(identity)) |> Base.encode16(case: :lower)
@@ -44,7 +56,8 @@ defmodule CozyCheckout.Correspondence.MIME do
        sender: sender,
        recipients: recipients,
        subject: subject,
-       text_body: clean(body),
+       text_body: clean(body, mode),
+       encoding_repaired: mode == :replace,
        has_attachments: Enum.any?(parts, &attachment?/1),
        message_id_header: mail.headers["message-id"],
        content_fingerprint: fingerprint
@@ -57,6 +70,26 @@ defmodule CozyCheckout.Correspondence.MIME do
 
     _ ->
       {:error, "invalid_mime"}
+  end
+
+  # Preserve original malformed bytes in the identity, excluding transport-only headers.
+  defp source_identity(raw) do
+    case :binary.split(raw, "\r\n\r\n") do
+      [headers, body] ->
+        stable =
+          Regex.split(~r/\r\n(?=[^ \t])/, headers)
+          |> Enum.filter(fn header ->
+            name = header |> :binary.split(":") |> hd() |> String.downcase()
+
+            name in ~w(from to cc date subject message-id content-type content-transfer-encoding mime-version content-disposition)
+          end)
+          |> Enum.sort()
+
+        :crypto.hash(:sha256, :erlang.term_to_binary({stable, body}))
+
+      _ ->
+        :crypto.hash(:sha256, raw)
+    end
   end
 
   # mail 0.5.2 cannot decode the error tuple produced by a malformed Date header.
@@ -82,11 +115,13 @@ defmodule CozyCheckout.Correspondence.MIME do
     end
   end
 
-  defp address({name, email}) when is_binary(email),
-    do: %{"name" => clean(name), "address" => clean(email)}
+  defp address({name, email}, mode) when is_binary(email),
+    do: %{"name" => clean(name, mode), "address" => clean(email, mode)}
 
-  defp address(email) when is_binary(email) and email != "", do: %{"address" => clean(email)}
-  defp address(_), do: nil
+  defp address(email, mode) when is_binary(email) and email != "",
+    do: %{"address" => clean(email, mode)}
+
+  defp address(_, _mode), do: nil
   defp leaves(%{parts: []} = mail), do: [mail]
   defp leaves(mail), do: Enum.flat_map(mail.parts, &leaves/1)
 
@@ -116,17 +151,31 @@ defmodule CozyCheckout.Correspondence.MIME do
     |> HtmlEntities.decode()
   end
 
-  defp clean(nil), do: ""
+  defp clean(nil, _mode), do: ""
 
-  defp clean(text) do
-    if not String.valid?(text), do: throw(:invalid_encoding)
+  defp clean(text, mode) do
+    text =
+      cond do
+        String.valid?(text) -> text
+        mode == :replace -> replace_invalid(text, [])
+        true -> throw(:invalid_encoding)
+      end
+
     String.replace(text, <<0>>, "")
   end
 
-  defp charset(label, data) do
+  defp replace_invalid(data, acc) do
+    case :unicode.characters_to_binary(data, :utf8, :utf8) do
+      valid when is_binary(valid) -> IO.iodata_to_binary(Enum.reverse([valid | acc]))
+      {:error, valid, <<_invalid, rest::binary>>} -> replace_invalid(rest, ["�", valid | acc])
+      {:incomplete, valid, _rest} -> IO.iodata_to_binary(Enum.reverse(["�", valid | acc]))
+    end
+  end
+
+  defp charset(label, data, mode) do
     case label |> String.trim() |> String.downcase() |> String.replace(~r/[-_]/, "") do
       encoding when encoding in ["utf8", "usascii", "ascii"] ->
-        clean(data)
+        clean(data, mode)
 
       encoding when encoding in ["latin1", "iso88591"] ->
         CozyCheckout.Correspondence.Encodings.to_string!(data, :iso_8859_1)

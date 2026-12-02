@@ -171,11 +171,14 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
         "Příjezd v 10.\n<script>alert(1)</script><img src=https://example.com/tracker>"
       )
 
+    Repo.update!(Ecto.Changeset.change(incoming, encoding_repaired: true))
     outgoing = message("outgoing", "Odpověď domu", "Dobrý den, příjezd potvrzujeme.")
     assert {:ok, _} = Correspondence.assign_message(incoming.id, first.id)
     assert {:ok, _} = Correspondence.assign_message(outgoing.id, first.id)
     {:ok, view, html} = live(conn, "/admin/bookings/#{first.id}")
     assert html =~ "Příchozí"
+    assert has_element?(view, "#message-#{incoming.id} [role=note]", "neplatné znaky")
+    refute has_element?(view, "#message-#{outgoing.id} [role=note]")
     assert html =~ "Odchozí"
     assert html =~ "škola@example.com"
     assert html =~ "02.12. 2026 13:00"

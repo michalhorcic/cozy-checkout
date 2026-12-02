@@ -187,3 +187,25 @@ Ověření opravy: před změnou nové reprodukční testy selhaly; po změně p
 30 cílených testů MIME, IMAP, synchronizace a LiveView. Prošla kompilace s kontrolou
 varování, projektové formátování i whitespace. Celou sadu ponecháváme GitHub CI;
 výsledek ověří zadavatel.
+
+
+### Náhradní dekódování chybných UTF-8 sekvencí (2026-12-02)
+
+Po hlášení kategorie invalid_encoding doplněn druhý dekódovací pokus: pouze po
+selhání striktního kódování nahradí neplatné bajty znakem � a zachová platné UTF-8
+části. Nehádá Windows/ISO znakovou sadu a neobchází jiné chyby MIME. Uživatel vidí
+upozornění a může ověřit přesné znění v originálu. Malá aditivní migrace
+20261202180000_add_correspondence_encoding_repaired.exs přidává encoding_repaired,
+včetně false pro stávající zprávy. Žádné nové env proměnné ani SQL dotazy/N+1.
+
+Otisk opraveného obsahu zahrnuje původní neplatné bajty ve stabilních hlavičkách a
+těle, aby náhrada různých bajtů nesloučila odlišné zprávy. Transportní hlavičky do
+něj nevstupují. Otisky dříve platných zpráv se nemění. Chybné výskyty lze načíst
+znovu stávajícím tlačítkem; originál schránky ani uložená ruční rozhodnutí se nemění.
+
+Lokálně prošlo 27 cílených testů MIME, synchronizace a LiveView, včetně zachování
+platných českých znaků kolem neplatných/neúplných bajtů, inertního HTML, viditelného
+upozornění, idempotentního opakování a rozlišení různých poškozených obsahů. Nová
+migrace byla aplikována na izolované testovací DB. Prošla kompilace, formátování a
+whitespace; celou sadu ponecháváme CI. API :unicode.characters_to_binary ověřeno v
+oficiální dokumentaci OTP; produkční schránka nebyla použita.

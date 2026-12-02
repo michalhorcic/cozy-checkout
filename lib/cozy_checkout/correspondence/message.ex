@@ -12,6 +12,7 @@ defmodule CozyCheckout.Correspondence.Message do
     field :recipients, {:array, :map}, default: []
     field :subject, :string
     field :text_body, :string
+    field :encoding_repaired, :boolean, default: false
     field :has_attachments, :boolean, default: false
     timestamps(type: :utc_datetime_usec)
   end
@@ -25,7 +26,8 @@ defmodule CozyCheckout.Correspondence.Message do
       :recipients,
       :subject,
       :text_body,
-      :has_attachments
+      :has_attachments,
+      :encoding_repaired
     ])
     |> validate_required([:direction, :sent_at, :sender])
     |> validate_inclusion(:direction, ["incoming", "outgoing"])

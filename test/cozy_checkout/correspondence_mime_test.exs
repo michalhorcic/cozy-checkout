@@ -38,7 +38,7 @@ defmodule CozyCheckout.CorrespondenceMIMETest do
                nil
              )
 
-    assert {:error, "invalid_encoding"} =
+    assert {:ok, repaired} =
              MIME.decode(
                message(
                  "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n",
@@ -48,6 +48,8 @@ defmodule CozyCheckout.CorrespondenceMIMETest do
                nil
              )
 
+    assert repaired.encoding_repaired
+    assert repaired.text_body == "�"
     assert {:error, "invalid_headers"} = MIME.decode("\r\nbroken", "incoming", nil)
   end
 
@@ -60,6 +62,53 @@ defmodule CozyCheckout.CorrespondenceMIMETest do
              %CozyCheckout.Correspondence.Message{},
              attrs
            ).valid?
+  end
+
+  test "repair preserves valid UTF-8 around invalid and incomplete sequences" do
+    raw =
+      message(
+        "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n",
+        Base.encode64("Příjezd " <> <<255>> <> " školy " <> <<197>>)
+      )
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+    assert attrs.encoding_repaired
+    assert attrs.text_body == "Příjezd � školy �"
+    assert String.valid?(attrs.text_body)
+    assert {:ok, valid} = MIME.decode(message("", "Český text �"), "incoming", nil)
+    refute valid.encoding_repaired
+    assert valid.text_body == "Český text �"
+  end
+
+  test "replacement does not collapse distinct corrupt content or duplicate transport copies" do
+    headers =
+      "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\nMessage-ID: <collision@example.com>\r\n"
+
+    raw = message(headers, Base.encode64("Text " <> <<255>>))
+    other = message(headers, Base.encode64("Text " <> <<254>>))
+    assert {:ok, first} = MIME.decode(raw, "incoming", nil)
+    assert {:ok, second} = MIME.decode(other, "incoming", nil)
+    assert first.text_body == second.text_body
+    refute first.content_fingerprint == second.content_fingerprint
+    assert {:ok, copy} = MIME.decode("Received: by another server\r\n" <> raw, "incoming", nil)
+    assert first.content_fingerprint == copy.content_fingerprint
+  end
+
+  test "invalid HTML text is repaired before conversion and remains inert" do
+    html =
+      "<p>Příjezd " <> <<255>> <> "</p><script>evil()</script><img src=https://tracker.invalid>"
+
+    raw =
+      message(
+        "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n",
+        Base.encode64(html)
+      )
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+    assert attrs.encoding_repaired
+    assert attrs.text_body =~ "Příjezd �"
+    refute attrs.text_body =~ "evil"
+    refute attrs.text_body =~ "tracker"
   end
 
   defp message(headers, body) do

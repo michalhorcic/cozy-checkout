@@ -147,6 +147,28 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert Repo.one!(Message).text_body == "Opravená zpráva"
   end
 
+  test "retry imports invalid UTF-8 with a durable warning instead of blocking the message", %{
+    opts: opts
+  } do
+    batch([%{uid: 1, raw: "broken", internal_date: nil}], 1)
+    Sync.run(opts, "INBOX", "incoming")
+    occurrence = Repo.get_by!(Occurrence, uid: 1)
+
+    corrupt =
+      raw(Base.encode64("Text " <> <<255>>))
+      |> String.replace("charset=UTF-8", "charset=UTF-8\r\nContent-Transfer-Encoding: base64")
+
+    Process.put(:retry_entry, %{uid: 1, raw: corrupt, internal_date: ~U[2026-12-02 12:00:00Z]})
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
+    assert Repo.get!(Occurrence, occurrence.id).error == nil
+    message = Repo.one!(Message)
+    assert message.encoding_repaired
+    assert message.text_body == "Text �"
+    assert hd(Correspondence.list_messages(nil).entries).encoding_repaired
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
+    assert Repo.aggregate(Message, :count) == 1
+  end
+
   test "worker schedules only configured folders with no credentials and continues bounded batches",
        %{opts: opts} do
     assert :ok = MailboxPollWorker.perform(%Oban.Job{args: %{}})
