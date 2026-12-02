@@ -218,3 +218,13 @@ Návrhy všech nejvýše 20 zpráv stránky načítá jeden společný SQL dotaz
 a bez dotazů v cyklu vykreslování. Potvrzení je chráněné zámkem zprávy a existujícím
 admin PINem. Odpovědní vlákna, automatické přiřazování, doménová pravidla a OpenAI
 zůstávají dalšími etapami.
+
+### Kompaktní kontrola návrhů
+
+Návrhy aktuální stránky jsou v samostatném seznamu nad ostatní nepřiřazenou poštou,
+každá zpráva jen jednou. Jediný kandidát je uveden přímo; při více shodách zvolte
+pobyt a potom potvrďte tlačítkem ✓. Tlačítko × odmítne návrhy pro danou zprávu a
+ponechá ji mezi ostatními nepřiřazenými. Důvod je v nápovědě informační ikonky ⓘ.
+Kliknutím na předmět se načte text zprávy. Nabídka ⋮ zachovává označení irelevance.
+Ikonová tlačítka mají title i aria-label. Vyhledávání a stránkování nadále platí
+pro celý přehled; počet v záhlaví návrhů se týká právě zobrazené stránky.

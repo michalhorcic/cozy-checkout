@@ -206,6 +206,82 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get!(Message, unrelated.id).text_body == "Obsah zůstává uložen"
   end
 
+  test "compact suggestions are separate, require a choice for ambiguity and use icon actions", %{
+    conn: conn
+  } do
+    guest =
+      %Guest{}
+      |> Guest.changeset(%{name: "Škola návrhy", email: "škola@example.com"})
+      |> Repo.insert!()
+
+    bookings =
+      for date <- [~D[2026-12-20], ~D[2026-12-22]] do
+        %Booking{}
+        |> Booking.changeset(%{
+          guest_id: guest.id,
+          check_in_date: date,
+          check_out_date: Date.add(date, 1)
+        })
+        |> Repo.insert!()
+      end
+
+    mail = message("incoming", "Kompaktní návrh", "Podrobnosti zprávy")
+    unrelated = message("incoming", "Jiná zpráva", "Jiný text")
+    Repo.update!(Ecto.Changeset.change(unrelated, sender: %{"address" => "other@example.com"}))
+    {:ok, view, html} = live(conn, "/admin/correspondence")
+    assert has_element?(view, "#assignment-suggestions #message-#{mail.id}")
+    refute has_element?(view, "#assignment-suggestions #message-#{unrelated.id}")
+
+    assert html
+           |> LazyHTML.from_document()
+           |> LazyHTML.query("#message-#{mail.id}")
+           |> Enum.count() == 1
+
+    assert has_element?(
+             view,
+             "#suggestions-#{mail.id} button[phx-click=confirm-suggestion][disabled]"
+           )
+
+    assert has_element?(
+             view,
+             "#suggestions-#{mail.id} button[title^='Shodná adresa'][aria-label]"
+           )
+
+    refute has_element?(view, "#suggestions-#{mail.id} p", "Shodná adresa")
+    refute has_element?(view, "#body-#{mail.id}")
+    view |> element("#message-#{mail.id} button", "Kompaktní návrh") |> render_click()
+    assert has_element?(view, "#body-#{mail.id}", "Podrobnosti zprávy")
+    chosen = List.last(bookings)
+
+    view
+    |> form("#suggestion-choice-#{mail.id}", message_id: mail.id, booking_id: chosen.id)
+    |> render_change()
+
+    refute has_element?(
+             view,
+             "#suggestions-#{mail.id} button[phx-click=confirm-suggestion][disabled]"
+           )
+
+    view
+    |> element("#suggestions-#{mail.id} button[aria-label='Potvrdit přiřazení']")
+    |> render_click()
+
+    assert Repo.get_by!(Assignment, message_id: mail.id).booking_id == chosen.id
+
+    rejected = message("incoming", "Odmítnutý návrh", "Text")
+    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+
+    inbox
+    |> element(
+      "#suggestions-#{rejected.id} button[aria-label='Odmítnout návrhy pro tuto zprávu']"
+    )
+    |> render_click()
+
+    refute has_element?(inbox, "#assignment-suggestions #message-#{rejected.id}")
+    assert has_element?(inbox, "#message-#{rejected.id}")
+    refute Repo.get_by!(Assignment, message_id: rejected.id).irrelevant
+  end
+
   test "reads both directions safely, moves a message, detaches and assigns it again", %{
     conn: conn
   } do

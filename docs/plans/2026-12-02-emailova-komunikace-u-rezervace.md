@@ -250,3 +250,18 @@ ověřené kontakty/domény. OpenAI zůstává mimo tuto etapu.
 
 Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.
 Výsledek celé GitHub CI sady ověří zadavatel.
+
+### Zjednodušení kontroly návrhů (2026-12-02)
+
+Na požadavek zadavatele přesunuty návrhy do samostatného kompaktního seznamu nad
+ostatní poštu. Jediný pobyt se ukazuje přímo, více kandidátů má výběr s potvrzením
+teprve po volbě. Akce jsou ikony ✓ a × s přístupnými popisky; důvod je v nápovědě
+ⓘ. Předmět otevře skutečný text a ⋮ nabízí irelevanci. Odmítnutí vrací zprávu mezi
+ostatní nepřiřazené; přiřazení a ochrana ručních rozhodnutí se nemění. Zprávy se
+neduplikují v obou seznamech; jde o rozdělení aktuální stránky, nikoli nový globální
+filtr. Žádné nové SQL dotazy, migrace či env proměnné.
+
+Před pokračováním sloučen aktuální origin/main (c5c36b6, změny PR #175 a CI), bez
+konfliktů s korespondencí. Prošlo 9 cílených LiveView testů, včetně volby při více
+shodách, tooltipu, unikátních ID, čtení zprávy a ikonového potvrzení/odmítnutí.
+Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
