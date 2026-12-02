@@ -167,6 +167,7 @@ defmodule CozyCheckout.KitchenCosts.UnitConversion do
         "document" -> "doklad"
         "remembered" -> "zapamatované pravidlo"
         "ai_estimate" -> "AI odhad"
+        "typical_estimate" -> "typický pracovní odhad"
         _ -> "ruční zadání"
       end
 
