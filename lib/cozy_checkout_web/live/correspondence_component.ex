@@ -177,8 +177,23 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       if(candidate.status == "completed", do: " · Dokončený pobyt", else: "")
   end
 
-  defp suggestion_reason(settings) do
-    "Shodná adresa protistrany; datum zprávy od #{settings.days_before} dní před příjezdem do #{settings.days_after} dní po odjezdu."
+  defp suggestion_reason(message_id, proposals, selections, settings) do
+    selected = selected_booking(message_id, proposals, selections)
+    candidate = Enum.find(proposals[message_id], &(&1.id == selected))
+
+    reason =
+      case candidate do
+        %{match_kind: "exact"} ->
+          "Shodná adresa protistrany"
+
+        %{match_kind: "domain", domain: domain} ->
+          "Shodná organizační doména #{domain} (slabší vodítko)"
+
+        _ ->
+          "Shodná adresa nebo organizační doména; vyberte pobyt"
+      end
+
+    "#{reason}; datum zprávy od #{settings.days_before} dní před příjezdem do #{settings.days_after} dní po odjezdu."
   end
 
   defp address(value) do
@@ -291,8 +306,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               <button
                 type="button"
                 class="btn btn-ghost btn-sm btn-square"
-                title={suggestion_reason(@matching_settings)}
-                aria-label={"Důvod návrhu: #{suggestion_reason(@matching_settings)}"}
+                title={
+                  suggestion_reason(message.id, @proposals, @selected_suggestions, @matching_settings)
+                }
+                aria-label={"Důvod návrhu: #{suggestion_reason(message.id, @proposals, @selected_suggestions, @matching_settings)}"}
               ><.icon name="hero-information-circle" class="size-4" /></button>
               <button
                 type="button"

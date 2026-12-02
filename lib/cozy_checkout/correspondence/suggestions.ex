@@ -1,9 +1,31 @@
 defmodule CozyCheckout.Correspondence.Suggestions do
-  @moduledoc "Read-only exact-address suggestions; every assignment requires explicit confirmation."
+  @moduledoc "Read-only address and private-domain suggestions; every assignment requires explicit confirmation."
   import Ecto.Query
   alias CozyCheckout.Repo
   alias CozyCheckout.Bookings.Booking
   alias CozyCheckout.Correspondence.{Assignment, Message}
+
+  defmacrop exact_match(message, guest) do
+    quote do
+      fragment(
+        "CASE WHEN ? = 'incoming' THEN lower(btrim(?->>'address')) = lower(btrim(?)) ELSE EXISTS (SELECT 1 FROM unnest(?) AS recipient WHERE lower(btrim(recipient->>'address')) = lower(btrim(?))) END",
+        unquote(message).direction,
+        unquote(message).sender,
+        unquote(guest).email,
+        unquote(message).recipients,
+        unquote(guest).email
+      )
+    end
+  end
+
+  defmacrop match_kind(message, guest) do
+    quote do
+      fragment(
+        "CASE WHEN ? THEN 'exact' ELSE 'domain' END",
+        exact_match(unquote(message), unquote(guest))
+      )
+    end
+  end
 
   def settings do
     opts = Application.get_env(:cozy_checkout, :correspondence_matching, [])
@@ -33,13 +55,18 @@ defmodule CozyCheckout.Correspondence.Suggestions do
             where: is_nil(a.id),
             windows: [
               all_matches: [partition_by: m.id],
-              ranked: [partition_by: m.id, order_by: [asc: b.check_in_date, asc: b.id]]
+              ranked: [
+                partition_by: m.id,
+                order_by: [desc: exact_match(m, g), asc: b.check_in_date, asc: b.id]
+              ]
             ],
             select: %{
               message_id: m.id,
               id: b.id,
               name: g.name,
               email: g.email,
+              match_kind: match_kind(m, g),
+              domain: fragment("cozy_correspondence_email_domain(?)", g.email),
               check_in_date: b.check_in_date,
               check_out_date: b.check_out_date,
               status: b.status,
@@ -62,10 +89,16 @@ defmodule CozyCheckout.Correspondence.Suggestions do
                from [m, b, g] in candidates([message_id], settings),
                  where: b.id == ^booking_id,
                  lock: "FOR SHARE",
-                 select: %{id: b.id, status: b.status, email: g.email}
+                 select: %{
+                   id: b.id,
+                   status: b.status,
+                   email: g.email,
+                   match_kind: match_kind(m, g),
+                   domain: fragment("cozy_correspondence_email_domain(?)", g.email)
+                 }
              ) do
         reason =
-          "Potvrzený návrh: přesná e-mailová adresa #{candidate.email}; okno #{settings.days_before} dní před příjezdem a #{settings.days_after} dní po odjezdu" <>
+          "Potvrzený návrh: #{match_reason(candidate)}; kontakt #{candidate.email}; okno #{settings.days_before} dní před příjezdem a #{settings.days_after} dní po odjezdu" <>
             if(candidate.status == "completed", do: "; dokončený pobyt potvrzen ručně", else: "")
 
         insert_decision(message_id, candidate.id, reason)
@@ -102,6 +135,11 @@ defmodule CozyCheckout.Correspondence.Suggestions do
     |> Repo.insert()
   end
 
+  defp match_reason(%{match_kind: "exact"}), do: "přesná e-mailová adresa"
+
+  defp match_reason(candidate),
+    do: "shodná organizační doména #{candidate.domain} (slabší vodítko)"
+
   defp candidates(ids, settings) do
     own_addresses =
       [
@@ -112,6 +150,9 @@ defmodule CozyCheckout.Correspondence.Suggestions do
       |> Enum.map(&(String.trim(&1) |> String.downcase()))
       |> Enum.filter(&String.contains?(&1, "@"))
       |> Enum.uniq()
+
+    own_domains =
+      own_addresses |> Enum.map(&(String.split(&1, "@") |> List.last())) |> Enum.uniq()
 
     from m in Message,
       join: b in Booking,
@@ -132,13 +173,20 @@ defmodule CozyCheckout.Correspondence.Suggestions do
           ^settings.days_after
         ),
       where:
-        (m.direction == "incoming" and
-           fragment("lower(btrim(?->>'address')) = lower(btrim(?))", m.sender, g.email)) or
-          (m.direction == "outgoing" and
-             fragment(
-               "EXISTS (SELECT 1 FROM unnest(?) AS recipient WHERE lower(btrim(recipient->>'address')) = lower(btrim(?)))",
-               m.recipients,
-               g.email
-             ))
+        exact_match(m, g) or
+          (fragment("cozy_correspondence_private_email_domain(?)", g.email) and
+             fragment("cozy_correspondence_email_domain(?)", g.email) not in ^own_domains and
+             ((m.direction == "incoming" and
+                 fragment(
+                   "cozy_correspondence_email_domain(?->>'address') = cozy_correspondence_email_domain(?)",
+                   m.sender,
+                   g.email
+                 )) or
+                (m.direction == "outgoing" and
+                   fragment(
+                     "EXISTS (SELECT 1 FROM unnest(?) AS recipient WHERE cozy_correspondence_email_domain(recipient->>'address') = cozy_correspondence_email_domain(?))",
+                     m.recipients,
+                     g.email
+                   ))))
   end
 end

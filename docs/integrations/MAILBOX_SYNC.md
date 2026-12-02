@@ -177,7 +177,8 @@ neukládá a originál ve schránce se nemění.
 U nepřiřazených zpráv se počítají návrhy podle přesné adresy kontaktního hosta
 na rezervaci a data zprávy. U příchozí zprávy se porovnává odesílatel, u odchozí
 příjemci (To i Cc uložené v importu). Ignoruje se pouze velikost písmen a okolní
-mezery; nepoužívají se podobné předměty, domény ani odhady z textu. Známé vlastní
+mezery; nepoužívají se podobné předměty ani odhady z textu. Nově se nabízí také
+samotná shoda neveřejné domény podle pravidel níže. Známé vlastní
 adresy aplikace (`email_from_address` a e-mailové IMAP username) se vyloučí.
 
 Výchozí okno je 180 dní před příjezdem až 30 dní po odjezdu, včetně hranic.
@@ -216,8 +217,8 @@ přidává příznak irelevance k ručnímu rozhodnutí a omezení, že irelevan
 nemůže být zároveň přiřazená k rezervaci. Před nasazením aplikovat migrace.
 Návrhy všech nejvýše 20 zpráv stránky načítá jeden společný SQL dotaz, bez těl zpráv
 a bez dotazů v cyklu vykreslování. Potvrzení je chráněné zámkem zprávy a existujícím
-admin PINem. Odpovědní vlákna, automatické přiřazování, doménová pravidla a OpenAI
-zůstávají dalšími etapami.
+admin PINem. Odpovědní vlákna, automatické přiřazování a OpenAI zůstávají dalšími
+etapami; doménové návrhy popisuje následující rozšíření.
 
 ### Kompaktní kontrola návrhů
 
@@ -228,3 +229,30 @@ ponechá ji mezi ostatními nepřiřazenými. Důvod je v nápovědě informačn
 Kliknutím na předmět se načte text zprávy. Nabídka ⋮ zachovává označení irelevance.
 Ikonová tlačítka mají title i aria-label. Vyhledávání a stránkování nadále platí
 pro celý přehled; počet v záhlaví návrhů se týká právě zobrazené stránky.
+
+
+### Návrhy podle školní nebo organizační domény
+
+Pokud se liší konkrétní adresa, ale protistrana a kontaktní host rezervace mají
+stejnou celou doménu za zavináčem, může vzniknout také doménový návrh. Platí stejné
+časové okno, směr, omezení rezervací i ochrana ručních rozhodnutí. Výjimkou jsou
+veřejné/spotřebitelské a jednorázové domény, jejich subdomény a vlastní domény
+aplikace. Například ucitel@zs-skola.cz může navrhnout pobyt kontaktu vedeni@zs-skola.cz;
+jiny@gmail.com nemůže navrhnout kontakt@gmail.com pouhou doménou. Přesná shoda celé
+adresy na Gmailu či Seznamu nadále funguje.
+
+Přesné adresy se řadí před doménové shody. Důvod pod ikonkou ⓘ rozlišuje slabší
+doménové vodítko a uvádí konkrétní doménu; po výběru jiného kandidáta se přepočítá.
+Potvrzení klasifikaci znovu ověří a uchová v ručním důvodu. Neznámá doména není
+důkaz vlastnictví školy. Všechna tato přiřazení proto dál vyžadují ruční potvrzení.
+Doména se porovnává přesně, neslučují se různé subdomény škol podle společného
+rodiče. Poskytovatel MX se nezjišťuje — vlastní školní doména hostovaná u Google,
+Microsoftu či Seznamu není veřejnou schránkovou doménou jen kvůli hostingu.
+
+Migrace `20261202210000_add_correspondence_domain_suggestions.exs` aditivně zakládá
+indexovanou lookup tabulku 35 300 domén, normalizační a klasifikační SQL funkce a
+index domény kontaktu. Všechny návrhy stále používají jeden hromadný dotaz, ne
+samostatné síťové či databázové dotazy pro každou zprávu nebo doménu. Bez nových env
+proměnných. Seznam je verzovaný snapshot, nikoli síťová závislost za běhu či při
+nasazení. Licence, digest, zdroje českých doplňků a postup aktualizace jsou v
+[priv/correspondence/README.md](../../priv/correspondence/README.md).

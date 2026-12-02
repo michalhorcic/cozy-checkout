@@ -22,7 +22,7 @@ defmodule CozyCheckout.CorrespondenceSuggestionsTest do
     :ok
   end
 
-  test "exact counterparty depends on direction, ignores case and does not use subject or domains" do
+  test "exact counterparty depends on direction, ignores case and does not use subject or public domains" do
     guest = guest("school@example.com")
     booking = booking(guest)
     incoming = message("incoming", "SCHOOL@EXAMPLE.COM", ["house@example.com"])
@@ -48,6 +48,103 @@ defmodule CozyCheckout.CorrespondenceSuggestionsTest do
     refute Map.has_key?(suggestions, wrong_out.id)
     refute Map.has_key?(suggestions, same_domain.id)
     assert Repo.aggregate(Assignment, :count) == 0
+  end
+
+  test "private-domain suggestions work in both directions and exact addresses rank first" do
+    exact_guest = guest("teacher@school-private.cz")
+    domain_guest = guest("office@school-private.cz")
+    exact_booking = booking(exact_guest, "upcoming", ~D[2026-12-25])
+    domain_booking = booking(domain_guest)
+    incoming = message("incoming", "TEACHER@SCHOOL-PRIVATE.CZ", [])
+    outgoing = message("outgoing", "house@example.com", ["other@school-private.cz"])
+
+    assert [
+             %{id: exact_id, match_kind: "exact"},
+             %{id: domain_id, match_kind: "domain", domain: "school-private.cz"}
+           ] = Suggestions.list([incoming.id])[incoming.id]
+
+    assert exact_id == exact_booking.id
+    assert domain_id == domain_booking.id
+    assert Enum.all?(Suggestions.list([outgoing.id])[outgoing.id], &(&1.match_kind == "domain"))
+    wrong_in = message("incoming", "other@unrelated-school.cz", [exact_guest.email])
+    wrong_out = message("outgoing", exact_guest.email, ["other@unrelated-school.cz"])
+    assert Suggestions.list([wrong_in.id, wrong_out.id]) == %{}
+
+    assert Repo.aggregate(Assignment, :count) == 0
+    assert {:ok, confirmed} = Suggestions.confirm(outgoing.id, domain_booking.id)
+    assert confirmed.reason =~ "shodná organizační doména school-private.cz"
+    assert confirmed.source == "manual"
+  end
+
+  test "global, Czech and legacy providers block domain-only matching but keep exact matching" do
+    for domain <-
+          ~w(gmail.com yahoo.com outlook.com hotmail.com icloud.com proton.me gmx.de mail.ru seznam.cz email.cz post.cz centrum.cz atlas.cz volny.cz tiscali.cz cbox.cz mujmail.cz quick.cz iol.cz wo.cz hey.com ik.me etik.com ikmail.com zoznam.sk) do
+      guest = guest("contact@#{domain}")
+      booking = booking(guest)
+      different = message("incoming", "other@#{domain}", [])
+
+      assert Suggestions.list([different.id]) == %{},
+             "Public domain should be excluded: #{domain}"
+
+      exact = message("incoming", guest.email, [])
+      assert [%{id: id, match_kind: "exact"}] = Suggestions.list([exact.id])[exact.id]
+      assert id == booking.id
+    end
+  end
+
+  test "domain boundaries, malformed addresses and own domain do not create false proposals" do
+    guest = guest("contact@school-private.cz")
+    booking(guest)
+
+    for sender <- [
+          "other@sub.school-private.cz",
+          "other@school-private.cz.attacker.com",
+          "other@@school-private.cz",
+          "other@school-private..cz"
+        ] do
+      mail = message("incoming", sender, [])
+      assert Suggestions.list([mail.id]) == %{}
+    end
+
+    public_sub = guest("contact@staff.gmail.com")
+    booking(public_sub)
+    mail = message("incoming", "other@staff.gmail.com", [])
+    assert Suggestions.list([mail.id]) == %{}
+
+    for domain <- ["127.0.0.1", "localhost"] do
+      invalid = guest("contact@#{domain}")
+      booking(invalid)
+      mail = message("incoming", "other@#{domain}", [])
+      assert Suggestions.list([mail.id]) == %{}
+    end
+
+    own =
+      Application.get_env(:cozy_checkout, :email_from_address) |> String.split("@") |> List.last()
+
+    same_own = guest("staff@#{own}")
+    booking(same_own)
+    mail = message("incoming", "other@#{own}", [])
+    assert Suggestions.list([mail.id]) == %{}
+  end
+
+  test "changed public-domain classification invalidates a stale proposal at confirmation" do
+    guest = guest("office@private-new-school.cz")
+    booking = booking(guest)
+    mail = message("incoming", "teacher@private-new-school.cz", [])
+    assert [%{match_kind: "domain"}] = Suggestions.list([mail.id])[mail.id]
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    Repo.insert_all("correspondence_public_email_domains", [
+      %{
+        id: Ecto.UUID.dump!(Ecto.UUID.generate()),
+        domain: "private-new-school.cz",
+        inserted_at: now,
+        updated_at: now
+      }
+    ])
+
+    assert Suggestions.list([mail.id]) == %{}
+    assert {:error, :stale_suggestion} = Suggestions.confirm(mail.id, booking.id)
   end
 
   test "inclusive window is relative to message date and handles Prague midnight" do
@@ -122,9 +219,9 @@ defmodule CozyCheckout.CorrespondenceSuggestionsTest do
   end
 
   test "bulk query is constant, capped per message and reports the full ambiguity" do
-    guest = guest("school@example.com")
+    guest = guest("contact@bulk-school-private.cz")
     for n <- 0..31, do: booking(guest, "upcoming", Date.add(~D[2026-12-01], n))
-    mails = for _ <- 1..20, do: message("incoming", guest.email, [])
+    mails = for _ <- 1..20, do: message("incoming", "teacher@bulk-school-private.cz", [])
     {one, 1} = query_count(fn -> Suggestions.list([hd(mails).id]) end)
     assert length(one[hd(mails).id]) == 30
     assert hd(one[hd(mails).id]).total == 32

@@ -265,3 +265,40 @@ Před pokračováním sloučen aktuální origin/main (c5c36b6, změny PR #175 a
 konfliktů s korespondencí. Prošlo 9 cílených LiveView testů, včetně volby při více
 shodách, tooltipu, unikátních ID, čtení zprávy a ikonového potvrzení/odmítnutí.
 Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+
+### Doménové návrhy pro neveřejné adresy (2026-12-02)
+
+Na další výslovný požadavek zadavatele doménové návrhy nevyžadují předchozí ruční
+ověření školní domény. Pokud se shoduje celá doména protistrany a kontaktního hosta
+a nejde o známou veřejnou doménu, nabídne se slabší návrh s ručním potvrzením. Nejde
+o povolení automatického párování ani o ověření vlastnictví školy. Zůstává okno
+180/30 dní, omezení stavů a přednost ručních rozhodnutí i irelevance.
+
+Zdrojem je MIT snapshot microlinkhq/free-email-domains (dříve Kikobeats), commit
+975428090378f75be00c0643606d1c7f831d5762, 35 283 položek. Doplněny české běžné a
+legacy schránky, veřejné domény HEY a Infomaniaku, zoznam.sk a rezervované příklady.
+Celkem 35 300 domén. Primární zdroje Seznam/Economia/Tiscali/Infomaniak/HEY, licence,
+digest a aktualizační postup jsou přiložené v priv/correspondence. Síť se nepoužívá
+za běhu ani při migraci. Snapshot zůstává neměnný kvůli reprodukovatelnosti migrace.
+
+Migrace 20261202210000_add_correspondence_domain_suggestions.exs přidává lookup s
+UUID, unikátním indexem domény a časovými značkami, SQL normalizaci/klasifikaci a
+index domény hosta. Normalizace přijímá běžné ASCII/punycode DNS názvy, odmítá
+neplatné adresy, lokální hostitele a IP adresy. Veřejné subdomény se blokují,
+organizační domény se porovnávají přesně bez slučování rodičů. Vlastní domény
+aplikace se nepoužijí pro doménové návrhy; přesná adresa má stále přednost.
+
+Typ shody vstupuje do pořadí, tooltipu a uloženého důvodu potvrzení. Kandidát se
+při potvrzení znovu ověřuje i proti aktuální klasifikaci domén. Zachován schválený
+jeden hromadný SQL dotaz, limity 20×30 a plný počet shod; žádné dotazy v cyklu UI
+ani odesílání seznamu veřejných domén v každém požadavku. Žádné nové env proměnné.
+
+Ověření: 21 cílených testů návrhů a LiveView prošlo. Pokrytá shoda obou směrů a
+správné protistrany, priorita přesné adresy, veřejné české/globální/legacy domény,
+subdomény a podobné adresy, vlastní doména, chybné adresy a IP, ruční potvrzení,
+nová klasifikace mezi návrhem a potvrzením a jeden dotaz pro 1 i 20 doménových zpráv.
+Migrace včetně down/up ověřena na izolované DB; produkční schránka nebyla použita.
+Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.

@@ -282,6 +282,41 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     refute Repo.get_by!(Assignment, message_id: rejected.id).irrelevant
   end
 
+  test "domain-only proposal explains its weaker reason and confirms manually", %{conn: conn} do
+    guest =
+      %Guest{}
+      |> Guest.changeset(%{name: "Doménová škola", email: "office@school-private.cz"})
+      |> Repo.insert!()
+
+    booking =
+      %Booking{}
+      |> Booking.changeset(%{
+        guest_id: guest.id,
+        check_in_date: ~D[2026-12-20],
+        check_out_date: ~D[2026-12-21]
+      })
+      |> Repo.insert!()
+
+    mail = message("incoming", "Doménový návrh", "Pobyt školy")
+    Repo.update!(Ecto.Changeset.change(mail, sender: %{"address" => "teacher@school-private.cz"}))
+    {:ok, view, _} = live(conn, "/admin/correspondence")
+
+    assert has_element?(
+             view,
+             "#suggestions-#{mail.id} button[title^='Shodná organizační doména school-private.cz']"
+           )
+
+    assert Repo.aggregate(Assignment, :count) == 0
+
+    view
+    |> element("#suggestions-#{mail.id} button[aria-label='Potvrdit přiřazení']")
+    |> render_click()
+
+    decision = Repo.get_by!(Assignment, message_id: mail.id)
+    assert decision.booking_id == booking.id
+    assert decision.reason =~ "shodná organizační doména school-private.cz"
+  end
+
   test "reads both directions safely, moves a message, detaches and assigns it again", %{
     conn: conn
   } do
