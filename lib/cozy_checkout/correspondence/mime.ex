@@ -50,7 +50,7 @@ defmodule CozyCheckout.Correspondence.MIME do
       :crypto.hash(:sha256, :erlang.term_to_binary(identity)) |> Base.encode16(case: :lower)
 
     {:ok,
-     %{
+     Map.merge(CozyCheckout.Correspondence.ThreadHeaders.attrs(mail.headers), %{
        direction: direction,
        sent_at: date,
        sender: sender,
@@ -61,7 +61,7 @@ defmodule CozyCheckout.Correspondence.MIME do
        has_attachments: Enum.any?(parts, &attachment?/1),
        message_id_header: mail.headers["message-id"],
        content_fingerprint: fingerprint
-     }}
+     })}
   rescue
     _ -> {:error, "invalid_mime"}
   catch

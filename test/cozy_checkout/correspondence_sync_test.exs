@@ -4,6 +4,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
   alias CozyCheckout.Correspondence.{Config, Mailbox, Message, MIME, Occurrence, Sync}
   alias CozyCheckout.Correspondence
   alias CozyCheckout.Workers.{MailboxSyncWorker, MailboxPollWorker}
+  import Ecto.Query
   alias CozyCheckout.Repo
 
   defmodule Adapter do
@@ -19,7 +20,11 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
       Process.get(:batch, {:ok, %{entries: [], through: last_uid, more: false}})
     end
 
-    def fetch(_, uid, _), do: {:ok, Process.get(:retry_entry) |> Map.put(:uid, uid)}
+    def fetch(_, uid, _) do
+      send(self(), {:fetched, uid})
+      entry = Map.get(Process.get(:backfill_entries, %{}), uid) || Process.get(:retry_entry)
+      {:ok, Map.put(entry, :uid, uid)}
+    end
   end
 
   setup do
@@ -83,6 +88,90 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     batch([older], 3)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     refute Repo.get_by!(Message, text_body: "Dodatečná historie").unread
+  end
+
+  test "bounded header backfill verifies content and preserves read state and irrelevance", %{
+    opts: opts
+  } do
+    parent = entry(1, "Original parent")
+
+    child =
+      entry(2, "Original reply")
+      |> Map.update!(:raw, fn raw ->
+        raw
+        |> String.replace(
+          "Message-ID: <same@example.com>",
+          "Message-ID: <reply@example.com>\r\nIn-Reply-To: <same@example.com>\r\nReferences: <same@example.com>"
+        )
+      end)
+
+    batch([parent, child], 2)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    messages = Repo.all(Message)
+    original = Enum.find(messages, &(&1.text_body == "Original parent"))
+    reply = Enum.find(messages, &(&1.text_body == "Original reply"))
+    # Simulate the independent conversation identities produced for old data by migration.
+    for message <- messages do
+      conversation = Repo.insert!(%CozyCheckout.Correspondence.Conversation{})
+
+      Repo.update!(
+        Ecto.Changeset.change(message,
+          conversation_id: conversation.id,
+          thread_headers_loaded: false,
+          in_reply_to: [],
+          reference_ids: []
+        )
+      )
+    end
+
+    Correspondence.mark_irrelevant(original.id)
+    Correspondence.set_unread(reply.id, nil, true)
+    Process.put(:backfill_entries, %{1 => parent, 2 => child})
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+
+    assert Repo.get!(Message, original.id).conversation_id ==
+             Repo.get!(Message, reply.id).conversation_id
+
+    assert Repo.get!(Message, reply.id).unread
+
+    assert Repo.get_by!(CozyCheckout.Correspondence.Assignment, message_id: original.id).irrelevant
+
+    assert Repo.aggregate(Message, :count) == 2
+    assert Repo.get!(Message, reply.id).text_body == "Original reply"
+    assert Repo.get!(Message, reply.id).thread_headers_loaded
+    # A changed source cannot replace the local content or supplement unverified headers.
+    Repo.update!(
+      Ecto.Changeset.change(Repo.get!(Message, reply.id), thread_headers_loaded: false)
+    )
+
+    Process.put(:backfill_entries, %{2 => entry(2, "Different source content")})
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+    assert Repo.get!(Message, reply.id).thread_headers_error == "content_changed"
+    assert Repo.get!(Message, reply.id).text_body == "Original reply"
+    assert Repo.get!(Message, reply.id).unread
+    Process.put(:validity, 2)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+    assert Repo.get!(Message, reply.id).thread_headers_error == "content_changed"
+  end
+
+  test "header backfill is limited to twenty current-generation source messages", %{opts: opts} do
+    entries =
+      for uid <- 1..21 do
+        entry(uid, "Body #{uid}")
+        |> Map.update!(
+          :raw,
+          &String.replace(&1, "<same@example.com>", "<mail#{uid}@example.com>")
+        )
+      end
+
+    batch(entries, 21)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    Repo.update_all(Message, set: [thread_headers_loaded: false])
+    Process.put(:backfill_entries, Map.new(entries, &{&1.uid, &1}))
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+    assert Repo.aggregate(from(m in Message, where: m.thread_headers_loaded), :count) == 20
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+    assert Repo.aggregate(from(m in Message, where: m.thread_headers_loaded), :count) == 21
   end
 
   test "idempotent import, copies, UIDVALIDITY reset and Message-ID collisions", %{opts: opts} do

@@ -65,10 +65,10 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
         else: Application.delete_env(:cozy_checkout, :imap_adapter)
     end)
 
-    {:ok, dashboard, _} = live(conn, "/admin")
+    {:ok, dashboard, _} = live_messages(conn, "/admin")
     dashboard |> element("#mail-overview button", "Synchronizovat nyní") |> render_click()
     assert Repo.aggregate(Oban.Job, :count) == 2
-    {:ok, bookings, _} = live(conn, "/admin/bookings")
+    {:ok, bookings, _} = live_messages(conn, "/admin/bookings")
     bookings |> element("#mail-overview button", "Synchronizovat nyní") |> render_click()
     assert Repo.aggregate(Oban.Job, :count) == 2
     assert has_element?(bookings, "[data-mail-state=queued]", "Čeká ve frontě")
@@ -83,14 +83,14 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "INBOX", "incoming")
     assert {:ok, :done} = CozyCheckout.Correspondence.Sync.run(opts, "Sent", "outgoing")
     assert Enum.all?(Repo.all(Assignment), &(&1.booking_id == booking.id))
-    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}")
+    {:ok, view, _} = live_messages(conn, "/admin/bookings/#{booking.id}")
 
     for message <- Repo.all(Message) do
       assert view |> element("#message-#{message.id} button", "Číst zprávu") |> render_click() =~
                message.text_body
     end
 
-    {:ok, inbox, html} = live(conn, "/admin/correspondence")
+    {:ok, inbox, html} = live_messages(conn, "/admin/correspondence")
     assert html =~ "01.01. 2026"
     refute html =~ "test-secret"
     assert has_element?(inbox, "#mailbox-sync-status", "Import dokončen")
@@ -187,7 +187,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       |> Repo.insert!()
 
     mail = message("incoming", "Návrh rezervace", "Podrobnosti pobytu")
-    {:ok, view, _} = live(conn, "/admin/correspondence")
+    {:ok, view, _} = live_messages(conn, "/admin/correspondence")
     assert has_element?(view, "#suggestions-#{mail.id}", "Dokončený pobyt")
     assert Repo.aggregate(Assignment, :count) == 0
 
@@ -199,11 +199,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     decision = Repo.get_by!(Assignment, message_id: mail.id)
     assert decision.booking_id == booking.id
     assert decision.reason =~ "Potvrzený návrh"
-    {:ok, booking_view, _} = live(conn, "/admin/bookings/#{booking.id}")
+    {:ok, booking_view, _} = live_messages(conn, "/admin/bookings/#{booking.id}")
     assert has_element?(booking_view, "#message-#{mail.id}")
 
     unrelated = message("incoming", "Nesouvisející", "Obsah zůstává uložen")
-    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+    {:ok, inbox, _} = live_messages(conn, "/admin/correspondence")
 
     inbox
     |> element("#message-#{unrelated.id} button", "Nesouvisí s rezervacemi")
@@ -211,7 +211,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     refute has_element?(inbox, "#message-#{unrelated.id}")
     assert Repo.get_by!(Assignment, message_id: unrelated.id).irrelevant
-    {:ok, reconnected, _} = live(conn, "/admin/correspondence")
+    {:ok, reconnected, _} = live_messages(conn, "/admin/correspondence")
     refute has_element?(reconnected, "#message-#{unrelated.id}")
     assert Repo.get!(Message, unrelated.id).text_body == "Obsah zůstává uložen"
   end
@@ -238,7 +238,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     mail = message("incoming", "Kompaktní návrh", "Podrobnosti zprávy")
     unrelated = message("incoming", "Jiná zpráva", "Jiný text")
     Repo.update!(Ecto.Changeset.change(unrelated, sender: %{"address" => "other@example.com"}))
-    {:ok, view, html} = live(conn, "/admin/correspondence")
+    {:ok, view, html} = live_messages(conn, "/admin/correspondence")
     assert has_element?(view, "#assignment-suggestions #message-#{mail.id}")
     refute has_element?(view, "#assignment-suggestions #message-#{unrelated.id}")
 
@@ -279,7 +279,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get_by!(Assignment, message_id: mail.id).booking_id == chosen.id
 
     rejected = message("incoming", "Odmítnutý návrh", "Text")
-    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+    {:ok, inbox, _} = live_messages(conn, "/admin/correspondence")
 
     inbox
     |> element(
@@ -309,7 +309,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     mail = message("incoming", "Doménový návrh", "Pobyt školy")
     Repo.update!(Ecto.Changeset.change(mail, sender: %{"address" => "teacher@school-private.cz"}))
-    {:ok, view, _} = live(conn, "/admin/correspondence")
+    {:ok, view, _} = live_messages(conn, "/admin/correspondence")
 
     assert has_element?(
              view,
@@ -344,7 +344,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     outgoing = message("outgoing", "Odpověď domu", "Dobrý den, příjezd potvrzujeme.")
     assert {:ok, _} = Correspondence.assign_message(incoming.id, first.id)
     assert {:ok, _} = Correspondence.assign_message(outgoing.id, first.id)
-    {:ok, view, html} = live(conn, "/admin/bookings/#{first.id}")
+    {:ok, view, html} = live_messages(conn, "/admin/bookings/#{first.id}")
     assert html =~ "Příchozí"
     assert has_element?(view, "#message-#{incoming.id} [role=note]", "neplatné znaky")
     refute has_element?(view, "#message-#{outgoing.id} [role=note]")
@@ -366,7 +366,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     view |> form("#booking-message-search", query: "Škola druhá") |> render_change()
     view |> element("button[phx-value-booking='#{second.id}']") |> render_click()
     refute has_element?(view, "#message-#{incoming.id}")
-    {:ok, second_view, _} = live(conn, "/admin/bookings/#{second.id}")
+    {:ok, second_view, _} = live_messages(conn, "/admin/bookings/#{second.id}")
     assert has_element?(second_view, "#message-#{incoming.id}")
 
     assert second_view
@@ -378,7 +378,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert decision.booking_id == nil
     assert decision.source == "manual"
 
-    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+    {:ok, inbox, _} = live_messages(conn, "/admin/correspondence")
     inbox |> form("#message-search", search: "Dotaz") |> render_change()
     assert has_element?(inbox, "#message-#{incoming.id}")
     refute has_element?(inbox, "#message-#{outgoing.id}")
@@ -406,7 +406,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     |> Repo.update!()
 
     mail = message("incoming", "Nepřiřazený", "Test")
-    {:ok, view, _} = live(conn, "/admin/correspondence")
+    {:ok, view, _} = live_messages(conn, "/admin/correspondence")
     view |> element("#message-#{mail.id} button", "Přiřadit") |> render_click()
     view |> form("#booking-message-search", query: "Kandidát") |> render_change()
     assert has_element?(view, "button[phx-value-booking='#{eligible.id}']")
@@ -439,7 +439,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
   test "inbox paginates and searches metadata and Prague dates", %{conn: conn} do
     for _ <- 1..21, do: message("incoming", "Stránkování", "Skryté tělo")
-    {:ok, view, html} = live(conn, "/admin/correspondence")
+    {:ok, view, html} = live_messages(conn, "/admin/correspondence")
     refute html =~ "Skryté tělo"
 
     assert Enum.count(
@@ -481,7 +481,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
           "/admin/bookings",
           "/admin/bookings/#{booking.id}"
         ] do
-      assert {:error, {:redirect, %{to: to}}} = live(anonymous, path)
+      assert {:error, {:redirect, %{to: to}}} = live_messages(anonymous, path)
       assert to =~ "/admin/login"
     end
 
@@ -544,9 +544,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert counts == %{first.id => 1}
     assert {%{unread: 2, unassigned: 2}, 1} = query_count(&Correspondence.mail_counts/0)
 
-    {:ok, dashboard, _} = live(conn, "/admin")
+    {:ok, dashboard, _} = live_messages(conn, "/admin")
     assert has_element?(dashboard, "#mail-unread", "Nepřečtené: 2")
-    {:ok, inbox, _} = live(conn, "/admin/correspondence?scope=all&unread=true")
+    {:ok, inbox, _} = live_messages(conn, "/admin/correspondence?scope=all&unread=true")
     assert has_element?(inbox, "#message-#{incoming.id}")
     assert has_element?(inbox, "#message-#{other.id}")
     refute has_element?(inbox, "#message-#{outgoing.id}")
@@ -575,7 +575,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     mail = message("incoming", "Příchozí zpráva", "Text ke čtení")
     Correspondence.set_unread(mail.id, nil, true)
     Correspondence.assign_message(mail.id, stay.id)
-    {:ok, index, _} = live(conn, "/admin/bookings?show_all=true")
+    {:ok, index, _} = live_messages(conn, "/admin/bookings?show_all=true")
 
     assert has_element?(
              index,
@@ -584,7 +584,10 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
            )
 
     assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
-    {:ok, detail, _} = live(conn, "/admin/bookings/#{stay.id}?show_all=true&communication=true")
+
+    {:ok, detail, _} =
+      live_messages(conn, "/admin/bookings/#{stay.id}?show_all=true&communication=true")
+
     assert has_element?(detail, "#booking-email-history[open]")
     assert has_element?(detail, "a[href='/admin/bookings?show_all=true']", "Zpět")
     assert Repo.get!(Message, mail.id).unread
@@ -594,6 +597,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get!(Message, mail.id).unread
     send(index.pid, :refresh_mail)
     assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
+  end
+
+  defp live_messages(conn, path) do
+    separator = if String.contains?(path, "?"), do: "&", else: "?"
+    live(conn, path <> separator <> "view=messages")
   end
 
   defp query_count(fun) do

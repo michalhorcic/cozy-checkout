@@ -20,6 +20,25 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
+  def enqueue_header_backfill do
+    case Config.get() do
+      {:ok, opts} ->
+        Enum.each(Config.folders(opts), fn {folder, _} ->
+          CozyCheckout.Workers.MailboxSyncWorker.new(%{
+            account: opts[:account],
+            folder: folder,
+            backfill_headers: true
+          })
+          |> Oban.insert!()
+        end)
+
+        :ok
+
+      :disabled ->
+        :disabled
+    end
+  end
+
   def run(opts, folder, direction, retry_id \\ nil) do
     mailbox = ensure_mailbox(opts, folder)
 
@@ -37,9 +56,11 @@ defmodule CozyCheckout.Correspondence.Sync do
 
             with {:ok, client} <- Config.adapter().open(opts, folder) do
               try do
-                if retry_id,
-                  do: retry_occurrence(client, mailbox, retry_id, opts, direction),
-                  else: import_batch(client, mailbox, opts, direction)
+                case retry_id do
+                  :backfill_headers -> backfill_headers(client, mailbox, opts, direction)
+                  nil -> import_batch(client, mailbox, opts, direction)
+                  id -> retry_occurrence(client, mailbox, id, opts, direction)
+                end
               after
                 Config.adapter().close(client)
               end
@@ -163,6 +184,7 @@ defmodule CozyCheckout.Correspondence.Sync do
   end
 
   defp persist_message!(attrs) do
+    CozyCheckout.Correspondence.Threading.lock!()
     cs = Message.changeset(%Message{}, attrs)
     if not cs.valid?, do: raise(ArgumentError, "invalid decoded message")
     message = Ecto.Changeset.apply_changes(cs)
@@ -171,7 +193,7 @@ defmodule CozyCheckout.Correspondence.Sync do
     row =
       message
       |> Map.from_struct()
-      |> Map.drop([:__meta__])
+      |> Map.take(Message.__schema__(:fields))
       |> Map.merge(%{
         id: Ecto.UUID.generate(),
         inserted_at: now,
@@ -186,9 +208,80 @@ defmodule CozyCheckout.Correspondence.Sync do
       log: false
     )
 
-    Repo.one!(
-      from m in Message, where: m.content_fingerprint == ^attrs.content_fingerprint, select: m.id
+    id =
+      Repo.one!(
+        from m in Message,
+          where: m.content_fingerprint == ^attrs.content_fingerprint,
+          select: m.id
+      )
+
+    CozyCheckout.Correspondence.Threading.attach!(id, attrs)
+    id
+  end
+
+  defp backfill_headers(client, mailbox, opts, direction) do
+    # Only current UIDVALIDITY occurrences can be fetched safely. Never rescan
+    # arbitrary old UIDs, and never replace content or manual decisions.
+    candidates =
+      Repo.all(
+        from o in Occurrence,
+          join: m in Message,
+          on: m.id == o.message_id,
+          where:
+            o.mailbox_id == ^mailbox.id and o.uid_validity == ^client.uid_validity and
+              not m.thread_headers_loaded and is_nil(m.thread_headers_error),
+          group_by: [m.id, m.content_fingerprint],
+          order_by: [asc: m.id],
+          limit: 20,
+          select: %{id: m.id, fingerprint: m.content_fingerprint, uid: min(o.uid)}
+      )
+
+    results =
+      Enum.map(candidates, fn candidate ->
+        result =
+          with {:ok, %{raw: raw, internal_date: date}} <-
+                 Config.adapter().fetch(client, candidate.uid, opts[:max_bytes]),
+               {:ok, attrs} <- MIME.decode(raw, direction, date),
+               true <- attrs.content_fingerprint == candidate.fingerprint do
+            {:ok,
+             Map.take(attrs, [
+               :normalized_message_id,
+               :in_reply_to,
+               :reference_ids,
+               :thread_headers_loaded
+             ])}
+          else
+            false -> "content_changed"
+            _ -> "message_unavailable_or_invalid"
+          end
+
+        {candidate, result}
+      end)
+
+    # Fetch first, then take the graph lock before touching any message rows.
+    # This keeps lock ordering identical to normal import and manual repairs.
+    CozyCheckout.Correspondence.Threading.lock!()
+
+    Enum.each(results, fn
+      {candidate, {:ok, attrs}} ->
+        CozyCheckout.Correspondence.Threading.attach!(candidate.id, attrs)
+
+      {candidate, error} ->
+        Repo.update_all(
+          from(m in Message, where: m.id == ^candidate.id and not m.thread_headers_loaded),
+          set: [thread_headers_error: error, updated_at: DateTime.utc_now()]
+        )
+    end)
+
+    {:ok, :done}
+  end
+
+  def retry_header_backfill do
+    Repo.update_all(from(m in Message, where: not m.thread_headers_loaded),
+      set: [thread_headers_error: nil]
     )
+
+    enqueue_header_backfill()
   end
 
   defp retry_occurrence(client, mailbox, id, opts, direction) do

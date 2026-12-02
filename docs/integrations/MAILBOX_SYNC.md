@@ -293,3 +293,55 @@ přečtenosti se místní počty obnoví ihned a ostatní otevřené přehledy p
 Počty používají jeden hromadný dotaz pro rezervace a jeden pro globální souhrn;
 zdrojové výskyty se do nich nespojují. Stávající tři dotazy stavu synchronizace
 zůstávají hromadné. Bez přístupu přes PIN nejsou dostupné ani nové filtry a akce.
+
+
+## Konverzační vlákna
+
+Po migraci `20261202230000_add_correspondence_conversations.exs` je výchozí
+zobrazení pošty i komunikace u rezervace po vláknech. Řádek ukazuje účastníky,
+předmět, poslední aktivitu, krátký náhled a počty zpráv/nepřečtených. Souhrn je za
+celou relevantní konverzaci. U více přiřazených pobytů se zobrazí upozornění;
+v detailu pobytu či nepřiřazených se otevřou jen zprávy odpovídající rozsahu.
+Celou konverzaci otevřete v **Pošta**. Irelevantní zprávy zůstávají skryté.
+
+Seskupení vychází pouze z jednoznačných Message-ID, In-Reply-To a References.
+Shodný předmět ani e-mail kontaktu sám o sobě zprávy nespojí. Chybějící rodič se
+může připojit po pozdějším importu. Kolize Message-ID jsou označené k ruční kontrole
+bez zahazování odlišného obsahu. Hlavičky jsou velikostně omezené a zachovává se
+velikost písmen identifikátoru; nevěrohodné identifikátory se nepoužijí.
+
+Otevření vlákna nepřečte jeho skryté zprávy. Konverzace je od nejstarších zpráv,
+po 20 na stránku. **Přejít na první nepřečtenou** přesune na její stránku a konkrétní
+zprávu, ale text neotevře. Přečtení se zaznamená až přes **Číst zprávu**, případně
+samostatnou explicitní akcí. **Označit zobrazení konverzace přečtené** zahrne všechny
+příchozí zprávy odpovídající tomuto přehledu i mimo aktuální stránku. Přečtenost
+neznamená vyřízení dotazu. Citace zůstávají dostupné v plném prostém textu.
+
+Při chybném seskupení použijte u zprávy **Oddělit do nového vlákna**. Sloučení je
+v otevřené konverzaci pod **Opravit seskupení**: vyhledejte cíl a klikněte na
+**Sloučit s…**. Akce mění pouze seskupení, nikoli text, přiřazení k pobytu, irelevanci
+nebo přečtenost. Ručně oddělené konverzace import znovu nespojí. Původní jednotlivý
+přehled s kompaktními návrhy zůstává pod **Zprávy jednotlivě a návrhy přiřazení**.
+
+### Doplnění hlaviček starších zpráv
+
+Migrace ponechá dosavadní zprávy v samostatných konverzacích. Pod synchronizací
+otevřete **Doplnit vlákna starší pošty** a spusťte **Doplnit hlavičky starší pošty**.
+Jedno spuštění načte nejvýše 20 nedoplněných zpráv v každé povolené složce. Pro
+pokračování spusťte další dávku; nevzniká automatický neomezený historický import.
+Stav běhu je ve stejném přehledu Obanu jako běžná synchronizace. Úlohy obou režimů
+mají oddělenou unikátnost, ale stejný zámek složky a čtecí IMAP adaptér.
+
+Doplňování načítá pouze dostupné úspěšné zdrojové výskyty v aktuální UIDVALIDITY.
+Staré UID se v nové generaci nepoužije. Zprávu doplní jen po ověření původního
+obsahového otisku. Těla, původní otisky, přiřazení, irelevance, přečtenost, kurzor
+importu ani stav schránky se nepřepisují. Souhrn vlákna ukazuje počet nedoplněných
+hlaviček a počet těch, které nešlo bezpečně ověřit. Nedostupné nebo změněné zdroje
+se přeskočí; **Zkusit nedostupné hlavičky znovu** je znovu zpřístupní pro omezenou
+dávku. Zprávy bez dostupného serverového výskytu mohou zůstat samostatné a lze je
+seskupit ručně. Nejsou potřeba nové proměnné prostředí.
+
+Přehled používá jeden agregovaný SQL dotaz, stránka konverzace jeden metadata
+dotaz a návrhy přiřazení nadále jeden společný dotaz. Text se dotazuje jednotlivě
+jen na výslovné otevření; nevzniká dotaz pro každý řádek při vykreslování seznamu.
+Migraci spusťte po migraci lokální přečtenosti a před nasazením nové aplikace.
