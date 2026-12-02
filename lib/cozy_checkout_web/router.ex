@@ -147,6 +147,7 @@ defmodule CozyCheckoutWeb.Router do
       live "/bookings/occupancy", BookingLive.Occupancy
       live "/bookings/calendar", BookingLive.Calendar
       live "/bookings/timeline", BookingLive.Timeline
+      live "/correspondence", CorrespondenceLive
       live "/emails", GuestEmailLive.Index
       live "/bookings/:id", BookingLive.Show
       live "/bookings/:id/edit", BookingLive.Index, :edit

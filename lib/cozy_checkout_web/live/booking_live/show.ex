@@ -151,8 +151,16 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
               class="order-5 min-w-0 rounded-lg bg-white p-4 shadow lg:order-none"
             >
               <summary class="cursor-pointer font-semibold">
-                Komunikace · {length(@email_deliveries)} zpráv
+                Komunikace
               </summary>
+              <.live_component
+                module={CozyCheckoutWeb.CorrespondenceComponent}
+                id="booking-correspondence"
+                booking_id={@booking.id}
+              />
+              <h3 class="font-semibold my-3">
+                E-maily odeslané z aplikace · {length(@email_deliveries)}
+              </h3>
               <p :if={@email_deliveries == []} class="text-primary-400">
                 Zatím žádné zprávy.
               </p>

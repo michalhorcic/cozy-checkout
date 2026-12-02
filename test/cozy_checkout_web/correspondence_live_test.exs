@@ -1,0 +1,251 @@
+defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
+  use CozyCheckoutWeb.ConnCase, async: false
+  import Phoenix.LiveViewTest
+  import Ecto.Query
+  alias CozyCheckout.{Correspondence, Repo}
+  alias CozyCheckout.Bookings.Booking
+  alias CozyCheckout.Guests.Guest
+  alias CozyCheckout.Correspondence.{Assignment, Message}
+  alias CozyCheckoutWeb.AdminAuth
+
+  setup %{conn: conn} do
+    previous = Application.get_env(:cozy_checkout, :admin_pin_hash)
+    Application.put_env(:cozy_checkout, :admin_pin_hash, AdminAuth.hash_pin("482731"))
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:cozy_checkout, :admin_pin_hash, previous),
+        else: Application.delete_env(:cozy_checkout, :admin_pin_hash)
+    end)
+
+    {:ok,
+     conn:
+       Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
+  end
+
+  test "reads both directions safely, moves a message, detaches and assigns it again", %{
+    conn: conn
+  } do
+    first = booking("Škola první")
+    second = booking("Škola druhá")
+
+    incoming =
+      message(
+        "incoming",
+        "Dotaz školy",
+        "Příjezd v 10.\n<script>alert(1)</script><img src=https://example.com/tracker>"
+      )
+
+    outgoing = message("outgoing", "Odpověď domu", "Dobrý den, příjezd potvrzujeme.")
+    assert {:ok, _} = Correspondence.assign_message(incoming.id, first.id)
+    assert {:ok, _} = Correspondence.assign_message(outgoing.id, first.id)
+    {:ok, view, html} = live(conn, "/admin/bookings/#{first.id}")
+    assert html =~ "Příchozí"
+    assert html =~ "Odchozí"
+    assert html =~ "škola@example.com"
+    assert html =~ "02.12.2026 13:00"
+    refute html =~ "Příjezd v 10."
+    assert has_element?(view, "#booking-email-history")
+    assert has_element?(view, "#booking-email-history", "E-maily odeslané z aplikace")
+    html = view |> element("#message-#{incoming.id} button", "Číst zprávu") |> render_click()
+    assert html =~ "&lt;script&gt;alert(1)&lt;/script&gt;"
+    refute has_element?(view, "#body-#{incoming.id} img")
+    refute has_element?(view, "#body-#{incoming.id} script")
+
+    assert view |> element("#message-#{outgoing.id} button", "Číst zprávu") |> render_click() =~
+             "Dobrý den, příjezd potvrzujeme."
+
+    view |> element("#message-#{incoming.id} button", "Přesunout") |> render_click()
+    view |> form("#booking-message-search", query: "Škola druhá") |> render_change()
+    view |> element("button[phx-value-booking='#{second.id}']") |> render_click()
+    refute has_element?(view, "#message-#{incoming.id}")
+    {:ok, second_view, _} = live(conn, "/admin/bookings/#{second.id}")
+    assert has_element?(second_view, "#message-#{incoming.id}")
+
+    assert second_view
+           |> element("#message-#{incoming.id} button", "Číst zprávu")
+           |> render_click() =~ "Příjezd v 10."
+
+    second_view |> element("#message-#{incoming.id} button", "Odpojit") |> render_click()
+    decision = Repo.get_by!(Assignment, message_id: incoming.id)
+    assert decision.booking_id == nil
+    assert decision.source == "manual"
+
+    {:ok, inbox, _} = live(conn, "/admin/correspondence")
+    inbox |> form("#message-search", search: "Dotaz") |> render_change()
+    assert has_element?(inbox, "#message-#{incoming.id}")
+    refute has_element?(inbox, "#message-#{outgoing.id}")
+    inbox |> element("#message-#{incoming.id} button", "Přiřadit") |> render_click()
+    inbox |> form("#booking-message-search", query: "Škola první") |> render_change()
+    inbox |> element("button[phx-value-booking='#{first.id}']") |> render_click()
+    assert Repo.get_by!(Assignment, message_id: incoming.id).booking_id == first.id
+    assert Repo.aggregate(from(a in Assignment, where: a.message_id == ^incoming.id), :count) == 1
+  end
+
+  test "booking search and mutation exclude closed, deleted and cancelled bookings", %{conn: conn} do
+    eligible = booking("Kandidát otevřený")
+    closed = booking("Kandidát archiv", "completed")
+    cancelled = booking("Kandidát zrušený", "cancelled")
+    deleted = booking("Kandidát smazaný")
+
+    Repo.update!(
+      Ecto.Changeset.change(deleted, deleted_at: DateTime.utc_now() |> DateTime.truncate(:second))
+    )
+
+    deleted_guest = booking("Kandidát smazaný host")
+
+    Repo.get!(Guest, deleted_guest.guest_id)
+    |> Ecto.Changeset.change(deleted_at: DateTime.utc_now() |> DateTime.truncate(:second))
+    |> Repo.update!()
+
+    mail = message("incoming", "Nepřiřazený", "Test")
+    {:ok, view, _} = live(conn, "/admin/correspondence")
+    view |> element("#message-#{mail.id} button", "Přiřadit") |> render_click()
+    view |> form("#booking-message-search", query: "Kandidát") |> render_change()
+    assert has_element?(view, "button[phx-value-booking='#{eligible.id}']")
+
+    for booking <- [closed, cancelled, deleted, deleted_guest] do
+      refute has_element?(view, "button[phx-value-booking='#{booking.id}']")
+      assert {:error, :unavailable_booking} = Correspondence.assign_message(mail.id, booking.id)
+    end
+
+    assert Correspondence.list_messages(nil).entries |> Enum.any?(&(&1.id == mail.id))
+  end
+
+  test "stable pagination excludes bodies and uses one SQL query regardless of row count" do
+    message("incoming", "První", "Secret body")
+    assert {one, 1} = query_count(fn -> Correspondence.list_messages(nil) end)
+    refute Map.has_key?(hd(one.entries), :text_body)
+    for _ <- 1..21, do: message("outgoing", "Další", "Secret body")
+    assert {page, 1} = query_count(fn -> Correspondence.list_messages(nil) end)
+    assert length(page.entries) == 20
+    assert page.has_more
+    second = Correspondence.list_messages(nil, 2)
+    assert length(second.entries) == 2
+    refute second.has_more
+
+    assert MapSet.disjoint?(
+             MapSet.new(page.entries, & &1.id),
+             MapSet.new(second.entries, & &1.id)
+           )
+  end
+
+  test "inbox paginates and searches metadata and Prague dates", %{conn: conn} do
+    for _ <- 1..21, do: message("incoming", "Stránkování", "Skryté tělo")
+    {:ok, view, html} = live(conn, "/admin/correspondence")
+    refute html =~ "Skryté tělo"
+
+    assert Enum.count(
+             view
+             |> render()
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("article[id^=message-]")
+           ) == 20
+
+    view |> element("button", "Starší") |> render_click()
+
+    assert Enum.count(
+             view
+             |> render()
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("article[id^=message-]")
+           ) == 1
+
+    assert has_element?(view, "button[disabled]", "Starší")
+    view |> form("#message-search", search: "2026-12-02") |> render_change()
+    assert has_element?(view, "span", "Strana 1")
+    assert has_element?(view, "article", "Stránkování")
+    view |> form("#message-search", search: "škola@example.com") |> render_change()
+    assert has_element?(view, "article", "Stránkování")
+    view |> form("#message-search", search: "2026-12-03") |> render_change()
+    refute has_element?(view, "article[id^=message-]")
+  end
+
+  test "PIN protects inbox and booking including LiveView mount", %{conn: conn} do
+    booking = booking("Soukromá rezervace")
+
+    anonymous =
+      Plug.Test.init_test_session(conn, %{}) |> Plug.Conn.delete_session(AdminAuth.session_key())
+
+    for path <- ["/admin/correspondence", "/admin/bookings/#{booking.id}"] do
+      assert {:error, {:redirect, %{to: to}}} = live(anonymous, path)
+      assert to =~ "/admin/login"
+    end
+
+    socket = %Phoenix.LiveView.Socket{
+      endpoint: CozyCheckoutWeb.Endpoint,
+      assigns: %{__changed__: %{}}
+    }
+
+    assert {:halt, _} = AdminAuth.on_mount(:ensure_admin, %{}, %{}, socket)
+  end
+
+  test "body is scoped to its booking and invalid directions are rejected" do
+    first = booking("První")
+    second = booking("Druhá")
+    mail = message("incoming", "Soukromá", "Text")
+    Correspondence.assign_message(mail.id, first.id)
+    assert_raise Ecto.NoResultsError, fn -> Correspondence.get_body!(mail.id, second.id) end
+    assert {:error, _} = Correspondence.create_message(%{direction: "invalid"})
+
+    assert_raise Ecto.ConstraintError, fn ->
+      Repo.insert!(%Message{
+        direction: "invalid",
+        sent_at: ~U[2026-12-02 12:00:00.000000Z],
+        sender: %{},
+        recipients: [],
+        subject: "",
+        text_body: ""
+      })
+    end
+  end
+
+  defp query_count(fun) do
+    key = {__MODULE__, make_ref()}
+    owner = self()
+
+    :telemetry.attach(
+      key,
+      [:cozy_checkout, :repo, :query],
+      fn _, _, _, _ ->
+        if self() == owner, do: Process.put(key, Process.get(key, 0) + 1)
+      end,
+      nil
+    )
+
+    try do
+      result = fun.()
+      {result, Process.get(key, 0)}
+    after
+      :telemetry.detach(key)
+      Process.delete(key)
+    end
+  end
+
+  defp booking(name, status \\ "upcoming") do
+    guest = %Guest{} |> Guest.changeset(%{name: name}) |> Repo.insert!()
+
+    %Booking{}
+    |> Booking.changeset(%{
+      guest_id: guest.id,
+      check_in_date: ~D[2026-12-20],
+      check_out_date: ~D[2026-12-22],
+      status: status
+    })
+    |> Repo.insert!()
+  end
+
+  defp message(direction, subject, body) do
+    {:ok, mail} =
+      Correspondence.create_message(%{
+        direction: direction,
+        subject: subject,
+        text_body: body,
+        sent_at: ~U[2026-12-02 12:00:00.000000Z],
+        sender: %{"name" => "Škola", "address" => "škola@example.com"},
+        recipients: [%{"address" => "dum@example.com"}]
+      })
+
+    mail
+  end
+end
