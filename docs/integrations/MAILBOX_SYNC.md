@@ -1,0 +1,258 @@
+# Čtení e-mailové schránky
+
+Lokální korespondence používá jednu schránku a dvě explicitně povolené složky. Import
+neodesílá zprávy, neoznačuje je jako přečtené, nepřesouvá je a nemaže je. Odpovědi se
+dál píší v e-mailovém klientu. Automatické přiřazování k rezervacím zatím není zapnuté;
+nové zprávy najdete v administraci na `/admin/correspondence` a přiřadíte ručně.
+
+## Konfigurace v Coolify
+
+Funkce je ve výchozím stavu vypnutá. Přidejte tyto proměnné prostředí a restartujte aplikaci:
+
+| Proměnná | Význam |
+| --- | --- |
+| `MAILBOX_SYNC_ENABLED` | `true` pro zapnutí, jinak vypnuto |
+| `MAILBOX_IMAP_HOST` | Hostitel IMAP serveru |
+| `MAILBOX_IMAP_PORT` | Implicitní TLS, výchozí `993`; STARTTLS není podporovaný |
+| `MAILBOX_IMAP_USERNAME` | Přihlašovací jméno |
+| `MAILBOX_IMAP_PASSWORD` | Heslo / heslo aplikace, uložit jako secret |
+| `MAILBOX_ACCOUNT_ID` | Stabilní místní označení účtu, výchozí `primary`; při přechodu na jinou schránku změnit |
+| `MAILBOX_INBOX_FOLDER` | Přesný název složky příchozí pošty na serveru |
+| `MAILBOX_SENT_FOLDER` | Přesný název složky odeslané pošty; musí být jiný než příchozí |
+| `MAILBOX_IMPORT_SINCE` | Povinné pevné datum `YYYY-MM-DD`, nikoli datum v budoucnosti |
+
+Bez úplné a platné konfigurace se schránka nečte. TLS ověřuje certifikát a název
+serveru proti systémovým CA; není dostupná volba pro vypnutí ověření. Názvy složek
+se posílají jako IMAP quoted strings. Pro ne-ASCII názvy použijte serverový název
+v IMAP modified UTF-7; automatické vyhledávání a převod názvů není v této etapě.
+Připojení používá LOGIN přes TLS; OAuth není součástí tohoto adaptéru.
+
+`MAILBOX_IMPORT_SINCE` je včetně zadaného dne podle IMAP `SINCE`, tedy podle
+serverového INTERNALDATE, nikoli hlavičky Date. Rozsah se s časem neposouvá. Pro
+pilot vyberte výslovně krátkou historii. Změna data spustí nový průchod nastaveným
+rozsahem s deduplikací; dříve uložené zprávy tím nejsou smazané. Pokud nastavíte
+starší datum, získáte také starší zprávy. Časové okno pro automatické párování bude
+samostatné nastavení v další etapě a bude se vyhodnocovat vůči datu zprávy.
+
+## Spuštění a průběh
+
+1. Spusťte migrace včetně `20261202170000_add_mailbox_sync.exs`.
+2. Ověřte názvy složek a ukládání odeslaných zpráv z eM Clientu na server.
+3. Na testovacím účtu nastavte krátký rozsah, zapněte import a v administraci
+   klikněte na **Synchronizovat nyní**. Cron stejnou práci zařazuje každých 5 minut.
+4. Přehled se automaticky obnovuje každé 3 sekundy. Každá složka ukazuje, zda
+   čeká na první import, je ve frontě, právě stahuje, čeká na opakování, selhala
+   nebo import dokončila. **Obnovit stav** umožňuje okamžité ruční obnovení.
+   Nové zprávy se v seznamu objeví po úspěšné dávce bez obnovování stránky;
+   hledání a otevřený text zůstávají zachované.
+5. Otevřete příchozí zprávu i odpověď, přiřaďte je k testovací rezervaci a zkuste
+   zprávu přesunout i odpojit. Další import nesmí ruční rozhodnutí přepsat.
+
+Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvýše 20 oken po 500 UID.
+Nejde o počet po sobě jdoucích zpráv: UID mohou mít mezery. Po úspěšném uložení
+se pokračuje další dávkou; celá úloha má limit 2 minuty a nejvýše 5 pokusů, další
+pravidelný běh může navázat i po vyčerpání pokusů. Počáteční import se tedy může
+skládat z více dávek. Počet dotazů pro stavový přehled je konstantní: tři hromadné dotazy na složky
+s počty, úlohy Obanu a poslední chyby. Nevzniká dotaz na každou složku či zprávu;
+časová osa nadále používá jeden dotaz bez těl zpráv. Seznam se znovu načte pouze
+při změně poslední úspěšné dávky nebo počtů po opakování chyby, nikoli při každém
+tiknutí časovače.
+
+Počty představují jedinečné místní zprávy v dané složce přes všechny dosud
+načtené generace UIDVALIDITY; kopie z nového průchodu počet nezvýší. Chyby se
+počítají jako zdrojové výskyty, včetně starších generací. Počty se mění až při
+commitu dávky. Nejde o počet zpráv dosud zbývajících na serveru a nezobrazujeme
+nepodložený procentní odhad. Stav „Stahuje se“ vychází z běžící úlohy Obanu,
+nikoli z neaktualizovaného příznaku v databázi.
+
+Obsah, výskyt ve složce a kurzor se zapisují v jedné transakci. Databázový advisory
+lock chrání složku i mezi uzly aplikace. Při výpadku před commitem se dávka vrátí;
+opakování je idempotentní. Změna UIDVALIDITY obnoví průchod povoleným rozsahem.
+Výskyty staré generace zůstávají dohledatelné. Stejná zpráva v obou složkách se
+sloučí pouze při shodě otisku dekódovaných stabilních hlaviček, struktury a obsahu
+včetně příloh. Message-ID s odlišným obsahem zůstává samostatnou zprávou. Zprávy bez
+Message-ID používají stejný obsahový otisk. Směr lokální zprávy určí první uložený
+výskyt; u kopie ve druhé složce se existující směr nepřepisuje.
+
+## MIME a chyby
+
+Preferuje se text/plain, HTML se převádí na escapovaný prostý text bez stahování
+obrázků nebo odkazů. Podporované znakové sady: UTF-8/ASCII, ISO-8859-1/2 a
+Windows-1250/1252 (také aliasy CP1250/1252, x-cp1250/1252 a latin1/latin2). Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
+originál RFC822 se do databáze neukládá. V UI je pouze informace o existenci příloh.
+Nepodporovaná znaková sada se eviduje jako `unsupported_charset`, neplatný text
+s chybnými UTF-8 bajty se po striktním pokusu načte náhradním postupem,
+chybějící/poškozené základní údaje se evidují jako `invalid_headers`
+a ostatní chyby parseru jako `invalid_mime`. Chybějící nebo nečitelné Date používá
+validní INTERNALDATE; datum se neodhaduje podle dneška. Zprávy bez viditelných To/Cc
+(například skryté kopie) se přijímají s prázdným seznamem příjemců; UI uvádí, že
+příjemce není v hlavičce uveden, místo doplnění neověřené adresy.
+
+Příliš velká nebo nečitelná zpráva se eviduje podle složky, UIDVALIDITY a UID bez
+obsahu; neblokuje další UID. Přehled nabízí nejvýše 30 posledních chyb a tlačítko
+**Zkusit znovu**. Po změně UIDVALIDITY se staré UID nesmí použít pro načtení z nové
+generace; takový pokus bezpečně selže a nový průchod případně vytvoří nový výskyt.
+Zpráva smazaná mezitím ze serveru zůstává jako `message_unavailable`.
+
+Při chybě připojení zkontrolujte konfiguraci, TLS a dostupnost serveru; poté úlohu
+opakujte z administrace nebo vyčkejte na cron. Job arguments neobsahují přihlašovací
+údaje. Provozní log obsahuje kategorii, ID složky, počet a kurzor, nikoli obsah
+zpráv, serverové odpovědi nebo hesla. Stav poslední úspěšné dávky v administraci
+je pro jednoznačnost označen UTC; datum zprávy se v časové ose zobrazuje v Praze.
+
+### Diagnostika synchronizace
+
+Log `Mailbox synchronization failed` obsahuje přímo v textu `category=…` a
+`mailbox_id=…`, takže diagnostika funguje i bez zapnutého zobrazování Logger
+metadat. Stejná kategorie je v administraci u poslední chyby složky:
+
+| Kategorie | Co ověřit |
+| --- | --- |
+| `imap_dns_failed` | IMAP hostitele a DNS |
+| `imap_connection_refused` / `imap_connect_timeout` | Port 993, firewall a dostupnost serveru |
+| `imap_tls_failed` | Implicitní TLS, správného hostitele a certifikát |
+| `imap_greeting_failed` | Zda cílová služba odpovídá jako IMAP |
+| `imap_login_failed` | Přihlašovací jméno (obvykle celá adresa), heslo schránky / aplikace a povolení IMAP; může jít i o chybu komunikace v této fázi |
+| `imap_examine_failed` | Přesný serverový název složky a oprávnění k jejímu čtení |
+| `imap_invalid_mailbox` | Odpověď serveru neobsahuje očekávané UIDVALIDITY nebo UIDNEXT |
+| `imap_io_failed` / `imap_command_failed` | Komunikaci s IMAP během importu |
+| `sync_exception` | V logu je také třída výjimky a místo v kódu; ověřit migrace a ukládání |
+| `uid_validity_changed` | Starý chybný výskyt už nelze načíst pomocí jeho UID; spustit běžnou synchronizaci |
+
+Text výjimky, argumenty stacktrace, serverové odpovědi a neznámé detaily chyb se
+nevypisují: mohou obsahovat zprávy nebo přihlašovací údaje. Neznámá chyba zůstává
+`sync_failed`. Samotný řádek `Sync.run/4` za SQL dotazem není určením příčiny.
+
+## Vypnutí a omezení
+
+Nastavte `MAILBOX_SYNC_ENABLED=false` a restartujte aplikaci. Další běhy nic nečtou;
+rozběhnutou úlohu lze zrušit v existujícím Oban dashboardu. Uložená korespondence
+zůstane dostupná jen za admin PINem. Mazání a retenční politiku lokálních kopií
+stanovte před produkčním pilotem, včetně přístupu k zálohám.
+
+Zatím není automatické párování, OpenAI, stahování příloh, odesílání odpovědí,
+OAuth ani podpora více účtů v jednom běhu. Produkční schránka nebyla při vývoji
+použita. Testy používají izolovaný adaptér a skriptovaný TLS transport; ověřují
+čtecí příkazy a nastavení ověření TLS, nikoli skutečné spojení s poskytovatelem.
+Před produkčním zapnutím je nutný pilot na izolované skutečné IMAP schránce.
+
+
+Při nulovém počtu bez chyb může import zatím procházet staré či prázdné rozsahy
+UID před první zprávou vyhovující datu. Prázdné rozsahy přeskakuje až po 20 oknech
+za běh; po nalezení shod načítá maximálně 20 zpráv jako dříve. Podrobnosti průchodu
+ukazují poslední prohledané UID a log úspěšné dávky obsahuje `found`, `cursor` a
+`more` přímo v textu. Pokud se kurzor a čas dávky mění, import postupuje, i když
+zatím nebyla uložena žádná zpráva. Pokud rostou chyby, je nutné řešit jejich
+kategorii; pokud se nehýbe ani čas dávky, nejde o potvrzený postup importu.
+
+
+Po aktualizaci dekodéru klikněte u dosavadní chyby na **Zkusit znovu**. Opravená
+zpráva se načte, jinak se uloží přesnější kategorie. Staré obecné chyby zůstávají
+obecné až do tohoto pokusu; obsah ani přihlašovací údaje se do diagnostiky nelogují.
+U chyb stále vidíte složku a UID, nikoli náhled předmětu/odesílatele. Původní příčinu
+konkrétní zprávy nelze z historického `invalid_mime` zpětně určit.
+
+
+### Náhradní dekódování neplatného UTF-8
+
+Pokud zpráva selže výhradně na neplatném kódování textu, dekodér ji zkusí znovu
+s náhradou neplatných bajtů a neúplných UTF-8 sekvencí symbolem `�`. Zachová přitom
+platné UTF-8 části. Znakovou sadu automaticky neodhaduje: diakritika v poškozené
+části může zůstat nečitelná. Pro přesné údaje ověřte originál v e-mailovém klientu.
+Nepodporovaná znaková sada a skutečné chyby MIME se tímto postupem neobcházejí.
+
+Migrace `20261202180000_add_correspondence_encoding_repaired.exs` přidává příznak
+`encoding_repaired` (u dosavadních zpráv false). U opravené zprávy se v časové ose
+zobrazuje upozornění. Bez další konfigurace. Staré výskyty s `invalid_encoding`
+zkuste po nasazení znovu načíst tlačítkem **Zkusit znovu**; po úspěchu zmizí z chyb.
+
+Původní neplatné bajty se používají také v otisku obsahu, aby dvě odlišné poškozené
+zprávy se stejným výsledným textem a Message-ID nesplynuly. Otisk přitom ignoruje
+transportní hlavičky jako Received, takže kopie v jiné složce zůstává deduplikovatelná.
+Platně dekódované zprávy zachovávají původní otisky. Původní RFC822 obsah se stále
+neukládá a originál ve schránce se nemění.
+
+## Návrhy přiřazení a irelevantní zprávy
+
+U nepřiřazených zpráv se počítají návrhy podle přesné adresy kontaktního hosta
+na rezervaci a data zprávy. U příchozí zprávy se porovnává odesílatel, u odchozí
+příjemci (To i Cc uložené v importu). Ignoruje se pouze velikost písmen a okolní
+mezery; nepoužívají se podobné předměty ani odhady z textu. Nově se nabízí také
+samotná shoda neveřejné domény podle pravidel níže. Známé vlastní
+adresy aplikace (`email_from_address` a e-mailové IMAP username) se vyloučí.
+
+Výchozí okno je 180 dní před příjezdem až 30 dní po odjezdu, včetně hranic.
+Počítá se podle pražského dne zprávy, nikoli dnešního dne ani počátku importu.
+Pokud chybí odjezd, použije se pro konec okna příjezd. Volitelné env proměnné:
+
+```env
+MAILBOX_MATCH_DAYS_BEFORE=180
+MAILBOX_MATCH_DAYS_AFTER=30
+```
+
+Platný rozsah každé hodnoty je 0 až 3650 dní. Neplatná hodnota návrhy vypne s
+upozorněním v UI, aniž by zastavila import nebo běžné ruční přiřazování.
+
+Návrhy zahrnují nesmazané upcoming/active/completed rezervace s nesmazaným hostem;
+zrušené a smazané rezervace nikoli. Dokončený pobyt je viditelně označený. Běžné
+ruční vyhledávání nadále nabízí jen upcoming/active rezervace. U více shod se
+zobrazí nejednoznačnost; nejvýše 30 návrhů na zprávu, ale také skutečný počet shod.
+**Nic se nepřiřazuje samo**, ani při jediné shodě. Potvrzení znovu ověří kandidáta
+vůči aktuálním datům a uloží ruční rozhodnutí s důvodem, adresou a použitým oknem.
+
+Ruční přiřazení, přesun, odpojení i odmítnutí návrhů mají přednost. Zprávu lze
+přiřadit obvyklým ručním vyhledáváním i po odmítnutí návrhů. Návrhy nejsou uložená
+automatická pravidla a jejich odmítnutí neovlivní jiné zprávy či doménu.
+
+Tlačítko **Nesouvisí s rezervacemi** označí nepřiřazenou zprávu jako irelevantní.
+Zpráva zůstane uložená, ale zmizí z nepřiřazených včetně hledání; opakovaný import
+ani nový průchod ji nevrátí a návrhy se pro ni nenabízejí. Akce nikdy potají
+neodpojí mezitím přiřazenou zprávu. Hromadný přehled irelevantních zpráv ani návrat
+příznaku v UI zatím není; explicitní kontextové `assign_message/3` může zprávu
+znovu přiřadit a příznak zruší. E-mail ve schránce se nezmění.
+
+Migrace `20261202190000_index_correspondence_contact_email.exs` přidává index
+normalizované adresy hosta; `20261202200000_add_correspondence_irrelevance.exs`
+přidává příznak irelevance k ručnímu rozhodnutí a omezení, že irelevantní zpráva
+nemůže být zároveň přiřazená k rezervaci. Před nasazením aplikovat migrace.
+Návrhy všech nejvýše 20 zpráv stránky načítá jeden společný SQL dotaz, bez těl zpráv
+a bez dotazů v cyklu vykreslování. Potvrzení je chráněné zámkem zprávy a existujícím
+admin PINem. Odpovědní vlákna, automatické přiřazování a OpenAI zůstávají dalšími
+etapami; doménové návrhy popisuje následující rozšíření.
+
+### Kompaktní kontrola návrhů
+
+Návrhy aktuální stránky jsou v samostatném seznamu nad ostatní nepřiřazenou poštou,
+každá zpráva jen jednou. Jediný kandidát je uveden přímo; při více shodách zvolte
+pobyt a potom potvrďte tlačítkem ✓. Tlačítko × odmítne návrhy pro danou zprávu a
+ponechá ji mezi ostatními nepřiřazenými. Důvod je v nápovědě informační ikonky ⓘ.
+Kliknutím na předmět se načte text zprávy. Nabídka ⋮ zachovává označení irelevance.
+Ikonová tlačítka mají title i aria-label. Vyhledávání a stránkování nadále platí
+pro celý přehled; počet v záhlaví návrhů se týká právě zobrazené stránky.
+
+
+### Návrhy podle školní nebo organizační domény
+
+Pokud se liší konkrétní adresa, ale protistrana a kontaktní host rezervace mají
+stejnou celou doménu za zavináčem, může vzniknout také doménový návrh. Platí stejné
+časové okno, směr, omezení rezervací i ochrana ručních rozhodnutí. Výjimkou jsou
+veřejné/spotřebitelské a jednorázové domény, jejich subdomény a vlastní domény
+aplikace. Například ucitel@zs-skola.cz může navrhnout pobyt kontaktu vedeni@zs-skola.cz;
+jiny@gmail.com nemůže navrhnout kontakt@gmail.com pouhou doménou. Přesná shoda celé
+adresy na Gmailu či Seznamu nadále funguje.
+
+Přesné adresy se řadí před doménové shody. Důvod pod ikonkou ⓘ rozlišuje slabší
+doménové vodítko a uvádí konkrétní doménu; po výběru jiného kandidáta se přepočítá.
+Potvrzení klasifikaci znovu ověří a uchová v ručním důvodu. Neznámá doména není
+důkaz vlastnictví školy. Všechna tato přiřazení proto dál vyžadují ruční potvrzení.
+Doména se porovnává přesně, neslučují se různé subdomény škol podle společného
+rodiče. Poskytovatel MX se nezjišťuje — vlastní školní doména hostovaná u Google,
+Microsoftu či Seznamu není veřejnou schránkovou doménou jen kvůli hostingu.
+
+Migrace `20261202210000_add_correspondence_domain_suggestions.exs` aditivně zakládá
+indexovanou lookup tabulku 35 300 domén, normalizační a klasifikační SQL funkce a
+index domény kontaktu. Všechny návrhy stále používají jeden hromadný dotaz, ne
+samostatné síťové či databázové dotazy pro každou zprávu nebo doménu. Bez nových env
+proměnných. Seznam je verzovaný snapshot, nikoli síťová závislost za běhu či při
+nasazení. Licence, digest, zdroje českých doplňků a postup aktualizace jsou v
+[priv/correspondence/README.md](../../priv/correspondence/README.md).

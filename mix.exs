@@ -21,7 +21,7 @@ defmodule CozyCheckout.MixProject do
   def application do
     [
       mod: {CozyCheckout.Application, []},
-      extra_applications: [:logger, :runtime_tools, :xmerl]
+      extra_applications: [:logger, :runtime_tools, :xmerl, :ssl]
     ]
   end
 
@@ -60,6 +60,9 @@ defmodule CozyCheckout.MixProject do
        compile: false,
        depth: 1},
       {:swoosh, "~> 1.29"},
+      {:mail, "~> 0.5.2"},
+      {:codepagex, "~> 0.3.0"},
+      {:html_entities, "~> 0.5"},
       {:chromic_pdf, "~> 1.17"},
       {:req, "~> 0.7.5"},
       {:qr_code, "~> 3.2"},

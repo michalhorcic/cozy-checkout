@@ -241,3 +241,31 @@ config :cozy_checkout, :product_images,
   api_key: System.get_env("OPENAI_API_KEY"),
   model: System.get_env("PRODUCT_IMAGES_OPENAI_MODEL", "gpt-image-1.5"),
   quality: System.get_env("PRODUCT_IMAGES_OPENAI_QUALITY", "medium")
+
+# Read-only mailbox import: requires explicit folders and an initial-history boundary.
+config :cozy_checkout, :mailbox_sync,
+  enabled: System.get_env("MAILBOX_SYNC_ENABLED", "false") == "true",
+  host: System.get_env("MAILBOX_IMAP_HOST"),
+  port:
+    (case Integer.parse(System.get_env("MAILBOX_IMAP_PORT", "993")) do
+       {port, ""} -> port
+       _ -> nil
+     end),
+  username: System.get_env("MAILBOX_IMAP_USERNAME"),
+  password: System.get_env("MAILBOX_IMAP_PASSWORD"),
+  account: System.get_env("MAILBOX_ACCOUNT_ID", "primary"),
+  inbox: System.get_env("MAILBOX_INBOX_FOLDER"),
+  sent: System.get_env("MAILBOX_SENT_FOLDER"),
+  since: System.get_env("MAILBOX_IMPORT_SINCE")
+
+# Proposal window is relative to message date, independent of mailbox import history.
+matching_days = fn name, default ->
+  case Integer.parse(System.get_env(name, default)) do
+    {days, ""} when days in 0..3650 -> days
+    _ -> nil
+  end
+end
+
+config :cozy_checkout, :correspondence_matching,
+  days_before: matching_days.("MAILBOX_MATCH_DAYS_BEFORE", "180"),
+  days_after: matching_days.("MAILBOX_MATCH_DAYS_AFTER", "30")

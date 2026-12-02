@@ -1,0 +1,359 @@
+# E-mailová komunikace u rezervace
+
+- Stav: korespondence, IMAP a ručně potvrzované návrhy implementovány; provozní ověření pokračuje
+- Vytvořeno: 2026-12-02
+- Aktualizováno: 2026-12-02
+- Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
+- Ověřený základ: hlavní větev na commitu 72da97498f63b6c0e793b147b05769abb724bfd9
+
+## Problém a očekávaný výsledek
+
+Při otevření rezervace chce obsluha vidět, co host nebo škola napsali a co jim Jindřichův dům odpověděl. Dnes musí příslušné zprávy hledat v eM Clientu. Po dodání první verze půjde v detailu rezervace otevřít text přiřazených příchozích i odchozích zpráv, ručně opravit přiřazení a dohledat dosud nepřiřazenou zprávu.
+
+## Současný stav
+
+- BookingLive.Show načítá GuestEmails.list_booking_deliveries a v detailu už má sekci **Komunikace**. Ta eviduje předmět, příjemce a stav rozesílky z Cozy Checkoutu. Dokumentace výslovně rozlišuje přijetí zprávy poskytovatelem od doručení. Historická metadata sama neobsahují text zprávy.
+- Bookings.CommunicationSummary hromadně počítá stavy uvítacích a fakturačních e-mailů pro přehled rezervací. Zobrazení korespondence na tento výpočet nenavazuje.
+- Rezervace má termín a vazbu na hosta s kontaktním e-mailem. E-mail kontaktní osoby školy nemusí být stejný jako e-mail hosta na rezervaci.
+- Zdrojem korespondence má být existující schránka Jindřichova domu. Dostupnost složek a skutečné ukládání zpráv z eM Clientu do serverové složky Odeslaná pošta se ověří v pilotu.
+
+## Rozsah první verze
+
+Jedna schránka, její Doručená a Odeslaná pošta, omezená počáteční historie, stránkovaná časová osa v detailu rezervace, vyhledávání nepřiřazených zpráv, ruční přiřazení a konzervativní pravidla pro automatické přiřazení. Přílohy se zobrazí jako informace o jejich existenci, originál zůstává dostupný ve schránce. Odpovědi se dál píšou v e-mailovém klientu. Kontextové návrhy a souhrny přes OpenAI API jsou navazující etapa.
+
+## Navržené řešení
+
+### Komunikace v administraci
+
+- Rozšířit existující sekci **Komunikace** o časovou osu. U zprávy zobrazit směr, datum a čas, odesílatele, příjemce a předmět. Text načíst až při rozbalení zprávy. Použít český formát data a místní čas. Zobrazit prázdný stav, průběh prvního importu a čas poslední úspěšné synchronizace.
+- V časové ose umožnit odpojení i přesun zprávy k jiné rezervaci. Pro skupinu zpráv lze nabídnout hromadné přiřazení po náhledu; jednotlivé zprávy musí jít opravit samostatně.
+- Přidat admin přehled nepřiřazených zpráv s vyhledáváním podle adresy, předmětu a data. Odtud přiřadit zprávu k rezervaci vyhledané podle jména či termínu nebo ji označit jako nerelevantní. Historii rozesílky aplikace zobrazit pod vlastním označením v téže sekci. Dvojici záznamů spojit pouze při spolehlivém společném identifikátoru, pokud jej zdroje poskytují.
+- Časovou osu filtrovat podle rezervace přímo v databázi, stránkovat stabilně podle času a ID. Související záznamy načíst hromadně; při vykreslení seznamu nesmí přibývat jeden dotaz na každou zprávu.
+
+### Načítání schránky
+
+- Oban úloha periodicky čte explicitně povolené složky přes IMAP s TLS. Polling, ruční obnovení a první import používají stejný mechanismus. IMAP operace neoznačují zprávy jako přečtené ani nemění obsah schránky. Uživatelské jméno, heslo a parametry připojení dodat prostředím Coolify. Chybějící konfigurace funkci vypne.
+- Ukládat samostatný kurzor pro účet, složku a UIDVALIDITY. Místní zprávu oddělit od výskytu ve složce, který má unikátní klíč účet/složka/UIDVALIDITY/UID. Při změně UIDVALIDITY znovu načíst povolený rozsah a provést deduplikaci. Pro různé výskyty téže zprávy použít Message-ID společně s ověřením shody obsahu. U zpráv bez ID použít otisk stabilních hlaviček a obsahu. Kolize různých zpráv se stejným Message-ID nesmí zahodit obsah.
+- Uložit zprávu a posun kurzoru ve stejné transakci nebo posunout kurzor až po bezpečném uložení dávky. Opakování importu musí být idempotentní. Jeden worker vlastní synchronizaci dané složky; při chybě naváže od uloženého bodu. Trvale nečitelné zprávy zaznamenat bez obsahu do přehledu chyb tak, aby šly zkusit znovu a neblokovaly následující zprávy. Import omezit časovým rozsahem, velikostí a počtem zpráv v dávce.
+- Dekódovat hlavičky, adresy a znakovou sadu MIME. Preferovat text/plain. U čistě HTML zpráv převést obsah na prostý text. Text vykreslit escapovaný, bez vzdálených obrázků a bez ukládání příloh do aplikace. Schémata oddělí obsah zprávy, zdrojový výskyt a přiřazení k rezervaci. Strany komunikace uložit strukturovaně. Vazby evidují původ rozhodnutí a důvod přiřazení.
+
+### Přiřazování
+
+MVP přiřazuje jednu zprávu nejvýše k jedné rezervaci. Rozhodnutí je dohledatelné a ruční oprava nebo odpojení má přednost při všech dalších průchodech.
+
+| Vodítko | Chování |
+| --- | --- |
+| In-Reply-To nebo References navazuje na přiřazenou zprávu | Automaticky přiřadit při jediné shodě a bez rozporu v rozpoznaném termínu nebo dalších jednoznačných vodítkách. Pokud nelze v opakované komunikaci školy spolehlivě vyloučit nový pobyt, nabídnout návrh. Podobný předmět sám vazbu nezakládá. |
+| Přesný e-mail kontaktní osoby | Použít protistranu podle směru zprávy. Automaticky přiřadit jen v konfigurovaném časovém okně při jedné relevantní rezervaci a bez rozporu. |
+| Ručně ověřená školní doména | Automaticky přiřadit jen při jedné relevantní rezervaci a druhém vodítku, například odpovídajícím termínu. Domény běžných veřejných schránek se k automatickému přiřazování nepoužijí. |
+| Více pobytů, přeposlání, rozporné údaje nebo žádná shoda | Zprávu předat do přehledu k ručnímu přiřazení. Zobrazit případné kandidáty a důvod návrhu. |
+
+Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené domény a stav rezervace. Automaticky vyloučí zrušené a soft-deleted rezervace. Aktivní časové okno se vyhodnotí vůči datu zprávy, aby import starší korespondence neposílal zprávy do současného pobytu. Identitu školy propojit s existujícím záznamem hosta, pokud to jeho model umožňuje; jinak přidat minimální mapování ověřených kontaktů v kontextu korespondence. U přeposlané zprávy může citovaný odesílatel přispět k návrhu. Aplikace nebude z jednoho ručního přiřazení sama odvozovat pravidlo pro celou doménu.
+
+### Navazující OpenAI API
+
+1. Pro nejasnou zprávu aplikace nejprve vyhledá omezenou množinu kandidátů. Model dostane jen potřebný výřez zprávy a minimum údajů o kandidátech. Výstup obsahuje ID z nabídnuté množiny nebo žádnou shodu, důvod a citaci relevantní pasáže. Aplikace výstup ověří a nabídne k ručnímu potvrzení.
+2. V detailu rezervace přidat souhrn na vyžádání. Uvést, co je potvrzené, co skupina nově navrhuje a kde čekáme na odpověď. Každý závěr odkázat na konkrétní zprávu. Nová zpráva nebo změna přiřazení označí uložený souhrn za neaktuální.
+3. Pro výpadek modelu zůstává dostupná celá časová osa a ruční přiřazení. Text e-mailu se zpracovává jako externí vstup. Model nedostane akce k odeslání e-mailu, změně rezervace ani práci s fakturací. Před zapnutím se určí rozsah údajů posílaných do API a vynechají se přílohy a zbytečné osobní údaje.
+
+## Nejbližší navazující etapy
+
+Následující tři kroky jsou plán další implementace, v uvedeném pořadí. Stávající
+čtení schránky, návrhy, ruční rozhodnutí a irelevance zůstávají základem.
+
+### 1. Vstupy do komunikace, rychlá synchronizace a nepřečtená pošta
+
+- V seznamu rezervací přidat u pobytu odkaz přímo do jeho komunikace a odznak počtu nepřečtených příchozích zpráv. Otevření má rovnou zobrazit sekci Komunikace a zachovat kontext návratu do seznamu.
+- Na hlavním přehledu administrace přidat vstup do pošty, celkový počet nepřečtených a samostatný přístup k nepřiřazeným zprávám. Kliknutí na počet otevře odpovídající filtr; počty platí pro celou nabídku, nikoli jen aktuální stránku.
+- Nabídnout rychlé spuštění synchronizace ze seznamu rezervací i hlavního přehledu. Použít stávající Oban úlohy a ochranu před duplicitami, ukázat čekání/běh/chybu a čas poslední úspěšné dávky. Synchronizace načítá povolené složky účtu; nevytvářet samostatný import pro každý řádek rezervace. Po dokončení obnovit odznaky bez reloadu stránky.
+- Před implementací rozhodnout význam nepřečtenosti: lokální přečtení v Cozy Checkoutu versus serverový IMAP příznak `\Seen`. Doporučený začátek je samostatný lokální stav sdílený obsluhou, protože admin PIN nemá identity jednotlivých uživatelů. Případný serverový stav zobrazovat odděleně; import a otevření zprávy dál nemění schránku. Určit také výchozí stav počátečního historického importu, aby stará pošta nezahltila odznak nové pošty.
+- Počítat jedinečné logické příchozí zprávy, ne výskyty ve složkách; irelevantní zprávy a odchozí poštu do odznaku nezahrnovat. Lokální přečtení zachovat při opakovaném importu, přesunu a změně UIDVALIDITY. Označit přečtení až při zpřístupnění textu a nabídnout explicitní označení přečtené/nepřečtené. Souhrny a odznaky načítat hromadně bez N+1, se stávající ochranou admin PINem.
+
+**Podmínka dokončení:** ze seznamu rezervací i hlavního přehledu se jedním kliknutím dostanu k odpovídající poště, vidím správný počet nepřečtených a mohu spustit synchronizaci. Přečtení změní správné odznaky; opakovaný import je neobnoví a kopie téže zprávy počet nezvýší. Stav schránky zůstane beze změny.
+
+### 2. Konverzační vlákna jako v moderním e-mailovém klientu
+
+- Doplnit ukládání a indexy pro `In-Reply-To` a `References`, normalizaci Message-ID a samostatnou identitu konverzace. Pro starší zprávy připravit omezené doplnění hlaviček ze schránky, pokud jsou ještě dostupné. Zprávy bez dostatečných vodítek ponechat samostatně; shodný předmět nebo kontakt sám o sobě není důvodem ke sloučení.
+- Přehled zobrazí jeden řádek na vlákno: účastníky, předmět, poslední aktivitu, náhled, počet zpráv a nepřečtených. Uvnitř bude chronologická konverzace obou směrů s rozbalováním zpráv a načtením textu na vyžádání, možností přejít na první nepřečtenou a rozbalit dřívější zprávy. Opakované citace lze vizuálně sbalit, ale musí zůstat dostupné v plném uloženém textu. Zachovat escapovaný prostý text a zamezit načítání vzdálených obrázků.
+- Umožnit opravu chybného seskupení rozdělením nebo sloučením vláken. Ošetřit chybějící rodiče, pozdě došlé zprávy, přeposlání, chybné cykly a kolize Message-ID. Seskupení konverzace nesmí zaměnit ani zahodit obsah odlišných zpráv.
+- Přiřazení k rezervaci zůstává na jednotlivých zprávách. Vlákno může obsahovat více pobytů a bude to jasně označené; sloučení vláken nebo nová odpověď nepřepíše ruční rozhodnutí ani irelevanci. Případné hromadné přiřazení nabídnout po náhledu s výběrem zpráv. Rozbalení vlákna samo neoznačí nepřečtené skryté zprávy za přečtené; explicitní označení celého vlákna je samostatná akce podle pravidel první etapy.
+- Stránkovat vlákna i delší konverzace v databázi, souhrny načítat hromadně a ověřit konstantní počet dotazů na stránku. Odpovědi se v této etapě dál odesílají z e-mailového klientu.
+
+**Podmínka dokončení:** běžné školní vlákno vidím jako jednu přehlednou konverzaci, rozliším příchozí zprávy a odpovědi, otevřu starší text i citace a vidím nepřečtené. Stejný předmět jiné školy či nového pobytu se nesloučí bez spolehlivého vodítka. Ruční oprava seskupení zachová zprávy, přečtení i jejich přiřazení.
+
+### 3. Založení rezervace ze zprávy nebo vlákna, volitelně s AI
+
+- Přidat akci **Vytvořit rezervaci** u zprávy i konverzace. Otevře existující rezervační formulář s editovatelným předvyplněním a odkazy na zdrojové zprávy. Nabídnout výběr existujícího hosta/kontaktu a upozornit na možné existující rezervace; samotná shoda domény neznamená totožnost hosta.
+- Nejprve dodat ruční cestu, která funguje bez AI. Volitelná AI extrakce navrhne kontakt, termín, počty hostů, stravování a poznámky z vybraných zpráv. Každý odvozený údaj doplní zdrojem/citací a označí nejistotu či rozpory; chybějící rok, počty nebo dohodu o termínu nesmí vydávat za potvrzené údaje. Odlišit aktuální dohodu od starších citací, návrhů a zrušených variant.
+- Uživatel údaje zkontroluje a rezervaci výslovně uloží. Použít stávající kontexty, validace termínu/dostupnosti a oprávnění. Opakované kliknutí, retry či obnovení stránky nesmí založit duplicitního hosta nebo rezervaci. Původ zpráv uchovat pro dohledání; vytvoření rezervace a potvrzené přiřazení vybraných zpráv provést atomicky.
+- Z celého vlákna přiřadit pouze zprávy, které uživatel vybere. U zpráv již přiřazených jinam nebo označených jako irelevantní ukázat konflikt a vyžádat explicitní ruční rozhodnutí; žádné tiché přesuny. Připravený formulář lze zavřít bez vytvoření rezervace a bez změn vazeb.
+- AI pouze navrhuje hodnoty, nemá akce pro ukládání rezervací, odesílání pošty ani účetní operace. E-mail zůstává nedůvěryhodný vstup. Před zapnutím určit rozsah údajů posílaných do API a vynechat přílohy a nepotřebné osobní údaje. Model testovat přes `Req.Test`, včetně chyb, rozporných údajů a podvržených instrukcí. Při výpadku zůstává dostupný běžný ruční formulář.
+
+**Podmínka dokončení:** ze zprávy i delšího vlákna založím po kontrole jednu rezervaci, dohledám podklady a vybrané zprávy se správně přiřadí. Zrušení formuláře nic nezmění; opakování nevytvoří duplicitu a chyba AI neblokuje ruční založení. Existující rezervace, vazby a finanční dokumenty se samovolně nemění.
+
+## Rozhodnutí
+
+| Datum | Rozhodnutí a důvod | Zdroj |
+| --- | --- | --- |
+| 2026-12-02 | První dodávka má umožnit prohlížení pošty u rezervace. Souhrny a pokročilé návrhy lze dodat po ověření dat. | Zadání |
+| 2026-12-02 | Pilot načítá omezenou historii jedné schránky. Ruční oprava je dostupná od prvního dne. | Návrh k realizaci |
+| 2026-12-02 | Text korespondence je přístupný v administraci. První verze pracuje s originálem příloh ve schránce. | Návrh k realizaci |
+| 2026-12-02 | Další pořadí dodávek: odkazy/rychlá synchronizace/nepřečtené, konverzační vlákna, vytvoření rezervace ze zprávy nebo vlákna s volitelnou AI. | Navazující zadání |
+
+## Otevřené otázky před produkčním pilotem
+
+- Jak se na serveru jmenuje Odeslaná pošta a ukládají do ní kopie oba eM Clienty? Z toho vyplyne konfigurace složek a skutečné pokrytí historie. Ověřit i to, zda do ní přichází kopie e-mailů z Resendu.
+- Které školní adresy a domény lze považovat za ověřené a jak dlouhou historii do Cozy Checkoutu převzít? Pro technický pilot použít zvolený krátký interval a několik známých vláken. Před plošným importem stanovit politiku uchování kopií a jejich odstranění z aplikace.
+- Pokud se objeví vlákna o více pobytech, ověřit, zda individuální přiřazení zpráv stačí, nebo je potřeba vícenásobná vazba. První verze dovolí rozdělit vlákno po zprávách.
+
+## Postup realizace
+
+Nejbližší navazující dodávky (podrobný rozsah a podmínky dokončení jsou výše):
+
+- [ ] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; předem potvrdit význam přečtenosti a počáteční stav historie.
+- [ ] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv.
+- [ ] Doplnit vytvoření rezervace ze zprávy nebo vlákna přes kontrolovaný formulář; následně volitelné AI předvyplnění s citacemi a ručním potvrzením.
+
+Dosavadní MVP a provozní ověření:
+
+- [x] Připravit datový model, indexy, kontext korespondence a testovací zprávy. Postavit časovou osu v existující sekci Komunikace a ruční přiřazení s testy oprávnění. Přehled nepřiřazených zpráv je součástí této etapy; automatické párování zůstává navazující prací.
+- [ ] Přidat IMAP adaptér a Oban synchronizaci. **Implementováno a ověřeno testovacím adaptérem i skriptovaným TLS transportem v PR #174; pilot na skutečné izolované schránce zbývá.** MIME, opakování, obnovu po chybě a nedestruktivní příkazy pokrývají testy. API Obanu ověřeno přes Context7, MIME a charset knihovny podle oficiálního zdroje, IMAP/TLS podle RFC 9051 a dokumentace OTP SSL.
+- [ ] Přidat párovací pravidla a přehled nepřiřazených zpráv. Spustit pilot na známých vláknech nejdřív s ručním potvrzením návrhů, poté povolit jednoznačná pravidla. Zaznamenat chybné shody a podle nich upravit pravidla a testy.
+- [x] Doplnit provozní dokumentaci, explicitní rozsah importu, signalizaci chyb, obnovu synchronizace a postup vypnutí: [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Potvrzení retenční politiky a produkčních parametrů zůstává před pilotem.
+- [ ] Po pilotu rozhodnout o návrzích a souhrnech přes OpenAI API podle toho, kolik nejasných zpráv a dlouhých vláken reálně zbývá.
+
+## Ověření a podmínky dokončení MVP
+
+- Na známém školním pobytu sjednotit příchozí zprávu, odpověď z eM Clientu a další reakci. V detailu rezervace lze bez otevření eM Clientu přečíst jejich obsah a pořadí ověřit proti schránce.
+- Ověřit stejný kontakt u dvou rezervací, nový ročník ve starém vlákně, vlastní školní doménu, veřejnou doménu, zprávu bez Message-ID, přeposlání a opravu chybné shody. Opakovaný import nesmí přepsat ruční rozhodnutí.
+- Testovat přerušení před uložením kurzoru, opakování dávky, změnu UIDVALIDITY, kopii v druhé složce, kolizi Message-ID a poškozenou zprávu. Pokrýt malým počtem testů i chování se skutečně delší historií a ověřit, že počet databázových dotazů na stránku neroste s počtem položek.
+- Testovat český a polský text, HTML-only zprávu, externí obrázek a přílohu. Ověřit nedostupnost obsahu i endpointů nepřihlášenému uživateli a zachování stavů stávající rozesílky.
+- Použít testovací IMAP adaptér nebo izolovanou testovací schránku. Případná HTTP volání na model testovat přes Req.Test.
+
+## Nasazení a předání
+
+Nasadit aditivní databázovou migraci, zapnout funkci konfigurací a nejdřív importovat krátký rozsah. Provozní log obsahuje čas, složku, počty a kategorii chyby, bez textu zpráv a přihlašovacích údajů. Produkční kopie zpráv zahrnout do pravidel přístupu k zálohám a uchování. Vypnutím synchronizace lze zastavit další čtení schránky. Import sám nemění rezervace, účetní data ani stav e-mailů ve schránce.
+
+### Průběh první etapy a předání (2026-12-02)
+
+- Větev vychází z `origin/main` na `72da97498f63b6c0e793b147b05769abb724bfd9`. Plán převzat přímo z PR #173, protože v hlavní větvi ještě nebyl.
+- Migrace `20261202160000_create_correspondence.exs` aditivně vytváří `correspondence_messages` a `correspondence_assignments` s UUID, časovými značkami, FK, indexy a unikátním přiřazením podle zprávy. Obsah a strukturované adresy jsou oddělené od ručního rozhodnutí; odpojení zachovává rozhodnutí s prázdným `booking_id`. Další ruční oprava aktualizuje poslední rozhodnutí, nejde o úplný audit všech historických změn.
+- Kontext `CozyCheckout.Correspondence` poskytuje uložení lokální zprávy, stránkování po 20 položkách stabilně podle času a ID, načtení textu a ruční opravu přiřazení. Výpis jedním SQL dotazem nevybírá tělo zprávy; místní čas počítá PostgreSQL pro `Europe/Prague`. Otevření textu používá samostatný dotaz omezený na danou rezervaci. Tento postup proti N+1 schválil zadavatel.
+- Detail rezervace obsahuje korespondenci v sekci Komunikace, původní historii odesílání a stavy zachovává odděleně. `/admin/correspondence` nabízí nepřiřazené zprávy a hledání podle adresy, předmětu a data `RRRR-MM-DD`. Rezervace se hledají podle jména či termínu s limitem 30 výsledků. Přesun i odpojení jsou dostupné u jednotlivé zprávy.
+- K novému přiřazení jsou povolené jen nesmazané rezervace ve stavu `upcoming` a `active` s nesmazaným hostem. Dokončené (uzavřené), zrušené a smazané rezervace nejsou kandidáty; omezení kontroluje také kontext při zápisu. Dříve přiřazená korespondence zůstává čitelná i po dokončení rezervace.
+- Text se vykresluje jako escapovaný prostý text; přílohy pouze jako informace. Obě stránky chrání existující admin PIN v routeru i při LiveView mountu. V první etapě se zprávy neodesílaly ani nenačítaly ze schránky; následující rozšíření stejného PR přidává IMAP čtení.
+- Testovací data vznikají výhradně v SQL sandboxu testu `test/cozy_checkout_web/correspondence_live_test.exs` přes `create_message/1`; nejsou produkčním seedem. Test pokrývá přečtení obou směrů, přesun do druhé rezervace, odpojení a opětovné přiřazení, HTML escapování, odmítnutí nepovolených rezervací a přístupu bez PINu, stránkování a konstantní počet SQL dotazů pro 1 a 22 zpráv.
+- Ověření: lokálně prošlo všech 10 testů v `correspondence_live_test.exs` a `guest_email_live_test.exs` na izolovaném PostgreSQL 17 (včetně aplikace migrací na čisté databázi). Použit Elixir 1.20.4 / OTP 29 dle `.tool-versions`. Prošla také projektová kontrola `MIX_ENV=test mix format --check-formatted` a `git diff --check`. Celou testovací sadu ponecháváme GitHub CI; její výsledek ověří zadavatel.
+- Není třeba nová konfigurace ani přístup k produkční schránce. Před nasazením spustit migraci. Toto platilo pro první commit; IMAP konfiguraci a další migraci doplňuje pokračování níže. Automatické párování zůstává navazující etapou.
+
+### Pokračování ve stejném PR #174 (2026-12-02)
+
+- Na žádost zadavatele doplněno IMAP čtení a Oban synchronizace do stejné větve. Aktuální `origin/main` zkontrolován, bez nových commitů proti základu.
+- Migrace `20261202170000_add_mailbox_sync.exs` přidává obsahový otisk a Message-ID k lokální zprávě, tabulky schránek/složek s kurzorem a zdrojové výskyty s unikátním klíčem složka/UIDVALIDITY/UID. Výskyty obsahují odkaz na zprávu nebo kategorii chyby bez obsahu. Změny jsou aditivní; původní ruční data a přiřazení zachováváme.
+- Čtecí IMAP adaptér nad OTP SSL používá implicitní TLS s ověřením certifikátu a hostitele, `EXAMINE`, `UID SEARCH`, `UID FETCH RFC822.SIZE INTERNALDATE` a `BODY.PEEK[]`. Neprovádí `SELECT`, `STORE`, přesuny, mazání ani zápis příznaků. Podporuje LOGIN přes TLS; STARTTLS a OAuth nikoli. Ne-ASCII názvy složek se konfigurují serverovým názvem v modified UTF-7.
+- Povinné pevné `MAILBOX_IMPORT_SINCE` nastavuje počátek historie podle serverového INTERNALDATE. Bez něj a úplné konfigurace se nic nenačítá. Změna data nebo UIDVALIDITY znovu projde povolený rozsah, s deduplikací. Rozsah není automaticky odvozen od dnešního dne ani od nejbližší rezervace.
+- Jedna dávka načítá nejvýše 20 zpráv do 2 MB, prohledává nejvýše 500 UID, úloha má limit 2 minuty. Cron každých 5 minut i ruční spuštění plánují stejné úlohy pro jednotlivé složky; oddělený plánovač nezablokuje druhou složku kvůli retry první. Obsah, výskyty a kurzor jsou ve stejné transakci; databázový advisory lock serializuje stejnou složku napříč uzly. Výpadek před commitem neposune kurzor.
+- Deduplikace porovnává otisk dekódovaných stabilních hlaviček, struktury i obsahu včetně příloh. Různý obsah se stejným Message-ID se nezahodí. Kopie v jiné složce nebo nové UIDVALIDITY využije původní místní zprávu; směr zachovává první výskyt. Synchronizace nevytváří ani nemění přiřazení k rezervaci, takže zachovává ruční přesun i odpojení.
+- MIME zpracovává `mail` 0.5.2, charset `codepagex` 0.3.0 s vlastním backendem ISO-8859-1/2 a Windows-1250/1252 a HTML entity `html_entities`. Preferuje text/plain, HTML se převádí na inertní prostý text. Originál ani přílohy se neukládají. Poškozené, nepodporované nebo příliš velké zprávy neblokují další UID; mají samostatnou možnost opakovaného načtení.
+- Admin přehled zobrazuje počátek historie, průběh, poslední úspěšnou dávku a nejvýše 30 posledních chyb. Původní stavový přehled načítal dva hromadné dotazy; průběžný přehled níže přidává hromadný dotaz na stavy úloh, stále bez N+1. Časová osa zachovává dříve schválený dotaz bez těl zpráv. PIN chrání také nové akce.
+- Ověření: **24 cílených testů prošlo** v souborech `correspondence_sync_test.exs`, `correspondence_imap_test.exs`, `correspondence_live_test.exs` a `guest_email_live_test.exs`. Pokrytý je import obou složek a čtení v rezervaci, opakování a kopie, kolize/chybějící Message-ID, UIDVALIDITY, rollback uprostřed dávky, obnovení po síťové chybě, ruční odpojení, chyby MIME, limity, český/polský text i Windows-1250, HTML a přílohy, čtecí IMAP příkazy a nastavení TLS. Testovací PostgreSQL 17 zůstává izolovaný. Skutečné spojení s poskytovatelem nebylo provedeno; transportový test kontroluje nastavení TLS a protokol, nikoli síťový handshake.
+- Kontroly `MIX_ENV=test mix compile --warnings-as-errors`, `MIX_ENV=test mix format --check-formatted` a `git diff --check` prošly na připnutém toolchainu.
+- Provozní konfigurace, obnova a vypnutí jsou v [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Produkční schránka ani reálné odesílání nebyly použity. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+Následuje pilot na skutečné izolované IMAP schránce a ověření názvů složek eM Clientu. Poté konzervativní párovací pravidla s odděleným časovým oknem vůči datu zprávy a ochranou ručních rozhodnutí. Konkrétní počátek produkční historie a retenční politiku potvrdíme před zapnutím. Souhrny a návrhy přes OpenAI API zůstávají další etapou.
+
+
+### Diagnostika po prvním pokusu o připojení (2026-12-02)
+
+Po hlášení obecné chyby doplněny bezpečné kategorie připojení, TLS, přihlášení,
+otevření složky a importu. Kategorie a ID složky jsou přímo v textu logu i při
+produkčním formátu bez metadat; administrace zobrazuje uloženou kategorii. U výjimek
+se loguje jen třída a místo v aplikačním kódu, nikoli zpráva či argumenty. Přidány
+regresní testy odmítnutého přihlášení/složky a redakce neznámých detailů. Lokálně
+prošlo 22 cílených testů synchronizace, IMAP a LiveView; bez produkčních přihlašovacích
+údajů nelze z původního obecného logu určit skutečnou příčinu nasazeného importu.
+Nejde o změnu databáze ani konfigurace; po nasazení lze podle nové kategorie
+pokračovat v diagnostice. Nové dotazy ani N+1 nevznikají.
+
+
+### Viditelný průběh synchronizace (2026-12-02)
+
+Po úspěšném nastavení přihlášení zadavatel postrádal informaci, zda se stále
+stahuje. Přehled proto ukazuje pro obě nakonfigurované složky čekání na první
+import, frontu, běžící stahování, opakování po chybě, selhání nebo dokončení.
+Stav vychází z úloh Obanu, včetně úloh ještě před vytvořením lokální složky;
+nezavádíme trvalý příznak „běží“, který by po pádu mohl zůstat viset.
+
+Každé 3 sekundy se hromadně obnoví stav a počty jedinečných zpráv a chybných
+výskytů. Po úspěšné dávce se aktualizuje také seznam zpráv, se zachováním hledání
+a otevřeného textu. Počty jsou potvrzené uložené výsledky, nikoli odhad zbývajícího
+objemu. Celkový počet zpráv není známý, proto UI neslibuje procenta dokončení.
+
+Nevzniká nová migrace ani env proměnná. Stav používá pevné tři SQL dotazy včetně
+skupinových počtů a stavů úloh, bez N+1. Kontextové testy ověřují stejný počet
+dotazů pro 1 a 21 importovaných zpráv. Lokálně prošlo 18 cílených testů kontextu
+a LiveView, včetně změn stavů, automatického obnovení obsahu a zachování hledání
+i otevřené zprávy. Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+
+### Nulový počet při průchodu historie (2026-12-02)
+
+Po hlášení běžícího importu s nulovým počtem nalezen problém pomalého průchodu
+prázdných nebo starých rozsahů UID. Jedna úloha nyní přeskočí až 20 prázdných
+oken po 500 UID namísto jediného okna; po nalezení shody zachovává omezení 20
+zpráv a 2 MB. Žádné tělo vyloučené datem se nečte. UI ukazuje vysvětlení a poslední
+prohledané UID, úspěšné logy obsahují počet nalezených výskytů a kurzor přímo v textu.
+Příčinu konkrétního nasazeného importu je ještě nutné rozlišit podle data importu,
+chyb a pohybu času/kurzoru. Bez nové migrace nebo konfigurace, bez nových SQL dotazů.
+
+Ověření této opravy: 25 cílených testů IMAP, synchronizace a LiveView prošlo,
+včetně průchodu prázdné historie a pevného limitu 20 oken. Kompilace s kontrolou
+varování, projektové formátování a whitespace prošly. Celou sadu ponecháváme CI.
+
+
+### Kompatibilita MIME a rozlišení chyb (2026-12-02)
+
+Po hlášení některých nedekódovatelných zpráv reprodukovány testem odmítnuté aliasy
+CP1250/x-cp1250 a vadná hlavička Date v knihovně mail 0.5.2. Doplněny běžné aliasy
+CP1250/1252 a latin1/latin2, fallback z vadného Date na validní INTERNALDATE a
+přijetí zpráv bez viditelného To/Cc, bez vymýšlení příjemce. Platné zprávy zachovávají
+původní obsahové otisky, aby nevznikly duplikáty při opakovaném importu.
+
+Kontext nyní uchovává bezpečné kategorie unsupported_charset / invalid_encoding /
+invalid_headers / invalid_mime a UI je vysvětluje. Po nasazení je nutné staré chyby
+zkusit načíst znovu; z původní obecné chyby příčinu konkrétního UID nezjistíme.
+Zadavatel nemohl identifikovat odesílatele, protože chybový přehled ukazuje pouze
+UID. Příčinu jeho jednotlivých zpráv proto nepovažujeme za potvrzenou. Žádná nová
+migrace ani konfigurace, žádné nové SQL dotazy nebo N+1. Oficiální zdroj mail 0.5.2
+ověřen pro parsování data a charset handler; produkční schránka nebyla použita.
+
+Ověření opravy: před změnou nové reprodukční testy selhaly; po změně prošlo všech
+30 cílených testů MIME, IMAP, synchronizace a LiveView. Prošla kompilace s kontrolou
+varování, projektové formátování i whitespace. Celou sadu ponecháváme GitHub CI;
+výsledek ověří zadavatel.
+
+
+### Náhradní dekódování chybných UTF-8 sekvencí (2026-12-02)
+
+Po hlášení kategorie invalid_encoding doplněn druhý dekódovací pokus: pouze po
+selhání striktního kódování nahradí neplatné bajty znakem � a zachová platné UTF-8
+části. Nehádá Windows/ISO znakovou sadu a neobchází jiné chyby MIME. Uživatel vidí
+upozornění a může ověřit přesné znění v originálu. Malá aditivní migrace
+20261202180000_add_correspondence_encoding_repaired.exs přidává encoding_repaired,
+včetně false pro stávající zprávy. Žádné nové env proměnné ani SQL dotazy/N+1.
+
+Otisk opraveného obsahu zahrnuje původní neplatné bajty ve stabilních hlavičkách a
+těle, aby náhrada různých bajtů nesloučila odlišné zprávy. Transportní hlavičky do
+něj nevstupují. Otisky dříve platných zpráv se nemění. Chybné výskyty lze načíst
+znovu stávajícím tlačítkem; originál schránky ani uložená ruční rozhodnutí se nemění.
+
+Lokálně prošlo 27 cílených testů MIME, synchronizace a LiveView, včetně zachování
+platných českých znaků kolem neplatných/neúplných bajtů, inertního HTML, viditelného
+upozornění, idempotentního opakování a rozlišení různých poškozených obsahů. Nová
+migrace byla aplikována na izolované testovací DB. Prošla kompilace, formátování a
+whitespace; celou sadu ponecháváme CI. API :unicode.characters_to_binary ověřeno v
+oficiální dokumentaci OTP; produkční schránka nebyla použita.
+
+### Návrhy s ručním potvrzením a irelevance (2026-12-02)
+
+Na souhlas zadavatele doplněny čerstvě počítané návrhy podle přesné e-mailové adresy
+kontaktního hosta a data zprávy. Výchozí okno 180 dní před příjezdem až 30 dní po
+odjezdu je konfigurovatelné MAILBOX_MATCH_DAYS_BEFORE/AFTER. Pražské datum zprávy
+je nezávislé na dnešku a MAILBOX_IMPORT_SINCE. Směr určuje protistranu; vlastní
+známé adresy se vylučují. Domény, podobný předmět a text zprávy nejsou vodítkem.
+
+Návrhy zahrnují i dokončené pobyty s jasným označením; ruční vyhledávání zůstává
+omezené na upcoming/active. Zrušené či smazané rezervace a smazaní hosté se vylučují.
+Návrh nikdy sám nezaloží přiřazení; při potvrzení se znovu ověřuje dostupnost,
+e-mail i okno. Ruční rozhodnutí mají přednost, včetně odpojení a odmítnutí návrhů.
+Důvod potvrzení uchovává adresu a okno. Zámek zprávy brání přepsání mezitím provedené
+ruční změny. Zdroj zůstává manual; nové automatické pravidlo tím nevzniká.
+
+Zadavatel také požádal o možnost označit zprávu jako irelevantní. Tlačítko Nesouvisí
+s rezervacemi ji skryje z nepřiřazených i hledání a zůstane respektováno při importu.
+Obsah se nemaže, rezervace se touto akcí neodpojí. Přehled skrytých zpráv zatím není;
+explicitní kontextové ruční přiřazení může příznak zrušit.
+
+Přidané aditivní migrace: 20261202190000_index_correspondence_contact_email.exs
+(index lower(btrim(email))) a 20261202200000_add_correspondence_irrelevance.exs
+(příznak na rozhodnutí a constraint bránící současnému přiřazení a irelevanci).
+Zadavatel výslovně schválil řešení N+1: jeden hromadný dotaz na kandidáty až 20
+zpráv, s limitem 30 kandidátů na zprávu a plným počtem shod pro nejednoznačnost.
+Zprávy ani těla se pro návrhy nedotazují jednotlivě. Ochrana administrace se nemění.
+
+Ověření: 29 cílených testů návrhů, synchronizace a LiveView prošlo. Pokrytá je oběma
+směry správná protistrana, přesná adresa, nejednoznačnost a limit výsledků, obě
+hranice okna i pražská půlnoc, dokončené/zrušené/smazané pobyty, změna dat mezi
+návrhem a potvrzením, ochrana ručního rozhodnutí, odmítnutí a irelevance včetně
+nového otevření a opakovaného importu. Počet dotazů na návrhy je jeden pro 1 i 20
+zpráv. Nové migrace ověřeny na izolované DB; celou sadu ponecháváme GitHub CI.
+
+Následuje provozní ověření návrhů a zaznamenání chybných/nejasných shod. Teprve podle
+výsledků povolit jednoznačná automatická pravidla, přidat odpovědní hlavičky a
+ověřené kontakty/domény. OpenAI zůstává mimo tuto etapu.
+
+Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.
+Výsledek celé GitHub CI sady ověří zadavatel.
+
+### Zjednodušení kontroly návrhů (2026-12-02)
+
+Na požadavek zadavatele přesunuty návrhy do samostatného kompaktního seznamu nad
+ostatní poštu. Jediný pobyt se ukazuje přímo, více kandidátů má výběr s potvrzením
+teprve po volbě. Akce jsou ikony ✓ a × s přístupnými popisky; důvod je v nápovědě
+ⓘ. Předmět otevře skutečný text a ⋮ nabízí irelevanci. Odmítnutí vrací zprávu mezi
+ostatní nepřiřazené; přiřazení a ochrana ručních rozhodnutí se nemění. Zprávy se
+neduplikují v obou seznamech; jde o rozdělení aktuální stránky, nikoli nový globální
+filtr. Žádné nové SQL dotazy, migrace či env proměnné.
+
+Před pokračováním sloučen aktuální origin/main (c5c36b6, změny PR #175 a CI), bez
+konfliktů s korespondencí. Prošlo 9 cílených LiveView testů, včetně volby při více
+shodách, tooltipu, unikátních ID, čtení zprávy a ikonového potvrzení/odmítnutí.
+Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+
+### Doménové návrhy pro neveřejné adresy (2026-12-02)
+
+Na další výslovný požadavek zadavatele doménové návrhy nevyžadují předchozí ruční
+ověření školní domény. Pokud se shoduje celá doména protistrany a kontaktního hosta
+a nejde o známou veřejnou doménu, nabídne se slabší návrh s ručním potvrzením. Nejde
+o povolení automatického párování ani o ověření vlastnictví školy. Zůstává okno
+180/30 dní, omezení stavů a přednost ručních rozhodnutí i irelevance.
+
+Zdrojem je MIT snapshot microlinkhq/free-email-domains (dříve Kikobeats), commit
+975428090378f75be00c0643606d1c7f831d5762, 35 283 položek. Doplněny české běžné a
+legacy schránky, veřejné domény HEY a Infomaniaku, zoznam.sk a rezervované příklady.
+Celkem 35 300 domén. Primární zdroje Seznam/Economia/Tiscali/Infomaniak/HEY, licence,
+digest a aktualizační postup jsou přiložené v priv/correspondence. Síť se nepoužívá
+za běhu ani při migraci. Snapshot zůstává neměnný kvůli reprodukovatelnosti migrace.
+
+Migrace 20261202210000_add_correspondence_domain_suggestions.exs přidává lookup s
+UUID, unikátním indexem domény a časovými značkami, SQL normalizaci/klasifikaci a
+index domény hosta. Normalizace přijímá běžné ASCII/punycode DNS názvy, odmítá
+neplatné adresy, lokální hostitele a IP adresy. Veřejné subdomény se blokují,
+organizační domény se porovnávají přesně bez slučování rodičů. Vlastní domény
+aplikace se nepoužijí pro doménové návrhy; přesná adresa má stále přednost.
+
+Typ shody vstupuje do pořadí, tooltipu a uloženého důvodu potvrzení. Kandidát se
+při potvrzení znovu ověřuje i proti aktuální klasifikaci domén. Zachován schválený
+jeden hromadný SQL dotaz, limity 20×30 a plný počet shod; žádné dotazy v cyklu UI
+ani odesílání seznamu veřejných domén v každém požadavku. Žádné nové env proměnné.
+
+Ověření: 21 cílených testů návrhů a LiveView prošlo. Pokrytá shoda obou směrů a
+správné protistrany, priorita přesné adresy, veřejné české/globální/legacy domény,
+subdomény a podobné adresy, vlastní doména, chybné adresy a IP, ruční potvrzení,
+nová klasifikace mezi návrhem a potvrzením a jeden dotaz pro 1 i 20 doménových zpráv.
+Migrace včetně down/up ověřena na izolované DB; produkční schránka nebyla použita.
+Celou sadu ponecháváme GitHub CI; výsledek ověří zadavatel.
+
+Prošla také kompilace s kontrolou varování, projektové formátování a whitespace.
+
+
+### Doplnění dalších kroků do plánu (02.12. 2026)
+
+Na požadavek zadavatele doplněny tři navazující etapy v požadovaném pořadí, včetně
+podmínek dokončení: vstupy do pošty a nepřečtené, moderní konverzační vlákna a
+vytvoření rezervace ze zprávy/vlákna s volitelnou AI. Před první etapou zůstává k
+potvrzení význam přečtenosti (lokální společná administrace versus IMAP Seen)
+a počáteční stav historického importu. Jde pouze o aktualizaci plánu; nové funkce,
+migrace ani konfigurace se tímto commitem neimplementují. Lokální testy nebyly
+spuštěny, protože se měnila jen dokumentace; výsledek CI ověří zadavatel.
