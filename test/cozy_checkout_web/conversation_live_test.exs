@@ -75,6 +75,30 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     assert has_element?(view, "#thread-#{Repo.get!(Message, other.id).conversation_id}")
   end
 
+  test "mail without reply headers appears as one subject conversation", %{conn: conn} do
+    messages =
+      for subject <- ["Pobyt školy", "Re: Fwd: POBYT ŠKOLY"] do
+        {:ok, message} =
+          Correspondence.create_message(%{
+            direction: "incoming",
+            sent_at: ~U[2026-12-02 12:00:00.000000Z],
+            sender: %{"address" => "school@example.com"},
+            recipients: [%{"address" => "house@example.com"}],
+            subject: subject,
+            text_body: "School request"
+          })
+
+        message
+      end
+
+    [root, reply] = messages
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 2")
+    view |> element("#thread-#{root.conversation_id} button") |> render_click()
+    assert has_element?(view, "#message-#{root.id}")
+    assert has_element?(view, "#message-#{reply.id}")
+  end
+
   test "PIN protects conversation view and no body mutation is available anonymously", %{
     conn: conn
   } do

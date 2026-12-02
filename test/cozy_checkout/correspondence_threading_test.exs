@@ -18,7 +18,7 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
              ThreadHeaders.message_id("<abc@school.cz>")
   end
 
-  test "late parents join replies, References link chains and same subjects stay separate" do
+  test "late parents join replies and References link chains" do
     reply = mail("reply@school", ["parent@school"])
     sibling = mail("sibling@school", [], ["parent@school"])
     separate = mail("unrelated@school")
@@ -70,6 +70,164 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
     assert {:ok, _} = Correspondence.mark_irrelevant(reply.id)
     assert Conversations.list(:all).entries |> hd() |> Map.fetch!(:total) == 1
     assert Repo.get!(Message, reply.id).unread
+  end
+
+  test "subject normalization handles repeated localized prefixes, whitespace and empty subjects" do
+    for {subject, expected} <- [
+          {" RE: Fwd: AW: Odp: Př: Re[2]:  Škola   v přírodě ", "škola v přírodě"},
+          {"Re:\r\n\tRezervace", "rezervace"},
+          {"  [Škola] Re: pobyt  ", "[škola] re: pobyt"},
+          {"Re: Fwd:", nil},
+          {"", nil},
+          {nil, nil},
+          {String.duplicate("x", 513), nil}
+        ] do
+      assert %{rows: [[^expected]]} =
+               Repo.query!("SELECT correspondence_thread_subject($1)", [subject])
+    end
+  end
+
+  test "subject fallback groups incoming and sent mail with missing headers and distinct IDs" do
+    root = subject_mail(%{subject: "Škola v přírodě"})
+
+    sent =
+      subject_mail(%{
+        direction: "outgoing",
+        sender: %{"address" => "house@example.com"},
+        recipients: [%{"address" => " SCHOOL@example.com "}, %{"address" => "other@example.com"}],
+        subject: "RE: Fwd: ŠKOLA   V PŘÍRODĚ",
+        normalized_message_id: "sent@house",
+        thread_headers_loaded: true
+      })
+
+    forwarded = subject_mail(%{subject: "WG: Škola v přírodě"})
+    assert conversation(root) == conversation(sent)
+    assert conversation(root) == conversation(forwarded)
+    assert [%{total: 3}] = Conversations.list(:all).entries
+  end
+
+  test "subject fallback keeps different contacts, empty subjects and distant messages separate" do
+    root = subject_mail(%{})
+
+    stranger = subject_mail(%{sender: %{"address" => "stranger@example.com"}})
+    distant = subject_mail(%{sent_at: ~U[2027-01-03 12:00:00.000000Z]})
+    blank = subject_mail(%{subject: ""})
+    prefix_only = subject_mail(%{subject: "Re: "})
+    different = subject_mail(%{subject: "Different request"})
+
+    assert [root, stranger, distant, blank, prefix_only, different]
+           |> Enum.map(&conversation/1)
+           |> Enum.uniq()
+           |> length() == 6
+
+    linked =
+      subject_mail(%{
+        normalized_message_id: "technical@school",
+        subject: "New subject",
+        thread_headers_loaded: true
+      })
+
+    reply =
+      subject_mail(%{
+        subject: "Changed subject again",
+        sent_at: ~U[2027-03-03 12:00:00.000000Z],
+        in_reply_to: ["technical@school"],
+        thread_headers_loaded: true
+      })
+
+    assert conversation(linked) == conversation(reply)
+  end
+
+  test "subject fallback respects manual splits and never uses ambiguous identifiers" do
+    root = subject_mail(%{normalized_message_id: "collision@school"})
+    reply = subject_mail(%{})
+    assert conversation(root) == conversation(reply)
+    assert {:ok, split} = Threading.split(reply.id, conversation(root))
+    later = subject_mail(%{})
+    refute conversation(later) in [conversation(root), split]
+
+    first = subject_mail(%{subject: "Collision", normalized_message_id: "duplicate@school"})
+    duplicate = subject_mail(%{subject: "Collision", normalized_message_id: "duplicate@school"})
+
+    ambiguous =
+      subject_mail(%{subject: "Re: Collision", in_reply_to: ["duplicate@school"]})
+
+    assert [first, duplicate, ambiguous] |> Enum.map(&conversation/1) |> Enum.uniq() |> length() ==
+             3
+  end
+
+  test "historical regrouping joins whole connected conversations and preserves manual repairs" do
+    first = subject_mail(%{})
+    second = subject_mail(%{subject: "Re: Reservation"})
+    third = subject_mail(%{subject: "Fwd: Reservation", sent_at: ~U[2026-12-31 12:00:00.000000Z]})
+    fourth = subject_mail(%{sent_at: ~U[2027-01-29 12:00:00.000000Z]})
+    stranger = subject_mail(%{sender: %{"address" => "stranger@example.com"}})
+    manual = subject_mail(%{})
+
+    # Recreate the singleton conversations left by the original migration.
+    for message <- [first, second, third, fourth, stranger, manual] do
+      c = Repo.insert!(%CozyCheckout.Correspondence.Conversation{})
+      Repo.update!(Ecto.Changeset.change(message, conversation_id: c.id))
+    end
+
+    assert {:ok, manual_id} = Threading.split(manual.id, conversation(manual))
+    Correspondence.set_unread(second.id, :all, true)
+    Correspondence.assign_message(second.id, nil, "Preserve assignment")
+    before = Repo.get!(Message, second.id)
+    Repo.query!("SELECT correspondence_regroup_subjects()")
+
+    assert Enum.map([first, second, third, fourth], &conversation/1) |> Enum.uniq() |> length() ==
+             1
+
+    refute conversation(stranger) == conversation(first)
+    assert conversation(manual) == manual_id
+    after_regroup = Repo.get!(Message, second.id)
+    assert after_regroup.unread
+
+    for field <- [:subject, :text_body, :sender, :recipients, :thread_headers_loaded, :sent_at] do
+      assert Map.fetch!(before, field) == Map.fetch!(after_regroup, field)
+    end
+
+    assert Repo.get_by!(CozyCheckout.Correspondence.Assignment, message_id: second.id).reason ==
+             "Preserve assignment"
+
+    # Re-running the bulk operation is safe in the same transaction, too.
+    Repo.query!("SELECT correspondence_regroup_subjects()")
+    assert conversation(manual) == manual_id
+  end
+
+  test "historical subject merges preserve workflow priority and reminders" do
+    early = DateTime.add(DateTime.utc_now(), 3600, :second)
+    later = DateTime.add(early, 3600, :second)
+
+    for {states, expected_state, expected_reminder} <- [
+          {[{"needs_reply", early}, {"waiting_guest", later}], "needs_reply", early},
+          {[{"needs_reply", nil}, {"waiting_guest", later}], "needs_reply", nil},
+          {[{"done", nil}, {"waiting_guest", later}], "waiting_guest", later},
+          {[{"done", nil}, {"done", nil}], "done", nil}
+        ] do
+      subject = Ecto.UUID.generate()
+
+      messages =
+        for {state, reminder} <- states do
+          message = subject_mail(%{subject: subject})
+
+          c =
+            Repo.insert!(%CozyCheckout.Correspondence.Conversation{
+              work_state: state,
+              remind_at: reminder
+            })
+
+          Repo.update!(Ecto.Changeset.change(message, conversation_id: c.id))
+        end
+
+      Repo.query!("SELECT correspondence_regroup_subjects()")
+      assert Enum.map(messages, &conversation/1) |> Enum.uniq() |> length() == 1
+      merged = Repo.get!(CozyCheckout.Correspondence.Conversation, conversation(hd(messages)))
+      assert merged.work_state == expected_state
+      assert merged.remind_at == expected_reminder
+      assert merged.work_source == "thread_merge"
+    end
   end
 
   test "summaries and metadata use fixed query budgets and database pagination" do
@@ -148,7 +306,7 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
         sent_at: ~U[2026-12-02 12:00:00.000000Z],
         sender: %{"address" => "school@example.com"},
         recipients: [%{"address" => "house@example.com"}],
-        subject: "Same subject",
+        subject: "Same subject #{String.replace(id, "@", " ")}",
         text_body: body,
         normalized_message_id: id,
         in_reply_to: reply,
@@ -160,6 +318,25 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
   end
 
   defp conversation(message), do: Repo.get!(Message, message.id).conversation_id
+
+  defp subject_mail(attrs) do
+    {:ok, message} =
+      Correspondence.create_message(
+        Map.merge(
+          %{
+            direction: "incoming",
+            sent_at: ~U[2026-12-02 12:00:00.000000Z],
+            sender: %{"address" => "school@example.com"},
+            recipients: [%{"address" => "house@example.com"}],
+            subject: "Reservation",
+            text_body: "Visible body"
+          },
+          attrs
+        )
+      )
+
+    message
+  end
 
   defp query_count(fun) do
     key = {__MODULE__, make_ref()}

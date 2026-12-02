@@ -1,5 +1,5 @@
 defmodule CozyCheckout.Correspondence.Threading do
-  @moduledoc "Conservative header-based grouping, serialized with explicit manual repairs."
+  @moduledoc "Header and subject grouping, serialized with explicit manual repairs."
   import Ecto.Query
   alias CozyCheckout.Repo
   alias CozyCheckout.Correspondence.{Conversation, Message}
@@ -99,14 +99,21 @@ defmodule CozyCheckout.Correspondence.Threading do
 
     # A colliding Message-ID stays standalone even when it carries copied References.
     unless duplicate? do
-      ids = [message.conversation_id, parent | children] |> Enum.reject(&is_nil/1) |> Enum.uniq()
+      ambiguous_reference? = Enum.any?(parents, fn {_, ids} -> length(ids) > 1 end)
+      subjects = if ambiguous_reference?, do: [], else: subject_conversations(message)
+
+      ids =
+        [message.conversation_id, parent | children ++ subjects]
+        |> Enum.reject(&is_nil/1)
+        |> Enum.uniq()
+
       conversations = Repo.all(from c in Conversation, where: c.id in ^ids)
       manual = Enum.filter(conversations, & &1.manual)
 
       if length(manual) <= 1 do
         target =
           if manual == [],
-            do: parent || List.first(children) || message.conversation_id,
+            do: parent || List.first(children) || List.first(subjects) || message.conversation_id,
             else: hd(manual).id
 
         if Enum.any?(ids, &(&1 != target)),
@@ -118,6 +125,52 @@ defmodule CozyCheckout.Correspondence.Threading do
         )
       end
     end
+  end
+
+  defp subject_conversations(message) do
+    Repo.all(
+      from m in Message,
+        join: current in Message,
+        on: current.id == ^message.id,
+        join: c in Conversation,
+        on: c.id == m.conversation_id and not c.manual,
+        where: m.id != current.id,
+        where:
+          fragment("correspondence_thread_subject(?)", m.subject) ==
+            fragment("correspondence_thread_subject(?)", current.subject),
+        where:
+          fragment(
+            "correspondence_thread_contacts(?, ?, ?) && correspondence_thread_contacts(?, ?, ?)",
+            m.direction,
+            m.sender,
+            m.recipients,
+            current.direction,
+            current.sender,
+            current.recipients
+          ),
+        where:
+          fragment(
+            "? BETWEEN ? - interval '30 days' AND ? + interval '30 days'",
+            m.sent_at,
+            current.sent_at,
+            current.sent_at
+          ),
+        where:
+          fragment(
+            "NOT EXISTS (SELECT 1 FROM correspondence_messages d WHERE d.normalized_message_id = ? AND d.id <> ?)",
+            m.normalized_message_id,
+            m.id
+          ),
+        where:
+          fragment(
+            "NOT EXISTS (SELECT 1 FROM correspondence_messages d WHERE d.normalized_message_id = ANY(? || ?) GROUP BY d.normalized_message_id HAVING count(*) > 1)",
+            m.in_reply_to,
+            m.reference_ids
+          ),
+        distinct: true,
+        order_by: m.conversation_id,
+        select: m.conversation_id
+    )
   end
 
   def split(message_id, expected_conversation) do

@@ -153,7 +153,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <details class="my-2">
             <summary class="cursor-pointer">Doplnit vlákna starší pošty</summary>
             <p>
-              Nejvýše 20 zpráv na složku a spuštění. Čte pouze výskyty v aktuální generaci schránky, ověří shodu obsahu a doplní hlavičky. Obsah, přiřazení, irelevance a přečtenost se nemění. Nedostupné zprávy zůstanou samostatné; chyby se přeskočí do výslovného opakování. Pro další dávku spusťte znovu.
+              Zprávy se seskupují i podle předmětu a kontaktu. Doplnění hlaviček může propojit další odpovědi: nejvýše 20 zpráv na složku a spuštění. Čte pouze výskyty v aktuální generaci schránky a ověří shodu obsahu. Obsah, přiřazení, irelevance a přečtenost se nemění. Chyby se přeskočí do výslovného opakování. Pro další dávku spusťte znovu.
             </p>
             <button type="button" phx-click="backfill-headers" class="btn btn-sm">Doplnit hlavičky starší pošty</button>
             <button type="button" phx-click="retry-headers" class="btn btn-sm">Zkusit nedostupné hlavičky znovu</button>
