@@ -118,8 +118,12 @@
                 class="pos-product-tile bg-white rounded-xl shadow-md hover:shadow-xl transition-all duration-200 p-4 border-2 border-transparent hover:border-tertiary-500"
               >
                 <div class="flex items-center gap-4 mb-3">
+                  <.product_illustration
+                    product={shortcut.product}
+                    id={"shortcut-image-#{shortcut.id}"}
+                  />
                   <div class="flex-1 min-w-0">
-                    <h3 class="pos-product-name text-base font-bold text-slate-900 mb-1 truncate">
+                    <h3 class="pos-product-name text-base font-bold text-slate-900 mb-1 whitespace-normal break-words">
                       {shortcut.product.name}
                     </h3>
                     <p
@@ -206,8 +210,9 @@
                 class="pos-product-tile bg-white rounded-xl shadow-md hover:shadow-xl transition-all duration-200 p-4 border-2 border-transparent hover:border-tertiary-500"
               >
                 <div class="flex items-center gap-4 mb-3">
+                  <.product_illustration product={product} id={"product-image-#{product.id}"} />
                   <div class="flex-1 min-w-0">
-                    <h3 class="pos-product-name text-base font-bold text-slate-900 mb-1 truncate">
+                    <h3 class="pos-product-name text-base font-bold text-slate-900 mb-1 whitespace-normal break-words">
                       {product.name}
                     </h3>
                     <%= if product.pricing_info do %>

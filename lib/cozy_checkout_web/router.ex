@@ -31,6 +31,7 @@ defmodule CozyCheckoutWeb.Router do
   scope "/", CozyCheckoutWeb do
     pipe_through :browser
 
+    get "/product-images/:id/:version/:kind", ProductImageController, :show
     live "/", PosLive.GuestSelection
   end
 
@@ -46,6 +47,10 @@ defmodule CozyCheckoutWeb.Router do
   # Admin section - CRUD interfaces for managing the system
   scope "/admin", CozyCheckoutWeb do
     pipe_through [:browser, :admin_auth]
+
+    get "/product-images/:id/:version/:kind", ProductImageController, :admin
+    get "/product-cards", ProductCardController, :show
+    get "/products/:id/card/:format", ProductCardController, :show
 
     get "/incoming-documents/:id/original", IncomingDocumentController, :show
     get "/incoming-documents/:id/draft.xml", IncomingDocumentController, :xml
@@ -95,6 +100,7 @@ defmodule CozyCheckoutWeb.Router do
       live "/products", ProductLive.Index, :index
       live "/products/new", ProductLive.Index, :new
       live "/products/:id/edit", ProductLive.Index, :edit
+      live "/products/:id/image", ProductLive.Image
       live "/pos-shortcuts", PosShortcutLive.Index, :index
       live "/pos-shortcuts/new", PosShortcutLive.Index, :new
       live "/pos-shortcuts/:id/edit", PosShortcutLive.Index, :edit

@@ -83,11 +83,13 @@ config :cozy_checkout, Oban,
     incoming_extraction: 2,
     kitchen_prices: 1,
     economics_sync: 1,
+    product_images: 1,
     adventure: 1
   ],
   plugins: [
     {Oban.Plugins.Cron,
      crontab: [
+       {"* * * * *", CozyCheckout.ProductImages.ReconcileWorker},
        {"* * * * *", CozyCheckout.Workers.AbraPdfScanWorker},
        {"* * * * *", CozyCheckout.Workers.IncomingBatchReconcileWorker},
        {"* * * * *", CozyCheckout.KitchenCosts.PriceImportReconcileWorker},

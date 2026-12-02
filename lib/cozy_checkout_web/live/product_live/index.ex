@@ -1,14 +1,17 @@
 defmodule CozyCheckoutWeb.ProductLive.Index do
   use CozyCheckoutWeb, :live_view
 
-  alias CozyCheckout.Catalog
+  alias CozyCheckout.{Catalog, ProductImages}
   alias CozyCheckout.Catalog.Product
 
   import CozyCheckoutWeb.FlopComponents
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket}
+    if connected?(socket), do: Process.send_after(self(), :image_progress, 3000)
+
+    {:ok,
+     assign(socket, selected: MapSet.new(), missing_confirmation: nil, generation_states: %{})}
   end
 
   @impl true
@@ -18,7 +21,7 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
         "filters" => %{"1" => %{"field" => "active", "op" => "==", "value" => "true"}}
       }
 
-      {:noreply, push_patch(socket, to: ~p"/admin/products?#{default_params}")}
+      {:noreply, push_patch(socket, to: ~p"/admin/products?#{Map.merge(params, default_params)}")}
     else
       # Normalize params: convert indexed maps to arrays for Flop
       normalized_params = normalize_flop_params(params)
@@ -37,6 +40,12 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
             |> assign(:meta, meta)
             |> assign(:current_params, params)
         end
+
+      socket =
+        socket
+        |> assign(:selected, MapSet.new())
+        |> assign(:missing_confirmation, nil)
+        |> image_states()
 
       {:noreply, apply_action(socket, socket.assigns.live_action, params)}
     end
@@ -82,7 +91,82 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
      )}
   end
 
+  def handle_info(:image_progress, socket) do
+    Process.send_after(self(), :image_progress, 3000)
+
+    {:noreply,
+     if(Map.has_key?(socket.assigns, :products), do: reload_images(socket), else: socket)}
+  end
+
+  defp reload_images(socket) do
+    ids = Enum.map(socket.assigns.products, & &1.id)
+    # Refresh the export fingerprint as well as media, without changing page selection.
+    current = Catalog.list_products_by_ids(ids) |> Map.new(&{&1.id, &1})
+
+    products =
+      Enum.flat_map(socket.assigns.products, fn p ->
+        case current[p.id] do
+          nil -> []
+          fresh -> [fresh]
+        end
+      end)
+
+    selected = MapSet.intersection(socket.assigns.selected, MapSet.new(Map.keys(current)))
+    socket |> assign(products: products, selected: selected) |> image_states()
+  end
+
+  defp image_states(socket) do
+    ids = Enum.map(socket.assigns.products, & &1.id)
+    assign(socket, :generation_states, ProductImages.generation_states(ids))
+  end
+
   @impl true
+  def handle_event("select-image-product", %{"id" => id}, socket) do
+    if Enum.any?(socket.assigns.products, &(&1.id == id)) do
+      selected = socket.assigns.selected
+
+      cond do
+        MapSet.member?(selected, id) ->
+          {:noreply,
+           assign(socket, selected: MapSet.delete(selected, id), missing_confirmation: nil)}
+
+        MapSet.size(selected) >= 40 ->
+          {:noreply, put_flash(socket, :error, "Vyberte nejvýše 40 produktů pro jednu dávku.")}
+
+        true ->
+          {:noreply,
+           assign(socket, selected: MapSet.put(selected, id), missing_confirmation: nil)}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("prepare-missing-images", _, socket) do
+    ids = socket.assigns.selected |> MapSet.to_list() |> ProductImages.missing_candidates()
+    {:noreply, assign(socket, :missing_confirmation, ids)}
+  end
+
+  def handle_event("confirm-missing-images", _, socket) do
+    case socket.assigns.missing_confirmation do
+      ids when is_list(ids) and length(ids) in 1..40 ->
+        results = ProductImages.enqueue_missing(ids)
+        count = Enum.count(results, fn {_, result} -> match?({:ok, _}, result) end)
+
+        {:noreply,
+         socket
+         |> assign(:missing_confirmation, nil)
+         |> put_flash(
+           :info,
+           "Zařazeno #{count} obrázků. Hotové a běžící přeskočeny; AI musí být zapnuté."
+         )
+         |> reload_images()}
+
+      _ ->
+        {:noreply, assign(socket, :missing_confirmation, nil)}
+    end
+  end
+
   def handle_event("toggle_active", %{"id" => id}, socket) do
     product = Catalog.get_product!(id)
     {:ok, _} = Catalog.update_product(product, %{active: !product.active})
@@ -166,7 +250,8 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
       "filters" => filters,
       "page" => params["page"],
       "page_size" => params["page_size"],
-      "product_name" => params["product_name"]
+      "product_name" => params["product_name"],
+      "without_image" => params["without_image"]
     }
     |> Enum.reject(fn {_k, v} -> is_nil(v) || v == %{} || v == "" end)
     |> Map.new()
@@ -206,6 +291,15 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
             />
           </:filter>
           <:filter>
+            <.input
+              type="select"
+              name="without_image"
+              label="Obrázek"
+              options={[{"Všechny", ""}, {"Bez obrázku", "true"}]}
+              value={Map.get(@meta.params, "without_image", "")}
+            />
+          </:filter>
+          <:filter>
             <input type="hidden" name="filters[0][field]" value="category_id" />
             <input type="hidden" name="filters[0][op]" value="==" />
             <.input
@@ -232,6 +326,39 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
             />
           </:filter>
         </.filter_form>
+        <div class="p-4 space-y-3 border-y border-secondary-200" id="product-image-bulk">
+          <p>
+            Vybráno: {MapSet.size(@selected)}. Výběr platí pro tuto stránku; změna stránky nebo filtru jej vymaže. Nejvýše 40 produktů na export.
+          </p>
+          <div class="flex flex-wrap gap-4">
+            <.button
+              id="prepare-missing-images"
+              phx-click="prepare-missing-images"
+              disabled={MapSet.size(@selected) == 0}
+            >Vygenerovat chybějící obrázky vybraným produktům</.button>
+            <.link
+              :if={MapSet.size(@selected) > 0}
+              href={~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), format: "preview"}}"}
+              target="_blank"
+            >Náhled výběru</.link>
+            <.link
+              :if={MapSet.size(@selected) > 0}
+              href={~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), per_page: 4}}"}
+            >PDF · 4 na A4</.link>
+            <.link
+              :if={MapSet.size(@selected) > 0}
+              href={~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), per_page: 2}}"}
+            >PDF · 2 na A4</.link>
+          </div>
+          <div :if={@missing_confirmation != nil} id="missing-image-confirmation" role="status">
+            <p>
+              Skutečně chybějící obrázky bez běžícího požadavku: {length(@missing_confirmation)}. Generování může být zpoplatněno.
+            </p>
+            <.button phx-click="confirm-missing-images" disabled={@missing_confirmation == []}>Potvrdit generování {length(
+              @missing_confirmation
+            )} obrázků</.button>
+          </div>
+        </div>
         <!-- Table -->
         <div class="overflow-x-auto">
           <table class="min-w-full divide-y divide-gray-200">
@@ -273,7 +400,38 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
               <% else %>
                 <tr :for={product <- @products} class="hover:bg-secondary-50">
                   <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-primary-500">
-                    {product.name}
+                    <div class="flex items-center gap-3">
+                      <input
+                        type="checkbox"
+                        aria-label={"Vybrat #{product.name}"}
+                        checked={MapSet.member?(@selected, product.id)}
+                        phx-click="select-image-product"
+                        phx-value-id={product.id}
+                      />
+                      <img
+                        :if={product.image}
+                        src={
+                          ~p"/admin/product-images/#{product.id}/#{product.image.version}/thumbnail"
+                        }
+                        alt=""
+                        class="w-12 h-12 object-contain"
+                        loading="lazy"
+                      />
+                      <div>
+                        {product.name}
+                        <.link
+                          navigate={~p"/admin/products/#{product.id}/image"}
+                          class="block text-sm link"
+                        >Obrázek a kartička</.link>
+                        <span :if={@generation_states[product.id]} class="block text-xs">{CozyCheckoutWeb.ProductLive.Image.state_label(
+                          @generation_states[product.id]
+                        )}</span>
+                        <span
+                          :if={ProductImages.reprint?(product, product.image)}
+                          class="block text-xs text-amber-800"
+                        >Změněno od posledního exportu — přetisknout</span>
+                      </div>
+                    </div>
                   </td>
                   <td class="px-6 py-4 whitespace-nowrap text-sm text-primary-400">
                     {product.category && product.category.name}

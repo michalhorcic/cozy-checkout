@@ -234,3 +234,10 @@ config :cozy_checkout, :kitchen_price_imports,
   enabled: System.get_env("KITCHEN_PRICE_IMPORTS_ENABLED", "false") == "true",
   openai_api_key: System.get_env("OPENAI_API_KEY"),
   openai_model: System.get_env("KITCHEN_PRICES_OPENAI_MODEL")
+
+# Image generation is opt-in. Upload, stored media and printing do not need OpenAI.
+config :cozy_checkout, :product_images,
+  enabled: System.get_env("PRODUCT_IMAGES_ENABLED", "false") == "true",
+  api_key: System.get_env("OPENAI_API_KEY"),
+  model: System.get_env("PRODUCT_IMAGES_OPENAI_MODEL", "gpt-image-1.5"),
+  quality: System.get_env("PRODUCT_IMAGES_OPENAI_QUALITY", "medium")
