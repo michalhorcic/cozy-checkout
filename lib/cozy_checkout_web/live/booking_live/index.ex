@@ -13,7 +13,10 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, catering_errors: %{}, bank_booking: nil)}
+    {:ok,
+     socket
+     |> assign(catering_errors: %{}, bank_booking: nil, mail_booking_counts: %{})
+     |> CozyCheckoutWeb.MailOverview.mount()}
   end
 
   # Apply default filter to show only current and future bookings
@@ -73,6 +76,13 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
           |> assign(:meta, meta)
           |> assign(:current_params, params)
       end
+
+    socket =
+      assign(
+        socket,
+        :mail_booking_counts,
+        CozyCheckout.Correspondence.unread_counts(Enum.map(socket.assigns.bookings, & &1.id))
+      )
 
     {:noreply, apply_action(socket, socket.assigns.live_action, params)}
   end
@@ -266,6 +276,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
       main_class="px-4 py-6 sm:px-6"
       content_class="w-full"
     >
+      <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
       <div :if={@live_action not in [:new, :edit]} id="bookings-page" class="mx-auto w-full">
         <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -673,6 +684,15 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
                       </div>
                       <div class="space-y-1.5">
                         <.billing_summary booking={booking} summary={booking.billing_summary} />
+                        <.link
+                          navigate={build_path_with_params(~p"/admin/bookings/#{booking.id}", Map.put(@current_params, "communication", "true")) <> "#booking-email-history"}
+                          class="link block"
+                        >Komunikace
+                        <span class="badge" title="Nepřečtené příchozí zprávy">{Map.get(
+                          @mail_booking_counts,
+                          booking.id,
+                          0
+                        )}</span></.link>
                         <.communication_summary booking={booking} summary={booking.communications} />
                         <button
                           :if={MapSet.member?(@pending_bank_bookings, booking.id)}

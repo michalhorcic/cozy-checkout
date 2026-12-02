@@ -52,6 +52,39 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
   defp restore(key, nil), do: Application.delete_env(:cozy_checkout, key)
   defp restore(key, value), do: Application.put_env(:cozy_checkout, key, value)
 
+  test "activation cutoff uses INTERNALDATE and reimport preserves local read state", %{
+    opts: opts
+  } do
+    Repo.query!("UPDATE correspondence_read_activation SET activated_at = $1 WHERE id = 1", [
+      ~N[2026-12-02 10:00:00]
+    ])
+
+    historic = %{entry(1, "Historie") | internal_date: ~U[2026-12-02 09:59:59Z]}
+    recent = %{entry(2, "Nová") | internal_date: ~U[2026-12-02 10:00:00Z]}
+    batch([historic, recent], 2)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    messages = Repo.all(Message)
+    old = Enum.find(messages, &(&1.text_body == "Historie"))
+    new = Enum.find(messages, &(&1.text_body == "Nová"))
+    refute old.unread
+    assert new.unread
+    assert Correspondence.mail_counts().unread == 1
+    assert {:ok, _} = Correspondence.set_unread(new.id, nil, false)
+    assert {:ok, :done} = Sync.run(opts, "Sent", "outgoing")
+    Process.put(:validity, 2)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    refute Repo.get!(Message, new.id).unread
+    assert Repo.aggregate(Message, :count) == 2
+    assert Correspondence.mail_counts().unread == 0
+    assert {:ok, _} = Correspondence.set_unread(new.id, nil, true)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    assert Repo.get!(Message, new.id).unread
+    older = %{entry(3, "Dodatečná historie") | internal_date: ~U[2026-01-01 10:00:00Z]}
+    batch([older], 3)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    refute Repo.get_by!(Message, text_body: "Dodatečná historie").unread
+  end
+
   test "idempotent import, copies, UIDVALIDITY reset and Message-ID collisions", %{opts: opts} do
     batch([entry(1, "První")], 1)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")

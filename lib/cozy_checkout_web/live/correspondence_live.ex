@@ -4,16 +4,22 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    status = Sync.status()
-    if connected?(socket) and status.enabled, do: Process.send_after(self(), :refresh_sync, 3_000)
-    {:ok, socket |> assign(:page_title, "Nepřiřazené zprávy") |> assign(:sync_status, status)}
+    {:ok,
+     socket |> assign(:page_title, "Nepřiřazené zprávy") |> CozyCheckoutWeb.MailOverview.mount()}
+  end
+
+  @impl true
+  def handle_params(params, _, socket) do
+    {:noreply,
+     assign(socket,
+       scope: if(params["scope"] == "all", do: :all, else: nil),
+       unread_only: params["unread"] == "true"
+     )}
   end
 
   @impl true
   def handle_info(:refresh_sync, socket) do
-    status = Sync.status()
-    if status.enabled, do: Process.send_after(self(), :refresh_sync, 3_000)
-    {:noreply, assign(socket, :sync_status, status)}
+    {:noreply, CozyCheckoutWeb.MailOverview.refresh(socket)}
   end
 
   @impl true
@@ -28,11 +34,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
     {:noreply,
      socket
      |> put_flash(:info, message)
-     |> assign(:sync_status, Sync.status())}
+     |> CozyCheckoutWeb.MailOverview.refresh()}
   end
 
   def handle_event("refresh-status", _, socket),
-    do: {:noreply, assign(socket, :sync_status, Sync.status())}
+    do: {:noreply, CozyCheckoutWeb.MailOverview.refresh(socket)}
 
   def handle_event("retry-message", %{"id" => id}, socket) do
     case Sync.retry(id) do
@@ -63,17 +69,28 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash}>
-      <h1 class="text-2xl font-bold">Nepřiřazené zprávy</h1>
+      <h1 class="text-2xl font-bold">{if @scope == :all, do: "Pošta", else: "Nepřiřazené zprávy"}</h1>
+      <CozyCheckoutWeb.MailOverview.overview
+        counts={@mail_counts}
+        status={@mail_sync}
+        quick_sync={false}
+      />
+      <.link
+        patch={
+          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only}}"
+        }
+        class="link"
+      >{if @unread_only, do: "Zobrazit i přečtené", else: "Jen nepřečtené"}</.link>
       <.link navigate={~p"/admin/bookings"} class="link">Rezervace</.link>
       <section id="mailbox-sync-status" class="rounded-lg border p-4 my-4 space-y-2">
         <h2 class="font-semibold">Synchronizace schránky</h2>
-        <p :if={!@sync_status.enabled}>Synchronizace není nakonfigurovaná nebo je vypnutá.</p>
-        <div :if={@sync_status.enabled}>
-          <p>Počátek historie: {Calendar.strftime(@sync_status.since, "%d.%m. %Y")}</p>
-          <p :if={@sync_status.mailboxes == []}>První import čeká na spuštění.</p>
+        <p :if={!@mail_sync.enabled}>Synchronizace není nakonfigurovaná nebo je vypnutá.</p>
+        <div :if={@mail_sync.enabled}>
+          <p>Počátek historie: {Calendar.strftime(@mail_sync.since, "%d.%m. %Y")}</p>
+          <p :if={@mail_sync.mailboxes == []}>První import čeká na spuštění.</p>
           <p>Průběh i nové zprávy se obnovují automaticky každé 3 sekundy.</p>
           <div
-            :for={mailbox <- @sync_status.mailboxes}
+            :for={mailbox <- @mail_sync.mailboxes}
             data-folder={mailbox.folder}
             data-state={mailbox.activity}
             class="rounded border p-3 my-2"
@@ -114,9 +131,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <p>
             Počty se aktualizují po uložení každé dávky. Celkový počet zbývajících zpráv zatím není známý.
           </p>
-          <div :if={@sync_status.errors != []}>
+          <div :if={@mail_sync.errors != []}>
             <h3 class="font-semibold">Chyby zpráv (nejvýše 30 posledních)</h3>
-            <p :for={error <- @sync_status.errors}>
+            <p :for={error <- @mail_sync.errors}>
               {error.folder} · UID {error.uid} · {error_label(error.category)}
               <button
                 type="button"
@@ -131,12 +148,14 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       <.live_component
         module={CozyCheckoutWeb.CorrespondenceComponent}
         id="unassigned-messages"
-        booking_id={nil}
+        booking_id={@scope}
+        unread_only={@unread_only}
         refresh_token={
-          Enum.map(
-            @sync_status.mailboxes,
-            &{&1.folder, &1.last_success_at, &1.imported_count, &1.error_count}
-          )
+          {@mail_refresh,
+           Enum.map(
+             @mail_sync.mailboxes,
+             &{&1.folder, &1.last_success_at, &1.imported_count, &1.error_count}
+           )}
         }
       />
     </Layouts.app>

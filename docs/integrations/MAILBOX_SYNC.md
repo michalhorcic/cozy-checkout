@@ -256,3 +256,40 @@ samostatné síťové či databázové dotazy pro každou zprávu nebo doménu. 
 proměnných. Seznam je verzovaný snapshot, nikoli síťová závislost za běhu či při
 nasazení. Licence, digest, zdroje českých doplňků a postup aktualizace jsou v
 [priv/correspondence/README.md](../../priv/correspondence/README.md).
+
+
+## Lokální nepřečtenost a rychlý vstup do pošty
+
+Migrace `20261202220000_add_local_mail_read_state.exs` zavádí přečtenost sdílenou
+celou obsluhou za admin PINem. Nemá vazbu na serverový IMAP `\Seen`; čtení ani
+explicitní označení zprávy v aplikaci nemění schránku nebo její příznaky.
+
+Migrace uloží jednorázový okamžik aktivace. Dosud uložené zprávy jsou přečtené.
+Nově importované příchozí zprávy s INTERNALDATE od tohoto okamžiku včetně jsou
+nepřečtené; starší historie je přečtená i při dodatečném rozšíření importu.
+Při chybějícím INTERNALDATE se použije uložené datum zprávy. Odchozí pošta
+nepřečtená není. Okamžik aktivace se při restartu či novém importu neposouvá.
+Migraci spusťte před nasazením aplikace; nejsou potřeba nové proměnné prostředí.
+
+Otevření seznamu ani sekce Komunikace zprávy neoznačí. Teprve **Číst zprávu**
+zpřístupní text a označí danou zprávu za přečtenou pro všechny. Explicitně lze
+zvolit **Označit přečtené** nebo **Označit nepřečtené**. Stav patří k logické zprávě,
+takže kopie ve složkách, opakovaný import, UIDVALIDITY ani změna přiřazení ho
+nepřepisují. Irelevantní a odchozí zprávy se do odznaku nepřečtených nezahrnují.
+
+Ze seznamu rezervací vede **Komunikace** přímo do rozbalené sekce pobytu a návrat
+zachová filtry seznamu. Seznam i hlavní přehled nabízejí **Pošta**, globální
+**Nepřečtené** (otevře filtr), **Nepřiřazené** a **Synchronizovat nyní**. Globální
+počty se počítají ze všech relevantních zpráv, nikoli jen z aktuální stránky.
+Přehled pošty umožňuje kombinovat filtr nepřečtených s hledáním; přečtený otevřený
+text zůstane dostupný do dalšího obnovení seznamu. Celá pošta je na
+`/admin/correspondence?scope=all`, nepřečtené na
+`/admin/correspondence?scope=all&unread=true`, původní cesta zůstává nepřiřazeným.
+
+Rychlá synchronizace zařazuje stejné unikátní úlohy jako dosavadní přehled,
+nevytváří import pro každou rezervaci. Stav fronty, běh, opakování, chyby a čas
+poslední úspěšné dávky se obnovují každé 3 sekundy, stejně jako odznaky. Po změně
+přečtenosti se místní počty obnoví ihned a ostatní otevřené přehledy při dalším tiku.
+Počty používají jeden hromadný dotaz pro rezervace a jeden pro globální souhrn;
+zdrojové výskyty se do nich nespojují. Stávající tři dotazy stavu synchronizace
+zůstávají hromadné. Bez přístupu přes PIN nejsou dostupné ani nové filtry a akce.

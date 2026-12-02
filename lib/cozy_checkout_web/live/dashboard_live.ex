@@ -6,7 +6,7 @@ defmodule CozyCheckoutWeb.DashboardLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, load_overview(socket)}
+    {:ok, socket |> load_overview() |> CozyCheckoutWeb.MailOverview.mount()}
   end
 
   @impl true
@@ -33,6 +33,7 @@ defmodule CozyCheckoutWeb.DashboardLive do
       main_class="px-4 py-6 sm:px-6 lg:px-8 lg:py-8"
       content_class="mx-auto max-w-7xl"
     >
+      <CozyCheckoutWeb.MailOverview.overview counts={@mail_counts} status={@mail_sync} />
       <div id="operations-dashboard" class="dashboard-workspace">
         <header class="dashboard-heading mb-7 flex flex-wrap items-end justify-between gap-4">
           <div>

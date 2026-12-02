@@ -11,7 +11,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, socket}
+    {:ok, CozyCheckoutWeb.MailOverview.mount(socket)}
   end
 
   @impl true
@@ -32,7 +32,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
       end
 
     # Extract filter params (all params except "id")
-    filter_params = Map.delete(params, "id")
+    filter_params = Map.drop(params, ["id", "communication"])
 
     {:noreply,
      socket
@@ -42,7 +42,8 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
      |> stream(:meal_days, meal_days, reset: true)
      |> assign(:rooms, rooms)
      |> assign(:email_deliveries, email_deliveries)
-     |> assign(:filter_params, filter_params)}
+     |> assign(:filter_params, filter_params)
+     |> assign(:open_communication, params["communication"] == "true")}
   end
 
   @impl true
@@ -144,6 +145,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
             <%!-- Email History --%>
             <details
               id="booking-email-history"
+              open={@open_communication}
               phx-hook="ReservationDisclosure"
               data-force-open={
                 to_string(Enum.any?(@email_deliveries, &(&1.state in ["failed", "retrying"])))
@@ -157,6 +159,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
                 module={CozyCheckoutWeb.CorrespondenceComponent}
                 id="booking-correspondence"
                 booking_id={@booking.id}
+                refresh_token={@mail_refresh}
               />
               <h3 class="font-semibold my-3">
                 E-maily odeslané z aplikace · {length(@email_deliveries)}
