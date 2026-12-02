@@ -3,7 +3,7 @@ defmodule CozyCheckout.Correspondence.MIME do
   alias Mail.Parsers.RFC2822
 
   def decode(raw, direction, internal_date) do
-    mail = RFC2822.parse(raw, charset_handler: &charset/2)
+    mail = raw |> normalize_date_header() |> RFC2822.parse(charset_handler: &charset/2)
     sender = address(mail.headers["from"])
 
     recipients =
@@ -15,7 +15,7 @@ defmodule CozyCheckout.Correspondence.MIME do
         _ -> internal_date
       end
 
-    if not match?(%DateTime{}, date) or is_nil(sender) or recipients == [] or
+    if not match?(%DateTime{}, date) or is_nil(sender) or
          Enum.any?(recipients, &is_nil/1),
        do: throw(:invalid_headers)
 
@@ -31,8 +31,8 @@ defmodule CozyCheckout.Correspondence.MIME do
     subject = mail.headers["subject"] || ""
 
     identity =
-      {mail.headers["message-id"], mail.headers["date"], sender, recipients, subject,
-       canonical(mail)}
+      {mail.headers["message-id"], mail.headers["date"] || mail.headers["x-cozy-invalid-date"],
+       sender, recipients, subject, canonical(mail)}
 
     fingerprint =
       :crypto.hash(:sha256, :erlang.term_to_binary(identity)) |> Base.encode16(case: :lower)
@@ -52,7 +52,34 @@ defmodule CozyCheckout.Correspondence.MIME do
   rescue
     _ -> {:error, "invalid_mime"}
   catch
-    _ -> {:error, "invalid_mime"}
+    reason when reason in [:unsupported_charset, :invalid_encoding, :invalid_headers] ->
+      {:error, Atom.to_string(reason)}
+
+    _ ->
+      {:error, "invalid_mime"}
+  end
+
+  # mail 0.5.2 cannot decode the error tuple produced by a malformed Date header.
+  # Rename only an invalid top-level Date before MIME parsing; INTERNALDATE is the fallback.
+  # Leave every valid source byte unchanged so existing content fingerprints stay stable.
+  defp normalize_date_header(raw) do
+    case :binary.split(raw, "\r\n\r\n") do
+      [headers, body] ->
+        headers =
+          Regex.replace(~r/^Date:[^\r\n]*(?:\r\n[ \t][^\r\n]*)*/im, headers, fn header ->
+            [_, value] = String.split(header, ":", parts: 2)
+
+            case RFC2822.to_datetime(String.trim(value)) do
+              %DateTime{} -> header
+              _ -> "X-Cozy-Invalid-" <> header
+            end
+          end)
+
+        headers <> "\r\n\r\n" <> body
+
+      _ ->
+        raw
+    end
   end
 
   defp address({name, email}) when is_binary(email),
@@ -97,13 +124,24 @@ defmodule CozyCheckout.Correspondence.MIME do
   end
 
   defp charset(label, data) do
-    case String.downcase(label) |> String.replace(~r/[-_]/, "") do
-      encoding when encoding in ["utf8", "usascii", "ascii"] -> clean(data)
-      "iso88591" -> CozyCheckout.Correspondence.Encodings.to_string!(data, :iso_8859_1)
-      "iso88592" -> CozyCheckout.Correspondence.Encodings.to_string!(data, :iso_8859_2)
-      "windows1250" -> CozyCheckout.Correspondence.Encodings.to_string!(data, :windows_1250)
-      "windows1252" -> CozyCheckout.Correspondence.Encodings.to_string!(data, :windows_1252)
-      _ -> throw(:unsupported_charset)
+    case label |> String.trim() |> String.downcase() |> String.replace(~r/[-_]/, "") do
+      encoding when encoding in ["utf8", "usascii", "ascii"] ->
+        clean(data)
+
+      encoding when encoding in ["latin1", "iso88591"] ->
+        CozyCheckout.Correspondence.Encodings.to_string!(data, :iso_8859_1)
+
+      encoding when encoding in ["latin2", "iso88592"] ->
+        CozyCheckout.Correspondence.Encodings.to_string!(data, :iso_8859_2)
+
+      encoding when encoding in ["windows1250", "cp1250", "xcp1250"] ->
+        CozyCheckout.Correspondence.Encodings.to_string!(data, :windows_1250)
+
+      encoding when encoding in ["windows1252", "cp1252", "xcp1252"] ->
+        CozyCheckout.Correspondence.Encodings.to_string!(data, :windows_1252)
+
+      _ ->
+        throw(:unsupported_charset)
     end
   end
 end

@@ -165,3 +165,25 @@ chyb a pohybu času/kurzoru. Bez nové migrace nebo konfigurace, bez nových SQL
 Ověření této opravy: 25 cílených testů IMAP, synchronizace a LiveView prošlo,
 včetně průchodu prázdné historie a pevného limitu 20 oken. Kompilace s kontrolou
 varování, projektové formátování a whitespace prošly. Celou sadu ponecháváme CI.
+
+
+### Kompatibilita MIME a rozlišení chyb (2026-12-02)
+
+Po hlášení některých nedekódovatelných zpráv reprodukovány testem odmítnuté aliasy
+CP1250/x-cp1250 a vadná hlavička Date v knihovně mail 0.5.2. Doplněny běžné aliasy
+CP1250/1252 a latin1/latin2, fallback z vadného Date na validní INTERNALDATE a
+přijetí zpráv bez viditelného To/Cc, bez vymýšlení příjemce. Platné zprávy zachovávají
+původní obsahové otisky, aby nevznikly duplikáty při opakovaném importu.
+
+Kontext nyní uchovává bezpečné kategorie unsupported_charset / invalid_encoding /
+invalid_headers / invalid_mime a UI je vysvětluje. Po nasazení je nutné staré chyby
+zkusit načíst znovu; z původní obecné chyby příčinu konkrétního UID nezjistíme.
+Zadavatel nemohl identifikovat odesílatele, protože chybový přehled ukazuje pouze
+UID. Příčinu jeho jednotlivých zpráv proto nepovažujeme za potvrzenou. Žádná nová
+migrace ani konfigurace, žádné nové SQL dotazy nebo N+1. Oficiální zdroj mail 0.5.2
+ověřen pro parsování data a charset handler; produkční schránka nebyla použita.
+
+Ověření opravy: před změnou nové reprodukční testy selhaly; po změně prošlo všech
+30 cílených testů MIME, IMAP, synchronizace a LiveView. Prošla kompilace s kontrolou
+varování, projektové formátování i whitespace. Celou sadu ponecháváme GitHub CI;
+výsledek ověří zadavatel.

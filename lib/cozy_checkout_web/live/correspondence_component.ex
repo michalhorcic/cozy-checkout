@@ -130,7 +130,11 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           )} (Praha)
         </p>
         <p class="break-words">Od: {address(message.sender)}</p>
-        <p class="break-words">Komu: {Enum.map_join(message.recipients, ", ", &address/1)}</p>
+        <p class="break-words">
+          Komu: {if message.recipients == [],
+            do: "Neuvedeno v hlavičce",
+            else: Enum.map_join(message.recipients, ", ", &address/1)}
+        </p>
         <p class="font-semibold break-words">{message.subject}</p>
         <p :if={message.has_attachments}>Obsahuje přílohy – dostupné v původní schránce.</p>
         <button

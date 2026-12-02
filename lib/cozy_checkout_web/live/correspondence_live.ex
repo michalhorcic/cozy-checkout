@@ -51,6 +51,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
 
   defp error_label("message_too_large"), do: "Zpráva přesahuje limit velikosti"
   defp error_label("message_unavailable"), do: "Zpráva už není dostupná ve složce"
+  defp error_label("unsupported_charset"), do: "Nepodporovaná znaková sada"
+  defp error_label("invalid_encoding"), do: "Text neodpovídá deklarované znakové sadě"
+  defp error_label("invalid_headers"), do: "Chybí nebo je neplatná hlavička odesílatele či data"
   defp error_label(_), do: "Nelze dekódovat zprávu"
 
   defp format_time(nil), do: "dosud neproběhla"

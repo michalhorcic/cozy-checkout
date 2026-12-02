@@ -146,7 +146,7 @@ defmodule CozyCheckout.Correspondence.Sync do
           %{raw: raw, internal_date: date} ->
             case MIME.decode(raw, direction, date) do
               {:ok, attrs} -> %{message_id: persist_message!(attrs), error: nil}
-              {:error, _} -> %{message_id: nil, error: "invalid_mime"}
+              {:error, category} -> %{message_id: nil, error: category}
             end
         end
 

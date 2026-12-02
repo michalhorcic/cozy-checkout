@@ -78,10 +78,14 @@ výskyt; u kopie ve druhé složce se existující směr nepřepisuje.
 
 Preferuje se text/plain, HTML se převádí na escapovaný prostý text bez stahování
 obrázků nebo odkazů. Podporované znakové sady: UTF-8/ASCII, ISO-8859-1/2 a
-Windows-1250/1252. Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
+Windows-1250/1252 (také aliasy CP1250/1252, x-cp1250/1252 a latin1/latin2). Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
 originál RFC822 se do databáze neukládá. V UI je pouze informace o existenci příloh.
-Nepodporovaná znaková sada, poškozené MIME a neplatné základní hlavičky se zaevidují
-jako `invalid_mime`. Chybějící Date použije INTERNALDATE, pokud je validní; poškozená hlavička může skončit jako chyba MIME.
+Nepodporovaná znaková sada se eviduje jako `unsupported_charset`, neplatný text
+jako `invalid_encoding`, chybějící/poškozené základní údaje jako `invalid_headers`
+a ostatní chyby parseru jako `invalid_mime`. Chybějící nebo nečitelné Date používá
+validní INTERNALDATE; datum se neodhaduje podle dneška. Zprávy bez viditelných To/Cc
+(například skryté kopie) se přijímají s prázdným seznamem příjemců; UI uvádí, že
+příjemce není v hlavičce uveden, místo doplnění neověřené adresy.
 
 Příliš velká nebo nečitelná zpráva se eviduje podle složky, UIDVALIDITY a UID bez
 obsahu; neblokuje další UID. Přehled nabízí nejvýše 30 posledních chyb a tlačítko
@@ -139,3 +143,10 @@ ukazují poslední prohledané UID a log úspěšné dávky obsahuje `found`, `c
 `more` přímo v textu. Pokud se kurzor a čas dávky mění, import postupuje, i když
 zatím nebyla uložena žádná zpráva. Pokud rostou chyby, je nutné řešit jejich
 kategorii; pokud se nehýbe ani čas dávky, nejde o potvrzený postup importu.
+
+
+Po aktualizaci dekodéru klikněte u dosavadní chyby na **Zkusit znovu**. Opravená
+zpráva se načte, jinak se uloží přesnější kategorie. Staré obecné chyby zůstávají
+obecné až do tohoto pokusu; obsah ani přihlašovací údaje se do diagnostiky nelogují.
+U chyb stále vidíte složku a UID, nikoli náhled předmětu/odesílatele. Původní příčinu
+konkrétní zprávy nelze z historického `invalid_mime` zpětně určit.

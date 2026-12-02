@@ -9,7 +9,7 @@ defmodule CozyCheckout.Correspondence.Message do
     field :direction, :string
     field :sent_at, :utc_datetime_usec
     field :sender, :map
-    field :recipients, {:array, :map}
+    field :recipients, {:array, :map}, default: []
     field :subject, :string
     field :text_body, :string
     field :has_attachments, :boolean, default: false
@@ -27,7 +27,7 @@ defmodule CozyCheckout.Correspondence.Message do
       :text_body,
       :has_attachments
     ])
-    |> validate_required([:direction, :sent_at, :sender, :recipients])
+    |> validate_required([:direction, :sent_at, :sender])
     |> validate_inclusion(:direction, ["incoming", "outgoing"])
     |> put_default(:subject)
     |> put_default(:text_body)
@@ -39,6 +39,8 @@ defmodule CozyCheckout.Correspondence.Message do
   defp put_default(cs, field) do
     if is_nil(get_field(cs, field)), do: put_change(cs, field, ""), else: cs
   end
+
+  defp validate_addresses(:recipients, []), do: []
 
   defp validate_addresses(field, value) do
     addresses = if is_list(value), do: value, else: [value]

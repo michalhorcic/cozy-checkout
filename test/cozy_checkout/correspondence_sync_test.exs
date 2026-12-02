@@ -135,6 +135,18 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert {:error, _} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
   end
 
+  test "specific decoding categories survive persistence and retry", %{opts: opts} do
+    raw = raw("Text") |> String.replace("charset=UTF-8", "charset=unknown")
+    batch([%{uid: 1, raw: raw, internal_date: ~U[2026-12-02 12:00:00Z]}], 1)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    occurrence = Repo.get_by!(Occurrence, uid: 1)
+    assert occurrence.error == "unsupported_charset"
+    Process.put(:retry_entry, entry(1, "Opravená zpráva"))
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", occurrence.id)
+    assert Repo.get!(Occurrence, occurrence.id).error == nil
+    assert Repo.one!(Message).text_body == "Opravená zpráva"
+  end
+
   test "worker schedules only configured folders with no credentials and continues bounded batches",
        %{opts: opts} do
     assert :ok = MailboxPollWorker.perform(%Oban.Job{args: %{}})
@@ -305,7 +317,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     undated = raw("Bez data") |> String.replace("Date: Wed, 02 Dec 2026 12:00:00 +0000\r\n", "")
     assert {:ok, attrs} = MIME.decode(undated, "incoming", ~U[2026-12-01 09:00:00Z])
     assert attrs.sent_at == ~U[2026-12-01 09:00:00Z]
-    assert {:error, "invalid_mime"} = MIME.decode(undated, "incoming", nil)
+    assert {:error, "invalid_headers"} = MIME.decode(undated, "incoming", nil)
   end
 
   defp batch(entries, through, more \\ false),
