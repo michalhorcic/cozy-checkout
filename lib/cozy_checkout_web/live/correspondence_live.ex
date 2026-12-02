@@ -5,7 +5,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
-     socket |> assign(:page_title, "Nepřiřazené zprávy") |> CozyCheckoutWeb.MailOverview.mount()}
+     socket
+     |> assign(page_title: "Pošta", show_hidden_errors: false)
+     |> CozyCheckoutWeb.MailOverview.mount()}
   end
 
   @impl true
@@ -69,6 +71,31 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
     end
   end
 
+  def handle_event("toggle-hidden-errors", _, socket) do
+    {:noreply,
+     socket
+     |> assign(show_hidden_errors: !socket.assigns.show_hidden_errors)
+     |> CozyCheckoutWeb.MailOverview.refresh()}
+  end
+
+  def handle_event("set-error-hidden", %{"id" => id, "hidden" => hidden}, socket)
+      when hidden in ["true", "false"] do
+    Sync.set_errors_hidden([id], hidden == "true")
+    {:noreply, CozyCheckoutWeb.MailOverview.refresh(socket)}
+  end
+
+  def handle_event("hide-errors", _, socket) do
+    Sync.set_errors_hidden(:all, true)
+    {:noreply, CozyCheckoutWeb.MailOverview.refresh(socket)}
+  end
+
+  def handle_event("restore-errors", _, socket) do
+    Sync.set_errors_hidden(:all, false)
+
+    {:noreply,
+     socket |> assign(show_hidden_errors: false) |> CozyCheckoutWeb.MailOverview.refresh()}
+  end
+
   defp activity_label(:running), do: "Stahuje se…"
   defp activity_label(:queued), do: "Čeká ve frontě"
   defp activity_label(:retrying), do: "Čeká na opakování po chybě"
@@ -90,108 +117,79 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
-      <h1 class="text-2xl font-bold">{if @scope == :all, do: "Pošta", else: "Nepřiřazené zprávy"}</h1>
-      <CozyCheckoutWeb.MailOverview.overview
-        counts={@mail_counts}
-        status={@mail_sync}
-        quick_sync={false}
-      />
-      <.link
-        patch={
-          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter}}"
-        }
-        class="link"
-      >{if @unread_only, do: "Zobrazit i přečtené", else: "Jen nepřečtené"}</.link>
-      <.link navigate={~p"/admin/bookings"} class="link">Rezervace</.link>
-      <section id="mailbox-sync-status" class="rounded-lg border p-4 my-4 space-y-2">
-        <h2 class="font-semibold">Synchronizace schránky</h2>
-        <p :if={!@mail_sync.enabled}>Synchronizace není nakonfigurovaná nebo je vypnutá.</p>
-        <div :if={@mail_sync.enabled}>
-          <p>Počátek historie: {Calendar.strftime(@mail_sync.since, "%d.%m. %Y")}</p>
-          <p :if={@mail_sync.mailboxes == []}>První import čeká na spuštění.</p>
-          <p>Průběh i nové zprávy se obnovují automaticky každé 3 sekundy.</p>
-          <div
-            :for={mailbox <- @mail_sync.mailboxes}
-            data-folder={mailbox.folder}
-            data-state={mailbox.activity}
-            class="rounded border p-3 my-2"
-            role="status"
-            aria-live="polite"
-          >
-            <p class="font-semibold">
-              <span
-                :if={mailbox.activity == :running}
-                class="loading loading-spinner loading-sm"
-                aria-hidden="true"
-              ></span>
-              {mailbox.folder}: {activity_label(mailbox.activity)}
-            </p>
-            <p :if={
-              mailbox.imported_count == 0 and mailbox.error_count == 0 and mailbox.last_uid > 0 and
-                not mailbox.caught_up
-            }>
-              Prohledávání historie pokračuje; v dosud prohledané části nebyly nalezeny zprávy od nastaveného data.
-            </p>
-            <details :if={mailbox.last_uid > 0}>
-              <summary class="cursor-pointer text-sm">Podrobnosti průchodu</summary>
-              <p>
-                Prohledáno po UID {mailbox.last_uid}. UID není počet zpráv; může obsahovat mezery.
-              </p>
-            </details>
-            <p>Načteno zpráv: {mailbox.imported_count} · Chybných výskytů: {mailbox.error_count}</p>
-            <p :if={mailbox.next_attempt_at && mailbox.activity in [:queued, :retrying]}>
-              Naplánováno: {format_time(mailbox.next_attempt_at)}
-            </p>
-            <p>Poslední úspěšná dávka: {format_time(mailbox.last_success_at)}</p>
-            <p :if={mailbox.last_error} class="text-error">
-              Poslední chyba: {mailbox.last_error}. Ověřte připojení a nastavení.
-            </p>
-          </div>
-          <button type="button" phx-click="sync" class="btn btn-sm">Synchronizovat nyní</button>
-          <button type="button" phx-click="refresh-status" class="btn btn-sm">Obnovit stav</button>
-          <details class="my-2">
-            <summary class="cursor-pointer">Doplnit vlákna starší pošty</summary>
-            <p>
-              Zprávy se seskupují i podle předmětu a kontaktu. Doplnění hlaviček může propojit další odpovědi: nejvýše 20 zpráv na složku a spuštění. Čte pouze výskyty v aktuální generaci schránky a ověří shodu obsahu. Obsah, přiřazení, irelevance a přečtenost se nemění. Chyby se přeskočí do výslovného opakování. Pro další dávku spusťte znovu.
-            </p>
-            <button type="button" phx-click="backfill-headers" class="btn btn-sm">Doplnit hlavičky starší pošty</button>
-            <button type="button" phx-click="retry-headers" class="btn btn-sm">Zkusit nedostupné hlavičky znovu</button>
-          </details>
-          <p>
-            Počty se aktualizují po uložení každé dávky. Celkový počet zbývajících zpráv zatím není známý.
-          </p>
-          <div :if={@mail_sync.errors != []}>
-            <h3 class="font-semibold">Chyby zpráv (nejvýše 30 posledních)</h3>
-            <p :for={error <- @mail_sync.errors}>
-              <span class="block break-words">Od: {if error.sender in [nil, ""],
-                do: "Odesílatel není dostupný",
-                else: error.sender}</span>
-              <span class="block break-words">Předmět: {if error.subject in [nil, ""],
-                do: "Předmět není dostupný",
-                else: error.subject}</span>
-              {error.folder} · UID {error.uid} · {error_label(error.category)}
-              <button
-                type="button"
-                phx-click="retry-message"
-                phx-value-id={error.id}
-                class="btn btn-sm"
-              >Zkusit znovu</button>
-            </p>
-          </div>
+    <Layouts.app
+      flash={@flash}
+      main_class="px-3 py-6 sm:px-6 lg:px-8"
+      content_class="mx-auto max-w-[1600px] space-y-4"
+    >
+      <header class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="flex size-11 items-center justify-center rounded-xl bg-secondary-100 text-tertiary-700"><.icon
+            name="hero-envelope"
+            class="size-6"
+          /></span>
+          <h1 class="text-2xl font-bold">Pošta</h1>
         </div>
-      </section>
-      <.link
-        patch={
-          ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
-        }
-        class="link"
-      >{if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"}</.link>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            phx-click="sync"
+            disabled={!@mail_sync.enabled}
+            class="btn btn-sm mail-action"
+            title="Synchronizovat nyní"
+          ><.icon name="hero-arrow-path" class="size-4" /><span class="hidden sm:inline">Synchronizovat</span><span class="sr-only sm:hidden">Synchronizovat nyní</span></button>
+          <.link navigate={~p"/admin/bookings"} class="btn btn-sm mail-action"><.icon
+            name="hero-calendar-days"
+            class="size-4"
+          />Rezervace</.link>
+        </div>
+      </header>
+      <nav class="flex flex-wrap items-center justify-between gap-3" aria-label="Přehled pošty">
+        <div class="flex flex-wrap items-center gap-2">
+          <.link
+            patch={
+              ~p"/admin/correspondence?#{%{scope: "all", unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+            }
+            class={["btn btn-sm", if(@scope == :all, do: "btn-primary", else: "mail-action")]}
+            aria-current={if @scope == :all, do: "page", else: "false"}
+          ><.icon name="hero-inbox-stack" class="size-4" />Všechna pošta</.link>
+          <.link
+            patch={
+              ~p"/admin/correspondence?#{%{unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+            }
+            class={["btn btn-sm", if(@scope != :all, do: "btn-primary", else: "mail-action")]}
+            aria-current={if @scope != :all, do: "page", else: "false"}
+          ><.icon name="hero-folder" class="size-4" />K přiřazení
+          <span class="badge badge-sm">{@mail_counts.unassigned}</span></.link>
+          <.link
+            id="mail-unread"
+            patch={
+              ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+            }
+            class={["btn btn-sm", if(@unread_only, do: "btn-primary", else: "mail-action")]}
+            aria-label={"Nepřečtené příchozí zprávy: #{@mail_counts.unread}"}
+          ><.icon name="hero-envelope" class="size-4" />Nepřečtené:
+          <span class="badge badge-sm">{@mail_counts.unread}</span></.link>
+        </div>
+        <.link
+          patch={
+            ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
+          }
+          class="btn btn-sm mail-action"
+          title={
+            if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"
+          }
+        ><.icon
+          name={if @thread_view, do: "hero-list-bullet", else: "hero-rectangle-group"}
+          class="size-4"
+        />{if @thread_view, do: "Jednotlivé zprávy", else: "Konverzace"}</.link>
+      </nav>
       <.live_component
         :if={@thread_view}
         module={CozyCheckoutWeb.ConversationBrowser}
         id="mail-conversations"
         work_filter={@work_filter}
+        work_counts={@mail_counts}
         booking_id={@scope}
         unread_only={@unread_only}
         refresh_token={@mail_refresh}
@@ -202,14 +200,136 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         id="unassigned-messages"
         booking_id={@scope}
         unread_only={@unread_only}
-        refresh_token={
-          {@mail_refresh,
-           Enum.map(
-             @mail_sync.mailboxes,
-             &{&1.folder, &1.last_success_at, &1.imported_count, &1.error_count}
-           )}
-        }
+        refresh_token={@mail_refresh}
       />
+      <details id="mailbox-sync-status" phx-hook="ReservationDisclosure" class="mail-service-panel">
+        <summary>
+          <.icon name="hero-cog-6-tooth" class="size-4" />Schránka a synchronizace
+          <span :if={!@mail_sync.enabled} class="badge badge-sm">Vypnuto</span><span
+            :if={Enum.any?(@mail_sync.mailboxes, &(&1.error_count > &1.hidden_error_count))}
+            class="badge badge-warning badge-sm"
+          >Chyby zpráv</span>
+        </summary>
+        <div class="space-y-4 border-t border-secondary-200 p-4">
+          <p :if={!@mail_sync.enabled} class="text-sm text-primary-400">
+            Synchronizace není nakonfigurovaná.
+          </p>
+          <div :if={@mail_sync.enabled} class="space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>Počátek historie: {Calendar.strftime(@mail_sync.since, "%d.%m. %Y")}</span>
+              <button
+                type="button"
+                phx-click="refresh-status"
+                class="mail-icon-button"
+                title="Obnovit stav"
+                aria-label="Obnovit stav"
+              ><.icon name="hero-arrow-path" class="size-4" /></button>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div
+                :for={mailbox <- @mail_sync.mailboxes}
+                data-folder={mailbox.folder}
+                data-state={mailbox.activity}
+                class="rounded-lg border border-secondary-200 p-3 text-sm space-y-1"
+                role="status"
+              >
+                <p class="font-semibold">
+                  <span
+                    :if={mailbox.activity == :running}
+                    class="loading loading-spinner loading-xs"
+                    aria-hidden="true"
+                  ></span>{mailbox.folder}: {activity_label(mailbox.activity)}
+                </p>
+                <p class="text-primary-400">
+                  Načteno zpráv: {mailbox.imported_count} · Chyby: {mailbox.error_count}
+                </p>
+                <p class="text-xs text-primary-400">
+                  Poslední dávka: {format_time(mailbox.last_success_at)}
+                </p>
+                <p :if={mailbox.last_error} class="text-error">{mailbox.last_error}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" phx-click="backfill-headers" class="btn btn-sm mail-action"><.icon
+                name="hero-link"
+                class="size-4"
+              />Doplnit hlavičky starší pošty</button>
+              <button type="button" phx-click="retry-headers" class="btn btn-sm mail-action"><.icon
+                name="hero-arrow-path"
+                class="size-4"
+              />Zkusit nedostupné hlavičky znovu</button>
+            </div>
+            <details id="mail-errors" phx-hook="ReservationDisclosure" class="mail-service-panel">
+              <summary><.icon name="hero-exclamation-triangle" class="size-4" />Chyby zpráv</summary>
+              <div class="border-t border-secondary-200 p-3">
+                <div class="flex flex-wrap justify-between items-center gap-2 pb-2">
+                  <button
+                    type="button"
+                    phx-click="toggle-hidden-errors"
+                    class="btn btn-sm mail-action"
+                  >{if @show_hidden_errors,
+                    do: "Zobrazit aktuální chyby",
+                    else: "Zobrazit skryté chyby (#{@mail_sync.hidden_error_count})"}</button>
+                  <button
+                    :if={!@show_hidden_errors && @mail_sync.errors != []}
+                    type="button"
+                    phx-click="hide-errors"
+                    class="btn btn-sm mail-action"
+                  ><.icon name="hero-eye-slash" class="size-4" />Skrýt všechny chyby</button>
+                  <button
+                    :if={@show_hidden_errors && @mail_sync.hidden_error_count > 0}
+                    type="button"
+                    phx-click="restore-errors"
+                    class="btn btn-sm mail-action"
+                  ><.icon name="hero-eye" class="size-4" />Obnovit všechny chyby</button>
+                </div>
+                <p :if={@mail_sync.errors == []} class="py-3 text-sm text-primary-400">
+                  {if @show_hidden_errors, do: "Žádné skryté chyby.", else: "Žádné chyby k zobrazení."}
+                </p>
+                <article
+                  :for={error <- @mail_sync.errors}
+                  id={"mail-error-#{error.id}"}
+                  class="mail-error-row"
+                >
+                  <div class="min-w-0 space-y-1 text-sm">
+                    <p class="break-words font-semibold">
+                      Předmět: {if error.subject in [nil, ""], do: "Nedostupný", else: error.subject}
+                    </p>
+                    <p class="break-words text-primary-400">
+                      Od: {if error.sender in [nil, ""], do: "Nedostupný", else: error.sender}
+                    </p>
+                    <p class="text-xs text-warning-dark">
+                      {error_label(error.category)} · {error.folder} · UID {error.uid}
+                    </p>
+                  </div>
+                  <div class="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      phx-click="retry-message"
+                      phx-value-id={error.id}
+                      class="mail-icon-button"
+                      title="Zkusit znovu"
+                      aria-label="Zkusit znovu"
+                    ><.icon name="hero-arrow-path" class="size-4" /></button>
+                    <button
+                      type="button"
+                      phx-click="set-error-hidden"
+                      phx-value-id={error.id}
+                      phx-value-hidden={to_string(!@show_hidden_errors)}
+                      class="mail-icon-button"
+                      title={if @show_hidden_errors, do: "Obnovit chybu", else: "Skrýt chybu"}
+                      aria-label={if @show_hidden_errors, do: "Obnovit chybu", else: "Skrýt chybu"}
+                    ><.icon
+                      name={if @show_hidden_errors, do: "hero-eye", else: "hero-eye-slash"}
+                      class="size-4"
+                    /></button>
+                  </div>
+                </article>
+              </div>
+            </details>
+          </div>
+        </div>
+      </details>
     </Layouts.app>
     """
   end

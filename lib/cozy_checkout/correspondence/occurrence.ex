@@ -10,6 +10,7 @@ defmodule CozyCheckout.Correspondence.Occurrence do
     field :error, :string
     field :error_sender, :string
     field :error_subject, :string
+    field :error_hidden, :boolean, default: false
     timestamps(type: :utc_datetime_usec)
   end
 end

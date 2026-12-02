@@ -298,6 +298,17 @@ zůstávají hromadné. Bez přístupu přes PIN nejsou dostupné ani nové filt
 
 ## Konverzační vlákna
 
+Pošta i komunikace u rezervace používají společný dvoupanelový přehled: seznam
+konverzací vlevo a otevřené vlákno vpravo. Pod 1024 px se po výběru zobrazí detail
+přes celou šířku; šipka zpět vrátí seznam i zaměření na vybraný řádek. Seznam a
+detail mají vlastní posouvání. Komunikace u rezervace zabírá šířku obou sloupců.
+Nepřečtené zprávy označuje tečka a vybrané vlákno barevný okraj. Ikony mají
+přístupné názvy a krátké nápovědy. Stav vyřízení a připomínku lze změnit v seznamu
+i v detailu; přiřazení a opravy seskupení jsou pod dalšími možnostmi zprávy.
+
+Synchronizace, doplnění hlaviček a chyby jsou ve sbaleném panelu **Schránka a
+synchronizace** pod poštou. Běžné čtení nevyžaduje otevření tohoto panelu.
+
 Po migraci `20261202230000_add_correspondence_conversations.exs` je výchozí
 zobrazení pošty i komunikace u rezervace po vláknech. Řádek ukazuje účastníky,
 předmět, poslední aktivitu, krátký náhled a počty zpráv/nepřečtených. Souhrn je za
@@ -393,6 +404,22 @@ dostupný ve správné UIDVALIDITY, doplní se hlavičky nebo se zpráva úspě�
 UID v nové generaci schránky nelze takto zpětně identifikovat. Stavový přehled dál
 používá stejné tři hromadné SQL dotazy, bez nových dotazů pro jednotlivé chyby.
 Bez nových proměnných prostředí; migraci spustit před nasazením aplikace.
+
+### Skrývání chyb zpráv
+
+Migrace `20261203000000_add_mail_error_visibility.exs` přidává trvalé a vratné
+skrytí chybových výskytů. V panelu chyb lze skrýt jednotlivou chybu nebo všechny
+aktuální chyby schránky včetně těch mimo zobrazených 30 výsledků. Přes
+**Zobrazit skryté chyby** je lze jednotlivě nebo hromadně obnovit. Volba je společná
+pro obsluhu a zachová se po opětovném otevření pošty. Nevztahuje se na jiný účet
+nebo složky mimo konfiguraci synchronizace.
+
+Skrytí nemění chybu, UID, čas výskytu, kurzor ani stav importu. Počty chyb stále
+zahrnují i skryté výskyty; panel odlišuje jejich viditelnost. Nový výskyt nebo
+změněná kategorie chyby se zobrazí, stejně jako výskyt po výslovném **Zkusit znovu**.
+Nejde o odstranění zprávy ani o potvrzení úspěšného načtení. Dotazy přehledu
+zůstávají tři hromadné SQL dotazy; skrytí všech chyb je jeden hromadný UPDATE.
+Migraci spustit před nasazením aplikace; bez nových proměnných prostředí.
 
 ## Vyřízení konverzací a připomenutí
 

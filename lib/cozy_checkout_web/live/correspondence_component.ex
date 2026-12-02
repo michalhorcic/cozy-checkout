@@ -60,7 +60,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       )
 
     proposals =
-      if socket.assigns.booking_id != nil,
+      if socket.assigns.booking_id != nil or not is_nil(socket.assigns.conversation_id),
         do: %{},
         else: Suggestions.list(Enum.map(messages.entries, & &1.id))
 
@@ -300,16 +300,26 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       phx-hook="ConversationFocus"
       data-focus-message={@focus_message}
       data-focus-token={@focus_token}
-      class="space-y-3 my-4"
+      class={["space-y-3", if(@conversation_id, do: "mail-messages", else: "my-4")]}
     >
-      <h3 :if={@booking_scope} class="font-semibold">Korespondence</h3>
-      <.link :if={@booking_scope} navigate={~p"/admin/correspondence"} class="link">Nepřiřazené zprávy</.link>
-      <form :if={!@booking_scope} id="message-search" phx-change="search" phx-target={@myself}>
+      <h3 :if={@booking_scope && is_nil(@conversation_id)} class="font-semibold">Korespondence</h3>
+      <.link
+        :if={@booking_scope && is_nil(@conversation_id)}
+        navigate={~p"/admin/correspondence"}
+        class="btn btn-sm mail-action"
+      ><.icon name="hero-inbox" class="size-4" />Nepřiřazené zprávy</.link>
+      <form
+        :if={!@booking_scope && is_nil(@conversation_id)}
+        id="message-search"
+        phx-change="search"
+        phx-target={@myself}
+      >
         <.input
           id="correspondence-search"
           name="search"
           value={@search}
-          label="Hledat adresu, předmět nebo datum (RRRR-MM-DD)"
+          label="Hledat v poště"
+          placeholder="Adresa, předmět nebo datum…"
           phx-debounce="300"
         />
       </form>
@@ -317,7 +327,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         Návrhy nejsou dostupné kvůli neplatnému nastavení časového okna.
       </p>
       <section
-        :if={is_nil(@booking_id) && @matching_settings}
+        :if={is_nil(@booking_id) && @matching_settings && is_nil(@conversation_id)}
         id="assignment-suggestions"
         class="rounded-lg border border-secondary-200 bg-white"
       >
@@ -343,14 +353,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           >
             <div class="min-w-0">
               <div class="flex items-center gap-2">
-                <span :if={message.unread} class="badge badge-info">Nepřečtená</span><button
-                  :if={@conversation_id}
-                  type="button"
-                  phx-click="split-thread"
-                  phx-value-id={message.id}
-                  phx-target={@myself}
-                  class="btn btn-ghost btn-xs"
-                >Oddělit do nového vlákna</button>
+                <span :if={message.unread} class="badge badge-info">Nepřečtená</span>
                 <button
                   :if={message.direction == "incoming"}
                   type="button"
@@ -358,12 +361,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
                   phx-value-id={message.id}
                   phx-value-unread={to_string(!message.unread)}
                   phx-target={@myself}
-                  class="btn btn-ghost btn-xs"
+                  class="btn btn-sm mail-action"
                 >{if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}</button>
               </div>
               <button
                 type="button"
-                class="block max-w-full truncate text-left font-semibold text-tertiary-700 hover:underline"
+                class="btn btn-sm mail-action max-w-full truncate justify-start"
                 phx-click="toggle"
                 phx-value-id={message.id}
                 phx-target={@myself}
@@ -415,7 +418,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
                 </option>
               </select>
               <p :if={hd(@proposals[message.id]).total > 30} class="text-xs text-primary-400">
-                Prvních 30 shod; jiný pobyt vyhledejte ručně po odmítnutí návrhů.
+                Zobrazeno prvních 30 shod.
               </p>
             </form>
             <div class="flex items-center gap-1">
@@ -479,7 +482,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               )}
             </p>
             <p :if={message.encoding_repaired} role="note" class="text-sm text-warning-dark">
-              Neplatné znaky byly nahrazeny symbolem �. Přesné znění ověřte v původním e-mailu.
+              Zpráva obsahuje nečitelné znaky.
             </p>
             <p :if={message.has_attachments} class="text-sm">
               Přílohy jsou dostupné v původní schránce.
@@ -489,7 +492,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         </article>
       </section>
       <h3
-        :if={!@booking_scope && Enum.any?(@messages.entries, &(!Map.has_key?(@proposals, &1.id)))}
+        :if={
+          is_nil(@conversation_id) && !@booking_scope &&
+            Enum.any?(@messages.entries, &(!Map.has_key?(@proposals, &1.id)))
+        }
         class="pt-3 font-semibold"
       >
         {if @booking_id == :all, do: "Zprávy", else: "Ostatní nepřiřazené zprávy"}
@@ -500,17 +506,69 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         :if={@booking_scope || !Map.has_key?(@proposals, message.id)}
         id={"message-#{message.id}"}
         tabindex="-1"
-        class="border rounded-lg p-3 space-y-2"
+        class={["mail-message space-y-3", message.direction == "outgoing" && "is-outgoing"]}
       >
-        <div class="flex items-center gap-2">
-          <span :if={message.unread} class="badge badge-info">Nepřečtená</span><button
-            :if={@conversation_id}
+        <header class="mail-message-header">
+          <span
+            class="mail-message-avatar"
+            title={if message.direction == "incoming", do: "Příchozí", else: "Odchozí"}
+          >
+            <.icon
+              name={
+                if message.direction == "incoming",
+                  do: "hero-arrow-down-left",
+                  else: "hero-arrow-up-right"
+              }
+              class="size-4"
+            />
+          </span>
+          <div class="min-w-0 flex-1">
+            <p class="break-words text-sm font-semibold">{address(message.sender)}</p>
+            <p class="mt-1 break-words text-xs text-primary-400">
+              Komu: {if message.recipients == [],
+                do: "Neuvedeno",
+                else: Enum.map_join(message.recipients, ", ", &address/1)}
+            </p>
+            <time class="mt-1 block text-xs text-primary-400">{Calendar.strftime(
+              message.local_time,
+              "%d.%m. %Y %H:%M"
+            )}</time>
+          </div>
+          <span :if={message.unread} class="mail-unread-dot mt-2" title="Nepřečtená"><span class="sr-only">Nepřečtená</span></span>
+        </header>
+        <p :if={is_nil(@conversation_id)} class="font-semibold break-words">
+          {if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}
+        </p>
+        <p
+          :if={message.encoding_repaired}
+          class="flex items-center gap-2 text-xs text-warning-dark"
+          role="note"
+          title="Přesné znění ověřte v původním e-mailu."
+        >
+          <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />Zpráva obsahuje nečitelné znaky.
+        </p>
+        <p :if={message.has_attachments} class="flex items-center gap-2 text-xs text-primary-400">
+          <.icon name="hero-paper-clip" class="size-4" />Přílohy v původní schránce
+        </p>
+        <div class="mail-message-actions">
+          <button
             type="button"
-            phx-click="split-thread"
+            phx-click="toggle"
             phx-value-id={message.id}
             phx-target={@myself}
-            class="btn btn-ghost btn-xs"
-          >Oddělit do nového vlákna</button>
+            aria-expanded={Map.has_key?(@bodies, message.id)}
+            aria-controls={"body-#{message.id}"}
+            class="btn btn-sm mail-action"
+          >
+            <.icon
+              name={
+                if Map.has_key?(@bodies, message.id),
+                  do: "hero-chevron-up",
+                  else: "hero-envelope-open"
+              }
+              class="size-4"
+            />{if Map.has_key?(@bodies, message.id), do: "Skrýt text", else: "Číst zprávu"}
+          </button>
           <button
             :if={message.direction == "incoming"}
             type="button"
@@ -518,99 +576,95 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             phx-value-id={message.id}
             phx-value-unread={to_string(!message.unread)}
             phx-target={@myself}
-            class="btn btn-ghost btn-xs"
-          >{if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}</button>
+            class="mail-icon-button"
+            title={if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}
+            aria-label={if message.unread, do: "Označit přečtené", else: "Označit nepřečtené"}
+          >
+            <.icon name={if message.unread, do: "hero-check", else: "hero-envelope"} class="size-4" /><span class="sr-only">{if message.unread,
+              do: "Označit přečtené",
+              else: "Označit nepřečtené"}</span>
+          </button>
+          <.link
+            :if={@booking_id == :all && message.booking_id}
+            navigate={
+              ~p"/admin/bookings/#{message.booking_id}?communication=true#booking-email-history"
+            }
+            class="mail-icon-button"
+            title="Komunikace rezervace"
+            aria-label="Komunikace rezervace"
+          ><.icon name="hero-building-office-2" class="size-4" /></.link>
+          <details
+            id={"message-menu-#{message.id}"}
+            phx-hook="ReservationDisclosure"
+            class="mail-message-menu"
+          >
+            <summary
+              class="mail-icon-button"
+              title="Další možnosti zprávy"
+              aria-label="Další možnosti zprávy"
+            >
+              <.icon name="hero-ellipsis-horizontal" class="size-5" />
+            </summary>
+            <div>
+              <button
+                type="button"
+                phx-click="edit"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-folder-arrow-down" class="size-4" />{if @booking_scope,
+                do: "Přesunout",
+                else: "Přiřadit"}</button>
+              <button
+                :if={@booking_scope}
+                type="button"
+                phx-click="detach"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-link-slash" class="size-4" />Odpojit</button>
+              <button
+                :if={@conversation_id}
+                type="button"
+                phx-click="split-thread"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-arrows-pointing-out" class="size-4" />Oddělit do nového vlákna</button>
+              <button
+                :if={!@booking_scope}
+                type="button"
+                phx-click="irrelevant"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-archive-box" class="size-4" />Nesouvisí s rezervacemi</button>
+            </div>
+          </details>
         </div>
-        <p class="font-semibold">
-          {if message.direction == "incoming", do: "Příchozí", else: "Odchozí"} · {Calendar.strftime(
-            message.local_time,
-            "%d.%m. %Y %H:%M"
-          )} (Praha)
-        </p>
-        <.link
-          :if={@booking_id == :all && message.booking_id}
-          navigate={
-            ~p"/admin/bookings/#{message.booking_id}?communication=true#booking-email-history"
-          }
-          class="link"
-        >Komunikace rezervace</.link>
-        <p class="break-words">Od: {address(message.sender)}</p>
-        <p class="break-words">
-          Komu: {if message.recipients == [],
-            do: "Neuvedeno v hlavičce",
-            else: Enum.map_join(message.recipients, ", ", &address/1)}
-        </p>
-        <p class="font-semibold break-words">{message.subject}</p>
-        <p
-          :if={message.encoding_repaired}
-          class="rounded border border-warning p-2 text-sm"
-          role="note"
-        >
-          Zpráva obsahovala neplatné znaky. Nečitelné sekvence jsou nahrazené symbolem �;
-          přesné znění ověřte v původním e-mailu.
-        </p>
-        <p :if={message.has_attachments}>Obsahuje přílohy – dostupné v původní schránce.</p>
-        <button
-          type="button"
-          phx-click="toggle"
-          phx-value-id={message.id}
-          phx-target={@myself}
-          aria-expanded={Map.has_key?(@bodies, message.id)}
-          aria-controls={"body-#{message.id}"}
-          class="btn btn-sm"
-        >{if Map.has_key?(@bodies, message.id), do: "Skrýt text", else: "Číst zprávu"}</button>
         <pre
           :if={Map.has_key?(@bodies, message.id)}
           id={"body-#{message.id}"}
-          class="whitespace-pre-wrap break-words font-sans"
+          class="mail-message-body whitespace-pre-wrap break-words font-sans"
         >{@bodies[message.id]}</pre>
-        <button
-          :if={!@booking_scope}
-          type="button"
-          class="btn btn-sm"
-          phx-click="irrelevant"
-          phx-value-id={message.id}
-          phx-target={@myself}
-        >Nesouvisí s rezervacemi</button>
-        <p
-          :if={!@booking_scope && is_nil(message.booking_id) && message.manual_decision}
-          class="text-sm"
-        >
-          Ruční odpojení nebo odmítnutí návrhů má přednost. Zprávu lze přiřadit ručně.
-        </p>
-        <button
-          type="button"
-          phx-click="edit"
-          phx-value-id={message.id}
-          phx-target={@myself}
-          class="btn btn-sm"
-        >{if @booking_scope, do: "Přesunout", else: "Přiřadit"}</button>
-        <button
-          :if={@booking_scope}
-          type="button"
-          phx-click="detach"
-          phx-value-id={message.id}
-          phx-target={@myself}
-          class="btn btn-sm"
-        >Odpojit</button>
-        <div :if={@editing == message.id}>
+        <div :if={@editing == message.id} class="rounded-lg border border-secondary-200 p-3">
           <form id="booking-message-search" phx-change="bookings" phx-target={@myself}>
             <.input
               id="correspondence-booking-query"
               name="query"
               value={@booking_search}
-              label="Hledat rezervaci podle jména nebo data"
+              label="Přiřadit k rezervaci"
+              placeholder="Jméno nebo datum…"
               phx-debounce="300"
             />
           </form>
-          <p>Nejvýše 30 výsledků. Pro upřesnění zadejte jméno nebo datum RRRR-MM-DD.</p>
           <button
             :for={booking <- @candidates}
             type="button"
             phx-click="assign"
             phx-value-booking={booking.id}
             phx-target={@myself}
-            class="btn btn-sm m-1"
+            class="btn btn-sm mail-action m-1"
           >{booking.name} · {Calendar.strftime(booking.check_in_date, "%d.%m. %Y")} – {if booking.check_out_date,
             do: Calendar.strftime(booking.check_out_date, "%d.%m. %Y"),
             else: "neuvedeno"}</button>

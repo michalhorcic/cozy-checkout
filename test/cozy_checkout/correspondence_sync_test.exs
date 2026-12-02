@@ -57,6 +57,57 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
   defp restore(key, nil), do: Application.delete_env(:cozy_checkout, key)
   defp restore(key, value), do: Application.put_env(:cozy_checkout, key, value)
 
+  test "error visibility is durable, reversible and scoped, including errors beyond the displayed page",
+       %{opts: opts} do
+    mailbox = Repo.insert!(%Mailbox{account: opts[:account], folder: "INBOX", uid_validity: 1})
+    other = Repo.insert!(%Mailbox{account: "another-account", folder: "INBOX", uid_validity: 1})
+
+    errors =
+      for uid <- 1..35 do
+        Repo.insert!(%Occurrence{
+          mailbox_id: mailbox.id,
+          uid_validity: 1,
+          uid: uid,
+          error: "unsupported_charset",
+          error_subject: "Unreadable #{uid}"
+        })
+      end
+
+    unrelated =
+      Repo.insert!(%Occurrence{
+        mailbox_id: other.id,
+        uid_validity: 1,
+        uid: 1,
+        error: "unsupported_charset"
+      })
+
+    successful = Repo.insert!(%Occurrence{mailbox_id: mailbox.id, uid_validity: 1, uid: 36})
+    assert length(Sync.status().errors) == 30
+    assert {{:ok, 35}, 1} = query_count(fn -> Sync.set_errors_hidden(:all, true) end)
+    assert {status, 3} = query_count(&Sync.status/0)
+    assert status.errors == []
+    assert status.hidden_error_count == 35
+    assert length(Sync.status(true).errors) == 30
+    refute Repo.get!(Occurrence, unrelated.id).error_hidden
+    refute Repo.get!(Occurrence, successful.id).error_hidden
+
+    [first | _] = errors
+    hidden = Repo.get!(Occurrence, first.id)
+    assert hidden.error == first.error
+    assert hidden.uid == first.uid
+    assert hidden.error_subject == first.error_subject
+    assert hidden.updated_at == first.updated_at
+    assert {:ok, 1} = Sync.set_errors_hidden([first.id], false)
+    assert [%{id: id}] = Sync.status().errors
+    assert id == first.id
+    assert {:ok, 35} = Sync.set_errors_hidden(:all, false)
+    assert Sync.status().hidden_error_count == 0
+
+    assert {:ok, 1} = Sync.set_errors_hidden([first.id], true)
+    assert {:ok, _} = Sync.retry(first.id)
+    refute Repo.get!(Occurrence, first.id).error_hidden
+  end
+
   test "activation cutoff uses INTERNALDATE and reimport preserves local read state", %{
     opts: opts
   } do
