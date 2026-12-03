@@ -287,3 +287,9 @@ config :cozy_checkout, :mailbox_smtp,
 
 # Client-side filing is independent of SMTP delivery. "server" disables APPEND.
 config :cozy_checkout, :mailbox_sent_copy, mode: System.get_env("MAILBOX_SENT_COPY_MODE", "imap")
+
+# Reply suggestions are opt-in and never send mail or modify bookings.
+config :cozy_checkout, :mailbox_reply_ai,
+  enabled: System.get_env("MAILBOX_REPLY_AI_ENABLED", "false") == "true",
+  api_key: System.get_env("OPENAI_API_KEY"),
+  model: System.get_env("MAILBOX_REPLY_AI_MODEL", "gpt-5.4-mini")

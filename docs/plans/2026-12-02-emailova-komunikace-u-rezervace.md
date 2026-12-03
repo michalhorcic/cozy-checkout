@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty a SMTP odpovědi implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty, SMTP odpovědi a AI návrhy odpovědí implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-03
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -9,8 +9,9 @@
 
 ## Porovnání s implementací k 03.12. 2026
 
-Aktuální základ je `origin/main` na `8df5c37`. PR #182 je sloučené
-(03.12. 2026 02:55 UTC); oprava jeho větve není potřeba.
+Základ etapy 5 je čerstvý `origin/main` na `1aa5773`. PR #183 je sloučené
+(03.12. 2026 16:16 UTC); main zahrnuje také následnou opravu #184 pro kopii
+Odeslané pošty. Etapa 5 tuto hotovou funkcionalitu nemění.
 
 | Etapa | Skutečný stav |
 | --- | --- |
@@ -18,8 +19,9 @@ Aktuální základ je `origin/main` na `8df5c37`. PR #182 je sloučené
 | 2 — vlákna | Dokončeno včetně předmětu/kontaktu, historické pošty, dvoupanelového UI, přímých akcí a přiřazení celého vlákna z #182. |
 | 3 — vyřízení a připomenutí | Dokončeno; nezávislé na přečtenosti. |
 | 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Ostré SMTP zadavatel ověřil; chybějící serverovou kopii řeší navazující IMAP APPEND. |
-| 5–8 — AI odpovědi, založení rezervace, souhrny, změny pobytu | Zbývají. |
-| Provozní pilot | Testovací transporty pokryté; kontrolovaný ostrý test SMTP provede zadavatel, retenční parametry zůstávají otevřené. |
+| 5 — AI návrh odpovědi | Implementováno: omezený kontext, záměr, náhled s upozorněním, výslovné převzetí svázané s verzí konceptu. |
+| 6–8 — založení rezervace, souhrny, změny pobytu | Zbývají. |
+| Provozní pilot | Testovací transporty pokryté; SMTP je ověřené zadavatelem; ostré ověření kopie a kvality AI zůstává na zadavateli, retenční parametry zůstávají otevřené. |
 
 Aktuální pravidla mají přednost před původními návrhy níže: nic se automaticky
 nepřiřazuje. Shodný normalizovaný předmět a kontakt mohou podle implementovaných
@@ -915,3 +917,56 @@ přetékání. Migrace prošla down/up na zvláštní testovací DB. Projektový
 kompilace s kontrolou varování, asset build a whitespace prošly na Elixir 1.20.4 /
 OTP 29.1. Skutečná schránka ani reálné odesílání nebyly použity; ostrý APPEND ověří
 zadavatel po nasazení. Na GitHub CI se nečeká a stav se nepolluje.
+
+
+### Dodávka 5 — AI návrh odpovědi (03.12. 2026)
+
+Samostatná etapa na větvi `feat/mail-ai-replies` navazuje na sloučené #183 a #184.
+Oprava kopie Odeslané pošty zůstává beze změny. Zadavatel schválil kontext nejvýše
+8 zpráv / 24 000 znaků, bez příloh a fakturace, s termínem, stavem a počty hostů
+explicitně přiřazené rezervace. Schválil také načítání jedním omezeným dotazem
+na zprávy a jedním na pobyt pouze na kliknutí, bez dotazů pro jednotlivé řádky.
+Výběr rozumného středního modelu delegoval: výchozí **gpt-5.4-mini**, samostatně
+konfigurovatelný. Používá zavedené Req + Responses API, strict JSON schema,
+`store: false`, bez nástrojů a bez automatického opakování.
+
+Editor má volitelný záměr, **Navrhnout odpověď**, oddělený náhled s upozorněními
+a **Převzít do konceptu**. Návrh nic neukládá sám. Převzetí mění pouze tělo a
+vyžaduje původní ID/verzi konceptu; současná ruční úprava, poslední změna odeslaná
+s formulářem, jiné okno a zmrazený outbox mají přednost. Po převzetí se text běžně
+upravuje. Odeslání je stále samostatné ruční SMTP workflow. Chyby API, timeout,
+odmítnutí a neplatné výstupy zachovají ruční koncept. AI nemá přístup ke změnám
+rezervace, adresátů, přiřazení, vyřízení, přečtenosti nebo fakturaci.
+
+V každém kontextu je vždy zdrojová zpráva, ostatní pocházejí jen ze stejného vlákna
+a stejného přiřazení. Předává se maximálně 200 znaků předmětu a 2800 znaků textu
+každé zprávy; hlavičkové kontakty, poznámky, podpisy a obsah konceptu se samostatně
+nepředávají. Osobní údaje uvnitř výřezu e-mailu se neanonymizují. Kontext je vždy
+neúplný a UI vyžaduje kontrolu termínů a slibů. Prompt vyžaduje upozornění na rozpory,
+chybějící údaje a nepodložené sliby; strukturální validace nedokazuje pravdivost.
+
+Provozní konfigurace, limity (1000 znaků záměru, 3000 tokenů výstupu, 45 s receive
+timeout), ruční opakování a omezení testování jsou v `MAILBOX_SYNC.md`. Funkce je
+výchozím nastavením vypnutá a nepotřebuje migraci ani novou závislost. Náhled a
+záměr žijí pouze v editoru, zatímco ruční koncept je nadále trvalý a sdílený.
+Zbývají etapy 6–8 a provozní vyhodnocení návrhů po zapnutí zadavatelem.
+
+Ověření dodávky 5 na připnutém Elixir 1.20.4 / OTP 29.1 a PostgreSQL 17:
+**147 testů korespondence a LiveView prošlo** (seed `494310`), včetně API přes
+Req.Test, podvržených instrukcí jako dat, požadovaných pravidel pro rozporné termíny
+a nepodložené sliby, timeoutu/odmítnutí/neplatného výstupu, zachování ručního
+odesílání po chybě, souběžných úprav, zmrazeného outboxu a konstantního počtu dotazů.
+**11 JS testů**, asset build, projektový formatter, kompilace bez varování a
+`git diff --check` prošly. Kompletní aplikační sada nebyla v této etapě spouštěna;
+GitHub CI se nečeká ani nepolluje, výsledek ověří zadavatel.
+
+Headless Chromium prošel na šířkách 1440 a 390 px: otevření AI panelu, záměr,
+asynchronní náhled, výslovné převzetí a následná ruční úprava, bez JS chyb a
+horizontálního přetékání. Použil falešnou odpověď přes Req.Test a samostatnou
+browser databázi, bez skutečného volání OpenAI a bez SMTP. Ověření našlo a opravilo
+chybějící typ UUID ve fragmentu SQL řazení a zavírání původního HTML details při
+překreslení; panel nyní udržuje výslovný stav rozbalení. Počáteční testy blokovaly
+chybějící závislosti a neběžící DB; po instalaci zamčených závislostí a spuštění
+izolovaného PostgreSQL byly spustitelné. Při mezikontrole sdílená browser fixture
+ovlivnila globální počty ve čtyřech testech; browser byl přesunut do samostatné DB
+a celá výše uvedená sada znovu prošla na čisté testovací databázi.
