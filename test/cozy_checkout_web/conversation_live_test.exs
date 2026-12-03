@@ -182,9 +182,13 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
   } do
     target = assignment_booking("Pobyt podle emailu", "teacher@school-private.cz")
     root = assignment_mail()
-    CozyCheckout.Correspondence.Suggestions.dismiss(root.id)
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
     view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
+
+    view
+    |> element("#suggestions-#{root.id} button[phx-click=dismiss-suggestions]")
+    |> render_click()
+
     refute has_element?(view, "#suggestions-#{root.id}")
 
     view

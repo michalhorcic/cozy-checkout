@@ -311,6 +311,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   attr :candidates, :list, required: true
   attr :selected, :string, required: true
   attr :target, :any, required: true
+  attr :dismissible, :boolean, default: true
 
   defp proposal_picker(assigns) do
     ~H"""
@@ -319,6 +320,15 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         <p class="mb-1 text-xs font-semibold text-primary-400">Navržená rezervace</p>
         <p :if={length(@candidates) == 1} class="text-sm break-words">
           {candidate_label(hd(@candidates))}
+        </p>
+        <p
+          :if={length(@candidates) == 1}
+          class="text-xs text-primary-400"
+          title={hd(@candidates).email}
+        >
+          {if hd(@candidates).match_kind == "exact",
+            do: "Shoda adresy",
+            else: "Shoda organizační domény"}
         </p>
         <form
           :if={length(@candidates) > 1}
@@ -358,6 +368,16 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         title="Potvrdit přiřazení"
         aria-label="Potvrdit přiřazení"
       ><.icon name="hero-check" class="size-4" />Potvrdit přiřazení</button>
+      <button
+        :if={@dismissible}
+        type="button"
+        phx-click="dismiss-suggestions"
+        phx-value-id={@message_id}
+        phx-target={@target}
+        class="mail-icon-button"
+        title="Odmítnout návrhy"
+        aria-label="Odmítnout návrhy"
+      ><.icon name="hero-x-mark" class="size-4" /></button>
     </div>
     """
   end
@@ -728,6 +748,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           candidates={@proposals[message.id]}
           selected={selected_booking(message.id, @proposals, @selected_suggestions)}
           target={@myself}
+          dismissible={!message.manual_decision}
         />
         <pre
           :if={Map.has_key?(@bodies, message.id)}
