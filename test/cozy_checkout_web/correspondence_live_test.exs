@@ -507,7 +507,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert view |> element("#message-#{outgoing.id} button", "Číst zprávu") |> render_click() =~
              "Dobrý den, příjezd potvrzujeme."
 
-    view |> element("#message-#{incoming.id} button", "Přesunout") |> render_click()
+    view |> element("#message-#{incoming.id} button", "Změnit přiřazení") |> render_click()
     view |> form("#booking-message-search", query: "Škola druhá") |> render_change()
     view |> element("button[phx-value-booking='#{second.id}']") |> render_click()
     refute has_element?(view, "#message-#{incoming.id}")

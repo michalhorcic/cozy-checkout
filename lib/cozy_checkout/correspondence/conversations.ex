@@ -21,6 +21,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
           WHERE normalized_message_id IS NOT NULL GROUP BY normalized_message_id HAVING count(*) > 1
         ), summaries AS (
           SELECT m.conversation_id, count(*) AS total,
+            count(*) FILTER (WHERE m.booking_id IS NULL) AS unassigned,
             count(*) FILTER (WHERE m.unread AND m.direction = 'incoming') AS unread,
             max(m.sent_at) AS last_at,
             (array_agg(m.subject ORDER BY m.sent_at DESC, m.id DESC))[1] AS subject,
@@ -68,7 +69,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
           p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors, p.work_state, p.remind_at, p.work_changed_at, p.work_source,
           timezone('Europe/Prague', p.remind_at AT TIME ZONE 'UTC'),
           timezone('Europe/Prague', p.work_changed_at AT TIME ZONE 'UTC'),
-          coalesce(booking_summaries.bookings, '[]'::jsonb)
+          coalesce(booking_summaries.bookings, '[]'::jsonb), p.unassigned
         FROM page p LEFT JOIN participants USING (conversation_id)
         LEFT JOIN booking_summaries USING (conversation_id)
         ORDER BY p.last_at DESC, p.conversation_id DESC
@@ -101,11 +102,13 @@ defmodule CozyCheckout.Correspondence.Conversations do
                                  source,
                                  reminder_local,
                                  changed_local,
-                                 bookings
+                                 bookings,
+                                 unassigned
                                ] ->
         %{
           id: id,
           total: total,
+          unassigned: unassigned,
           unread: unread,
           last_at: last_at,
           subject: subject,

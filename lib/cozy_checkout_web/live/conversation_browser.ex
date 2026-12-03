@@ -33,6 +33,11 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
             search: "",
             selected: nil,
             selected_thread: nil,
+            assignment_open: false,
+            assignment_search: "",
+            assignment_results: [],
+            assignment_suggestions: [],
+            assignment_error: nil,
             merge_search: "",
             merge_targets: []
           ),
@@ -57,6 +62,11 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
 
     assign(socket,
       conversations: conversations,
+      assignment_suggestions:
+        if(socket.assigns[:assignment_open] && socket.assigns.selected,
+          do: CozyCheckout.Correspondence.Suggestions.conversation(socket.assigns.selected),
+          else: []
+        ),
       selected_thread: selected_thread,
       revision: System.unique_integer([:positive])
     )
@@ -72,6 +82,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         {:noreply,
          assign(socket,
            selected: id,
+           assignment_open: false,
            selected_thread: thread,
            merge_targets: [],
            merge_search: ""
@@ -144,6 +155,53 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
     end
   end
 
+  def handle_event("thread-assignment", %{"id" => id}, socket) do
+    thread =
+      Enum.find(socket.assigns.conversations.entries, &(&1.id == id)) ||
+        if(socket.assigns.selected == id, do: socket.assigns.selected_thread)
+
+    if thread do
+      {:noreply,
+       socket
+       |> assign(
+         selected: id,
+         selected_thread: thread,
+         assignment_open: true,
+         assignment_search: "",
+         assignment_results: [],
+         assignment_error: nil
+       )
+       |> load()}
+    else
+      {:noreply, load(socket)}
+    end
+  end
+
+  def handle_event("close-thread-assignment", _, socket),
+    do: {:noreply, assign(socket, assignment_open: false, assignment_error: nil)}
+
+  def handle_event("thread-booking-search", %{"query" => query}, socket) do
+    results =
+      if String.trim(query) == "",
+        do: [],
+        else: CozyCheckout.Correspondence.search_bookings(query)
+
+    {:noreply,
+     assign(socket, assignment_search: query, assignment_results: results, assignment_error: nil)}
+  end
+
+  def handle_event("thread-assign-suggestion", %{"booking" => id}, socket) do
+    if Enum.any?(socket.assigns.assignment_suggestions, &(&1.id == id)),
+      do: assign_thread(socket, id, :suggestion),
+      else: {:noreply, load(socket)}
+  end
+
+  def handle_event("thread-assign", %{"booking" => id}, socket) do
+    if Enum.any?(socket.assigns.assignment_results, &(&1.id == id)),
+      do: assign_thread(socket, id, :manual),
+      else: {:noreply, load(socket)}
+  end
+
   def handle_event("work-filter", %{"work" => filter}, socket) do
     {:noreply, socket |> assign(work_filter: filter, page: 1) |> load()}
   end
@@ -162,6 +220,39 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
       _ ->
         {:noreply,
          assign(socket, work_error: "Neplatný nebo nejednoznačný pražský čas. Zvolte jiný čas.")}
+    end
+  end
+
+  defp assign_thread(socket, booking_id, mode) do
+    if socket.assigns.selected && socket.assigns.assignment_open do
+      case CozyCheckout.Correspondence.assign_conversation(
+             socket.assigns.selected,
+             socket.assigns.booking_id,
+             booking_id,
+             mode
+           ) do
+        {:ok, count} ->
+          send(self(), :mail_changed)
+          socket = assign(socket, assignment_open: false, assignment_error: nil)
+
+          socket =
+            if is_nil(socket.assigns.booking_id),
+              do: assign(socket, selected: nil, selected_thread: nil),
+              else: socket
+
+          {:noreply, socket |> put_flash(:info, "Přiřazeno zpráv: #{count}.") |> load()}
+
+        {:error, _} ->
+          {:noreply,
+           socket
+           |> assign(
+             assignment_error:
+               "Rezervaci nyní nelze přiřadit. Vyberte aktuální návrh nebo vyhledejte jinou."
+           )
+           |> load()}
+      end
+    else
+      {:noreply, socket}
     end
   end
 
@@ -207,6 +298,15 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         else: "neuvedeno"
 
     "#{booking["name"]} · #{arrival} – #{departure}"
+  end
+
+  defp assignment_label(candidate) do
+    "#{candidate.name} · #{Calendar.strftime(candidate.check_in_date, "%d.%m. %Y")} – " <>
+      if(candidate.check_out_date,
+        do: Calendar.strftime(candidate.check_out_date, "%d.%m. %Y"),
+        else: "neuvedeno"
+      ) <>
+      if Map.get(candidate, :status) == "completed", do: " · Dokončený pobyt", else: ""
   end
 
   attr :bookings, :list, required: true
@@ -292,6 +392,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
       class="mail-workspace"
       phx-hook="MailWorkspace"
       data-selected={@selected}
+      data-assignment-open={to_string(@assignment_open)}
       aria-label="Komunikace"
     >
       <div id={@id <> "-list"} class="mail-list-pane" aria-label="Seznam konverzací">
@@ -403,6 +504,15 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 title="Seskupení vyžaduje kontrolu"
                 aria-label="Seskupení vyžaduje kontrolu"
               ><.icon name="hero-exclamation-triangle" class="size-4 text-warning-dark" /></span>
+              <button
+                :if={thread.unassigned > 0}
+                type="button"
+                phx-click="thread-assignment"
+                phx-value-id={thread.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+                title="Přiřadit nepřiřazené zprávy vlákna"
+              ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit</button>
               <details
                 id={"work-controls-#{thread.id}"}
                 phx-hook="ReservationDisclosure"
@@ -466,6 +576,16 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               </h3>
             </div>
             <div class="mail-reader-actions">
+              <button
+                type="button"
+                phx-click="thread-assignment"
+                phx-value-id={@selected}
+                phx-target={@myself}
+                disabled={@selected_thread.unassigned == 0}
+                class="btn btn-sm mail-action"
+                title="Přiřadit nepřiřazené zprávy vlákna"
+              ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit vlákno</button>
+
               <details
                 :if={@selected_thread}
                 id={@id <> "-work-controls"}
@@ -539,6 +659,84 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           </header>
           <p :if={@work_error} role="alert" class="p-3 text-error text-sm">{@work_error}</p>
           <div class="mail-reader-scroll">
+            <section :if={@assignment_open} id={@id <> "-assignment"} class="mail-assignment-panel">
+              <div class="flex items-center justify-between gap-3">
+                <h4 class="font-semibold text-sm" tabindex="-1" data-assignment-heading>
+                  Přiřadit nepřiřazené zprávy ({@selected_thread.unassigned})
+                </h4>
+                <button
+                  type="button"
+                  phx-click="close-thread-assignment"
+                  phx-target={@myself}
+                  class="mail-icon-button"
+                  aria-label="Zavřít přiřazení vlákna"
+                  title="Zavřít přiřazení vlákna"
+                ><.icon name="hero-x-mark" class="size-4" /></button>
+              </div>
+              <p :if={@assignment_error} class="text-error text-sm" role="alert">
+                {@assignment_error}
+              </p>
+              <div :if={@assignment_suggestions != []}>
+                <p class="mb-2 text-xs font-semibold text-primary-400">Navržené rezervace</p>
+                <button
+                  :for={candidate <- Enum.take(@assignment_suggestions, 3)}
+                  type="button"
+                  phx-click="thread-assign-suggestion"
+                  phx-value-booking={candidate.id}
+                  phx-target={@myself}
+                  class="mail-assignment-candidate"
+                  title={assignment_label(candidate)}
+                ><.icon name="hero-check" class="size-4 shrink-0" /><span class="min-w-0"><span class="block truncate">{assignment_label(
+                  candidate
+                )}</span><span class="text-xs text-primary-400">{if candidate.match_kind == "exact",
+                  do: "Shoda adresy",
+                  else: "Shoda organizační domény"} · Zpráv: {candidate.matched_messages}</span></span></button>
+                <details
+                  :if={length(@assignment_suggestions) > 3}
+                  id={@id <> "-more-suggestions"}
+                  phx-hook="ReservationDisclosure"
+                >
+                  <summary class="btn btn-sm mail-action my-2">
+                    Další návrhy ({length(@assignment_suggestions) - 3})
+                  </summary>
+                  <button
+                    :for={candidate <- Enum.drop(@assignment_suggestions, 3)}
+                    type="button"
+                    phx-click="thread-assign-suggestion"
+                    phx-value-booking={candidate.id}
+                    phx-target={@myself}
+                    class="mail-assignment-candidate"
+                  >{assignment_label(candidate)}</button>
+                </details>
+              </div>
+              <p :if={@assignment_suggestions == []} class="text-sm text-primary-400">
+                Žádný návrh. Vyhledejte rezervaci.
+              </p>
+              <form
+                id={@id <> "-booking-search"}
+                phx-change="thread-booking-search"
+                phx-target={@myself}
+              >
+                <.input
+                  name="query"
+                  value={@assignment_search}
+                  label="Vyhledat jinou rezervaci"
+                  placeholder="Jméno, e-mail nebo datum…"
+                  phx-debounce="300"
+                />
+              </form>
+              <button
+                :for={booking <- @assignment_results}
+                type="button"
+                phx-click="thread-assign"
+                phx-value-booking={booking.id}
+                phx-target={@myself}
+                class="mail-assignment-candidate"
+              ><.icon name="hero-folder-arrow-down" class="size-4 shrink-0" />{assignment_label(
+                booking
+              )}</button>
+            </section>
+
             <.live_component
               module={CozyCheckoutWeb.CorrespondenceComponent}
               id={@id <> "-messages"}

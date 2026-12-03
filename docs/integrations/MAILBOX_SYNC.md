@@ -187,6 +187,8 @@ příjemci (To i Cc uložené v importu). Ignoruje se pouze velikost písmen a o
 mezery; nepoužívají se podobné předměty ani odhady z textu. Nově se nabízí také
 samotná shoda neveřejné domény podle pravidel níže. Známé vlastní
 adresy aplikace (`email_from_address` a e-mailové IMAP username) se vyloučí.
+U odchozí zprávy se vyloučí i její skutečná adresa odesílatele, například další
+alias schránky; její doména se nepoužije jako podklad doménové shody.
 
 Výchozí okno je 180 dní před příjezdem až 30 dní po odjezdu, včetně hranic.
 Počítá se podle pražského dne zprávy, nikoli dnešního dne ani počátku importu.
@@ -207,8 +209,11 @@ zobrazí nejednoznačnost; nejvýše 30 návrhů na zprávu, ale také skutečn�
 **Nic se nepřiřazuje samo**, ani při jediné shodě. Potvrzení znovu ověří kandidáta
 vůči aktuálním datům a uloží ruční rozhodnutí s důvodem, adresou a použitým oknem.
 
-Ruční přiřazení, přesun, odpojení i odmítnutí návrhů mají přednost. Zprávu lze
-přiřadit obvyklým ručním vyhledáváním i po odmítnutí návrhů. Návrhy nejsou uložená
+Ruční přiřazení, přesun, odpojení i odmítnutí návrhů mají přednost. Otevření
+**Přiřadit mail** či **Změnit přiřazení** výslovně znovu načte aktuální návrhy
+i po předchozím ručním rozhodnutí; jejich nové potvrzení aktualizuje stejný
+záznam přiřazení. Běžné načtení nebo staré potvrzovací tlačítko ruční rozhodnutí
+nepřepisuje. Vyhledávání rezervace podporuje jméno, e-mail i datum. Návrhy nejsou uložená
 automatická pravidla a jejich odmítnutí neovlivní jiné zprávy či doménu.
 
 Tlačítko **Nesouvisí s rezervacemi** označí nepřiřazenou zprávu jako irelevantní.
@@ -224,12 +229,35 @@ přidává příznak irelevance k ručnímu rozhodnutí a omezení, že irelevan
 nemůže být zároveň přiřazená k rezervaci. Před nasazením aplikovat migrace.
 Návrhy všech nejvýše 20 zpráv stránky načítá jeden společný SQL dotaz, bez těl zpráv
 a bez dotazů v cyklu vykreslování. Potvrzení je chráněné zámkem zprávy a existujícím
-admin PINem. Odpovědní vlákna, automatické přiřazování a OpenAI zůstávají dalšími
+admin PINem. Automatické přiřazování a OpenAI zůstávají dalšími
 etapami; doménové návrhy popisuje následující rozšíření.
 
 ### Kompaktní kontrola návrhů
 
-Návrhy aktuální stránky jsou v samostatném seznamu nad ostatní nepřiřazenou poštou,
+Ve výchozím zobrazení vláken se návrhy zobrazují přímo u jednotlivých zpráv,
+včetně odeslaných, a také v celé poště. **Přiřadit mail** je přímo v liště zprávy;
+u již přiřazené zprávy je na stejném místě **Změnit přiřazení**. Není nutné přepínat
+na jednotlivé zprávy ani otevírat nabídku dalších možností.
+
+**Přiřadit vlákno** (také **Přiřadit** v jeho řádku) otevře návrhy a ruční hledání.
+Po výběru rezervace přiřadí všechny právě nepřiřazené relevantní zprávy daného
+vlákna, i za první stránkou. Již přiřazené zprávy u jiných pobytů i irelevantní
+zprávy ponechá beze změny. Dříve ručně odpojenou zprávu lze touto výslovnou akcí
+znovu přiřadit. Potvrzený návrh pro dokončený pobyt je povolený; běžné ruční
+hledání si zachovává omezení na upcoming/active pobyty.
+
+Návrhy celého vlákna vycházejí ze všech zpráv bez předchozího ručního rozhodnutí,
+nikoli jen z aktuálně zobrazených dvaceti. Nabízejí nejvýše 30 různých rezervací,
+seřazených přednostně podle přesné adresy. Výběr rezervace přiřadí všechny
+nepřiřazené zprávy, ne pouze zprávy, ze kterých návrh vycházel. Jde o jednorázovou
+ruční akci; později importované zprávy se samy nepřiřadí.
+
+Hromadné přiřazení uzamkne vlákna a zprávy, ověří viditelnost konverzace i aktuální
+platnost rezervace a návrhu a uloží změny jedním INSERT SELECT s upsertem
+v transakci. Neprovádí dotaz ani zápis pro každou zprávu zvlášť. Obsah a přečtenost
+zůstávají zachované. Návrhy stránky i návrhy celého vlákna jsou hromadné dotazy.
+
+V pomocném pohledu **Jednotlivé zprávy** jsou návrhy aktuální stránky v samostatném seznamu nad ostatní nepřiřazenou poštou,
 každá zpráva jen jednou. Jediný kandidát je uveden přímo; při více shodách zvolte
 pobyt a potom potvrďte tlačítkem ✓. Tlačítko × odmítne návrhy pro danou zprávu a
 ponechá ji mezi ostatními nepřiřazenými. Důvod je v nápovědě informační ikonky ⓘ.

@@ -186,6 +186,7 @@ defmodule CozyCheckout.Correspondence do
     |> where(
       [b, g],
       ilike(g.name, ^pattern) or
+        ilike(g.email, ^pattern) or
         ilike(fragment("?::text", b.check_in_date), ^pattern) or
         ilike(fragment("?::text", b.check_out_date), ^pattern)
     )
@@ -198,6 +199,95 @@ defmodule CozyCheckout.Correspondence do
       check_out_date: b.check_out_date
     })
     |> Repo.all()
+  end
+
+  @doc "Explicitly assigns all unassigned, relevant messages in a visible conversation in one write."
+  def assign_conversation(conversation_id, scope, booking_id, mode \\ :manual)
+      when mode in [:manual, :suggestion] and is_binary(booking_id) do
+    Repo.transact(fn ->
+      CozyCheckout.Correspondence.Threading.lock!()
+
+      Repo.all(
+        from m in Message,
+          where: m.conversation_id == ^conversation_id,
+          order_by: m.id,
+          select: m.id,
+          lock: "FOR UPDATE"
+      )
+
+      visible =
+        from(m in Message,
+          left_join: a in Assignment,
+          on: a.message_id == m.id,
+          where: m.conversation_id == ^conversation_id
+        )
+        |> scoped_message(scope)
+
+      statuses =
+        if mode == :suggestion,
+          do: ["upcoming", "active", "completed"],
+          else: ["upcoming", "active"]
+
+      booking =
+        Repo.one(
+          from b in Booking,
+            join: g in assoc(b, :guest),
+            where:
+              b.id == ^booking_id and is_nil(b.deleted_at) and is_nil(g.deleted_at) and
+                b.status in ^statuses,
+            lock: "FOR SHARE",
+            select: b.id
+        )
+
+      cond do
+        not Repo.exists?(visible) ->
+          {:error, :unavailable_conversation}
+
+        is_nil(booking) ->
+          {:error, :unavailable_booking}
+
+        mode == :suggestion and
+            not Enum.any?(
+              CozyCheckout.Correspondence.Suggestions.conversation(conversation_id),
+              &(&1.id == booking_id)
+            ) ->
+          {:error, :stale_suggestion}
+
+        true ->
+          now = DateTime.utc_now()
+
+          reason =
+            if mode == :suggestion,
+              do: "Potvrzený návrh přiřazení vlákna",
+              else: "Ruční přiřazení nepřiřazených zpráv vlákna"
+
+          rows =
+            from m in Message,
+              left_join: a in Assignment,
+              on: a.message_id == m.id,
+              where:
+                m.conversation_id == ^conversation_id and is_nil(a.booking_id) and
+                  (is_nil(a.id) or not a.irrelevant),
+              select: %{
+                id: fragment("gen_random_uuid()"),
+                message_id: m.id,
+                booking_id: type(^booking_id, :binary_id),
+                source: ^"manual",
+                reason: ^reason,
+                irrelevant: false,
+                inserted_at: type(^now, :utc_datetime_usec),
+                updated_at: type(^now, :utc_datetime_usec)
+              }
+
+          {count, _} =
+            Repo.insert_all(Assignment, rows,
+              conflict_target: [:message_id],
+              on_conflict: {:replace, [:booking_id, :source, :reason, :irrelevant, :updated_at]}
+            )
+
+          {:ok, count}
+      end
+    end)
   end
 
   @doc "Persistently hides an unassigned message from reservation correspondence without deleting it."
