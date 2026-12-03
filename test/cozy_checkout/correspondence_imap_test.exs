@@ -19,7 +19,14 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
 
     def send(:socket, data) do
       [{expected, replies} | rest] = Process.get(:script)
-      assert IO.iodata_to_binary(data) == "C " <> expected <> "\r\n"
+
+      expected =
+        case expected do
+          {:wire, wire} -> wire
+          command -> "C " <> command <> "\r\n"
+        end
+
+      assert IO.iodata_to_binary(data) == expected
       Process.put(:script, rest)
       Process.put(:responses, Process.get(:responses, []) ++ replies)
       :ok
@@ -28,8 +35,15 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     def recv(:socket, size, 15_000) do
       [reply | rest] = Process.get(:responses)
       Process.put(:responses, rest)
-      if size > 0, do: assert(byte_size(reply) == size)
-      {:ok, reply}
+
+      case reply do
+        {:error, _} ->
+          reply
+
+        reply ->
+          if size > 0, do: assert(byte_size(reply) == size)
+          {:ok, reply}
+      end
     end
 
     def setopts(:socket, opts) do
@@ -176,6 +190,106 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     {:ok, client} = IMAP.open(opts(), "Sent Items")
     assert {:ok, %{uid: 2, error: "message_unavailable"}} = IMAP.fetch(client, 2, 100)
     assert {:ok, %{uid: 3, raw: ""}} = IMAP.fetch(client, 3, 100)
+    assert Process.get(:script) == []
+  end
+
+  test "sent APPEND uses a synchronizing byte literal, Seen, INTERNALDATE and APPENDUID" do
+    raw = "Subject: Příjezd\r\n\r\nČeský text\r\n"
+
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"APPEND \"Sent Items\" (\\Seen) \"03-Dec-2026 10:11:12 +0000\" {#{byte_size(raw)}}",
+           ["+ Ready for literal\r\n"]},
+          {{:wire, raw <> "\r\n"}, ["* 8 EXISTS\r\n", "C OK [APPENDUID 42 8] appended\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:ok, %{uid_validity: 42, uid: 8}} =
+             IMAP.append_sent(client, "Sent Items", raw, ~U[2026-12-03 10:11:12Z])
+
+    assert Process.get(:script) == []
+  end
+
+  test "APPEND without UIDPLUS still records confirmed success" do
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"APPEND \"Sent Items\" (\\Seen) \"03-Dec-2026 10:11:12 +0000\" {4}", ["+ go\r\n"]},
+          {{:wire, "body\r\n"}, ["C OK appended\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:ok, %{uid_validity: nil, uid: nil}} =
+             IMAP.append_sent(client, "Sent Items", "body", ~U[2026-12-03 10:11:12Z])
+  end
+
+  test "APPEND refusal before continuation never sends body, lost completion stays uncertain" do
+    header = "APPEND \"Sent Items\" (\\Seen) \"03-Dec-2026 10:11:12 +0000\" {4}"
+    Process.put(:script, opening() ++ [{header, ["C NO [OVERQUOTA] private response\r\n"]}])
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:error, :sent_copy_append_rejected} =
+             IMAP.append_sent(client, "Sent Items", "body", ~U[2026-12-03 10:11:12Z])
+
+    assert Process.get(:script) == []
+
+    Process.put(
+      :script,
+      opening() ++ [{header, ["+ go\r\n"]}, {{:wire, "body\r\n"}, [{:error, :closed}]}]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:unknown, :sent_copy_append_unknown} =
+             IMAP.append_sent(client, "Sent Items", "body", ~U[2026-12-03 10:11:12Z])
+  end
+
+  test "sent-copy SEARCH verifies Message-ID and fingerprint using bounded BODY.PEEK" do
+    raw =
+      "From: house@example.org\r\nTo: school@example.org\r\nDate: Thu, 03 Dec 2026 10:11:12 +0000\r\nMessage-ID: <copy@example.org>\r\nSubject: Copy\r\n\r\nBody"
+
+    {:ok, attrs} = CozyCheckout.Correspondence.MIME.decode(raw, "outgoing", nil)
+
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"UID SEARCH HEADER Message-ID \"<copy@example.org>\"",
+           ["* SEARCH 7\r\n", "C OK search\r\n"]},
+          {"UID FETCH 7 (UID RFC822.SIZE INTERNALDATE)",
+           ["* 1 FETCH (UID 7 RFC822.SIZE #{byte_size(raw)})\r\n", "C OK metadata\r\n"]},
+          {"UID FETCH 7 (UID BODY.PEEK[]<0.2000001>)",
+           ["* 1 FETCH (UID 7 BODY[] {#{byte_size(raw)}}\r\n", raw, ")\r\n", "C OK body\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+    assert {:found, %{uid: 7, raw: ^raw}} = IMAP.find_sent_copy(client, attrs)
+    assert Process.get(:script) == []
+  end
+
+  test "too many possible sent copies cannot be mistaken for absence" do
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"UID SEARCH HEADER Message-ID \"<copy@example.org>\"",
+           ["* SEARCH #{Enum.join(1..21, " ")}\r\n", "C OK search\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+
+    assert {:error, :sent_copy_search_limit} =
+             IMAP.find_sent_copy(client, %{message_id_header: "<copy@example.org>"})
+
     assert Process.get(:script) == []
   end
 

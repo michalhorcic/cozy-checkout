@@ -12,7 +12,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
     Outgoing,
     ReplyConfig,
     ReplyContent,
-    Threading
+    Threading,
+    SentCopies
   }
 
   alias CozyCheckout.Workers.ReplySendWorker
@@ -48,7 +49,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
       outgoing =
         struct!(
           Outgoing,
-          Map.merge(content, %{
+          Map.merge(Map.merge(content, SentCopies.attributes()), %{
             draft_id: draft.id,
             source_message_id: source.id,
             booking_id: booking_id,
@@ -92,7 +93,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
 
     Repo.all(
       from o in Outgoing,
-        where: o.source_message_id in subquery(visible),
+        where: o.source_message_id in subquery(visible) or o.sent_message_id in subquery(visible),
         order_by: [desc: o.inserted_at, desc: o.id],
         limit: 20,
         select:
@@ -109,6 +110,12 @@ defmodule CozyCheckout.Correspondence.Outbox do
             :body,
             :error_category,
             :copy_seen_at,
+            :sent_copy_state,
+            :sent_copy_mode,
+            :sent_copy_error,
+            :sent_copy_uncertain,
+            :sent_copy_append_at,
+            :sent_copy_saved_at,
             :result_source,
             :inserted_at,
             :started_at,
@@ -199,6 +206,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
           |> Repo.update()
       end
     end)
+    |> SentCopies.schedule_after_accept()
   end
 
   # Claim is committed before SMTP. A second worker, a rescued job or a restart
@@ -274,6 +282,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
         {:ok, outgoing}
       end
     end)
+    |> SentCopies.schedule_after_accept()
   end
 
   defp materialize!(outgoing) do
@@ -311,6 +320,10 @@ defmodule CozyCheckout.Correspondence.Outbox do
             [
               state: "accepted",
               copy_seen_at: now,
+              sent_copy_state: "stored",
+              sent_copy_uncertain: false,
+              sent_copy_saved_at: outgoing.sent_copy_saved_at || now,
+              sent_copy_error: nil,
               finished_at: outgoing.finished_at || now,
               error_category: nil,
               result_source:
@@ -369,6 +382,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
         )
 
       queued |> Enum.map(&ReplySendWorker.new/1) |> Oban.insert_all()
+      SentCopies.reconcile!()
       {:ok, :done}
     end)
   end

@@ -1,6 +1,6 @@
 defmodule CozyCheckoutWeb.ReplyDraftComponent do
   use CozyCheckoutWeb, :live_component
-  alias CozyCheckout.Correspondence.{Draft, Drafts, Outbox, ReplyConfig}
+  alias CozyCheckout.Correspondence.{Draft, Drafts, Outbox, ReplyConfig, SentCopies}
 
   @impl true
   def update(assigns, socket) do
@@ -80,6 +80,12 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           {:noreply, assign(socket, error: send_error(error))}
       end
     end
+  end
+
+  def handle_event("sent-copy", %{"id" => id, "action" => action}, socket)
+      when action in ["save", "verify"] do
+    action = if action == "save", do: :save, else: :verify
+    {:noreply, outcome(socket, SentCopies.request(id, socket.assigns.booking_id, action))}
   end
 
   def handle_event("retry-reply", %{"id" => id}, socket) do
@@ -162,6 +168,12 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
   defp outcome(socket, {:error, error}), do: assign(socket, error: send_error(error))
 
+  defp send_error(:sent_copy_settling), do: "Počkejte pět minut od pokusu a nejprve ověřte kopii."
+
+  defp send_error(:sent_copy_not_configured),
+    do: "Zkontrolujte IMAP připojení a složku Odeslaná pošta."
+
+  defp send_error(:sent_copy_destination_changed), do: "Změnil se účet nebo cílová složka kopie."
   defp send_error(:not_configured), do: "SMTP není nakonfigurované."
   defp send_error(:invalid_recipients), do: "Zkontrolujte Komu a Kopii (nejvýše 50 adres)."
   defp send_error(:empty_reply), do: "Doplňte předmět a text odpovědi."
@@ -237,9 +249,47 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           <p :if={item.state == "accepted"} class="text-xs text-primary-400">
             {if item.result_source == "manual_admin_pin",
               do: "Přijetí potvrzeno obsluhou",
-              else: "Přijetí není potvrzením doručení"} · {if item.copy_seen_at,
-              do: "Kopie ověřena",
-              else: "Čeká na import kopie"}
+              else: "Přijetí není potvrzením doručení"} · {SentCopies.label(item)}
+          </p>
+          <div
+            :if={
+              item.state == "accepted" && is_nil(item.copy_seen_at) &&
+                item.sent_copy_state != "stored"
+            }
+            class="flex flex-wrap gap-2 mt-2"
+          >
+            <button
+              :if={item.sent_copy_mode == "server" || item.sent_copy_state == "failed"}
+              type="button"
+              class="btn btn-sm mail-action"
+              phx-click="sent-copy"
+              phx-value-id={item.id}
+              phx-value-action="save"
+              phx-target={@myself}
+              data-confirm="Uložit pouze kopii do Odeslané pošty? E-mail se znovu neodešle."
+            >Uložit kopii</button>
+            <button
+              :if={item.sent_copy_state == "unknown"}
+              type="button"
+              class="btn btn-sm mail-action"
+              phx-click="sent-copy"
+              phx-value-id={item.id}
+              phx-value-action="verify"
+              phx-target={@myself}
+            >Ověřit kopii</button>
+            <button
+              :if={item.sent_copy_state == "unknown" && SentCopies.settled?(item)}
+              type="button"
+              class="btn btn-sm mail-action"
+              phx-click="sent-copy"
+              phx-value-id={item.id}
+              phx-value-action="save"
+              phx-target={@myself}
+              data-confirm="Po kontrole znovu uložit kopii? Před zápisem se ověří její existence. SMTP se neopakuje; při dřívějším nejasném výsledku nelze zcela vyloučit duplicitní kopii."
+            >Znovu uložit kopii</button>
+          </div>
+          <p :if={item.state == "accepted" && item.sent_copy_error} class="text-xs text-warning-dark">
+            {SentCopies.error_label(item.sent_copy_error)}
           </p>
           <p :if={item.error_category} class="text-xs text-warning-dark">
             {Outbox.error_label(item.error_category)}

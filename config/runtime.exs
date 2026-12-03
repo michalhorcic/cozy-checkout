@@ -284,3 +284,6 @@ config :cozy_checkout, :mailbox_smtp,
   password: System.get_env("MAILBOX_SMTP_PASSWORD") || System.get_env("MAILBOX_IMAP_PASSWORD"),
   from: System.get_env("MAILBOX_SMTP_FROM") || System.get_env("MAILBOX_IMAP_USERNAME"),
   account: System.get_env("MAILBOX_ACCOUNT_ID", "primary")
+
+# Client-side filing is independent of SMTP delivery. "server" disables APPEND.
+config :cozy_checkout, :mailbox_sent_copy, mode: System.get_env("MAILBOX_SENT_COPY_MODE", "imap")
