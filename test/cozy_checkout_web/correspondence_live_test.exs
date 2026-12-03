@@ -110,6 +110,33 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     view |> form("form[id$='-create']", guest: %{name: "Upravené jméno"}) |> render_submit()
     assert Repo.get_by!(Guest, email: "new@example.org").name == "Upravené jméno"
     assert has_element?(view, "#thread-#{mail.conversation_id}", "Upravené jméno")
+    assert has_element?(view, "#message-#{mail.id}", "Upravené jméno")
+  end
+
+  test "linking an existing guest immediately updates the message without hiding its body", %{
+    conn: conn
+  } do
+    guest = Repo.insert!(%Guest{name: "Propojený host", email: "primary@example.org"})
+
+    {:ok, mail} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "alias@example.org", "name" => "Původní jméno"},
+        recipients: [],
+        subject: "Ruční propojení",
+        text_body: "Otevřený text zprávy"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&view=messages")
+    view |> element("button[phx-click=toggle][phx-value-id='#{mail.id}']") |> render_click()
+    view |> element("button[phx-click=open]") |> render_click()
+    view |> form("form[id*='-contact-'][id$='-search']", query: "Propojený") |> render_change()
+    view |> element("button[phx-click=link][phx-value-id='#{guest.id}']") |> render_click()
+    assert has_element?(view, "#message-#{mail.id}", "Propojený host")
+    assert has_element?(view, "#body-#{mail.id}", "Otevřený text zprávy")
+    refute has_element?(view, "#message-#{mail.id} button[phx-click=open]")
+    assert Repo.get!(Guest, guest.id).email == "primary@example.org"
   end
 
   test "reply draft persists after closing and reopening with editable recipients and templates",

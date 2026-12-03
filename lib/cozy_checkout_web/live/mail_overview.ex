@@ -12,8 +12,12 @@ defmodule CozyCheckoutWeb.MailOverview do
     |> attach_hook(:mail_info, :handle_info, fn
       :refresh_mail, socket ->
         Process.send_after(self(), :refresh_mail, 3_000)
-        # Only the scheduled refresh advances the list revision. Reading mail
-        # refreshes badges immediately without filtering away the opened body.
+        # Reading mail refreshes badges without filtering away the opened body.
+        # Scheduled refreshes and explicit contact edits also advance the lists.
+        socket = assign(socket, :mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
+        {:halt, refresh(socket)}
+
+      :mail_contacts_changed, socket ->
         socket = assign(socket, :mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
         {:halt, refresh(socket)}
 

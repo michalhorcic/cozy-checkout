@@ -38,7 +38,7 @@ defmodule CozyCheckoutWeb.MailContactComponent do
     do: finish(socket, Contacts.create(socket.assigns.person["address"], attrs))
 
   defp finish(socket, {:ok, _}) do
-    send(self(), :mail_changed)
+    send(self(), :mail_contacts_changed)
     {:noreply, assign(socket, open: false, error: nil, linked: true)}
   end
 
