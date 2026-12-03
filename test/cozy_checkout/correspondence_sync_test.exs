@@ -205,6 +205,9 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
         Ecto.Changeset.change(message,
           conversation_id: conversation.id,
           thread_headers_loaded: false,
+          reply_to: nil,
+          to_recipients: nil,
+          cc_recipients: nil,
           in_reply_to: [],
           reference_ids: []
         )
@@ -226,6 +229,8 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert Repo.aggregate(Message, :count) == 2
     assert Repo.get!(Message, reply.id).text_body == "Original reply"
     assert Repo.get!(Message, reply.id).thread_headers_loaded
+    assert Repo.get!(Message, reply.id).reply_to == []
+    assert is_list(Repo.get!(Message, reply.id).to_recipients)
     # A changed source cannot replace the local content or supplement unverified headers.
     Repo.update!(
       Ecto.Changeset.change(Repo.get!(Message, reply.id), thread_headers_loaded: false)
@@ -239,6 +244,27 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     Process.put(:validity, 2)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
     assert Repo.get!(Message, reply.id).thread_headers_error == "content_changed"
+  end
+
+  test "reply metadata can be backfilled after threading was already initialized", %{opts: opts} do
+    source = entry(1, "Original")
+    batch([source], 1)
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    message = Repo.one!(Message)
+
+    Repo.update!(
+      Ecto.Changeset.change(message, reply_to: nil, to_recipients: nil, cc_recipients: nil)
+    )
+
+    Process.put(:backfill_entries, %{1 => source})
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming", :backfill_headers)
+    updated = Repo.get!(Message, message.id)
+    assert updated.reply_to == []
+    assert is_list(updated.to_recipients)
+    assert updated.conversation_id == message.conversation_id
+    assert updated.text_body == message.text_body
+    assert updated.content_fingerprint == message.content_fingerprint
+    assert updated.unread == message.unread
   end
 
   test "header backfill is limited to twenty current-generation source messages", %{opts: opts} do

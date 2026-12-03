@@ -7,6 +7,18 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   def update(%{jump_page: page}, socket),
     do: {:ok, socket |> assign(page: page, bodies: %{}) |> load() |> focus_unread()}
 
+  def update(%{close_reply: true}, socket), do: {:ok, assign(socket, reply_message: nil)}
+
+  def update(%{reply_latest: true}, socket) do
+    id =
+      CozyCheckout.Correspondence.Drafts.latest(
+        socket.assigns.conversation_id,
+        socket.assigns.booking_id
+      )
+
+    {:ok, assign(socket, reply_message: id)}
+  end
+
   def update(assigns, socket) do
     assigns =
       Map.merge(
@@ -35,6 +47,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
        |> assign(assigns)
        |> assign(
          scope_loaded: true,
+         reply_message: nil,
          focus_message: nil,
          focus_token: nil,
          page: 1,
@@ -74,6 +87,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   @impl true
+  def handle_event("reply", %{"id" => id}, socket) do
+    {:noreply, if(visible?(socket, id), do: assign(socket, reply_message: id), else: socket)}
+  end
+
+  def handle_event("close-reply", _, socket), do: {:noreply, assign(socket, reply_message: nil)}
+
   def handle_event("page", %{"step" => step}, socket) do
     page = max(1, socket.assigns.page + if(step == "next", do: 1, else: -1))
     {:noreply, socket |> assign(page: page, bodies: %{}, editing: nil) |> load()}
@@ -392,6 +411,15 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       data-focus-token={@focus_token}
       class={["space-y-3", if(@conversation_id, do: "mail-messages", else: "my-4")]}
     >
+      <.live_component
+        :if={@reply_message}
+        module={CozyCheckoutWeb.ReplyDraftComponent}
+        id={@id <> "-draft-" <> @reply_message}
+        message_id={@reply_message}
+        booking_id={@booking_id}
+        owner_id={@id}
+        owner_target={@myself}
+      />
       <h3 :if={@booking_scope && is_nil(@conversation_id)} class="font-semibold">Korespondence</h3>
       <.link
         :if={@booking_scope && is_nil(@conversation_id)}
@@ -651,6 +679,13 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           <.icon name="hero-paper-clip" class="size-4" />Přílohy v původní schránce
         </p>
         <div class="mail-message-actions">
+          <button
+            type="button"
+            phx-click="reply"
+            phx-value-id={message.id}
+            phx-target={@myself}
+            class="btn btn-sm mail-action"
+          ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
           <button
             type="button"
             phx-click="edit"

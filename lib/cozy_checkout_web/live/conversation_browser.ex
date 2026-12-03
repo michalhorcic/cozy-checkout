@@ -103,6 +103,17 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
        |> assign(page: max(1, socket.assigns.page + if(step == "next", do: 1, else: -1)))
        |> load()}
 
+  def handle_event("reply-thread", _, socket) do
+    if socket.assigns.selected do
+      send_update(CozyCheckoutWeb.CorrespondenceComponent,
+        id: socket.assigns.id <> "-messages",
+        reply_latest: true
+      )
+    end
+
+    {:noreply, socket}
+  end
+
   def handle_event("first-unread", _, socket) do
     if socket.assigns.selected do
       page = Conversations.first_unread_page(socket.assigns.selected, socket.assigns.booking_id)
@@ -576,6 +587,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               </h3>
             </div>
             <div class="mail-reader-actions">
+              <button
+                type="button"
+                phx-click="reply-thread"
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
               <button
                 type="button"
                 phx-click="thread-assignment"

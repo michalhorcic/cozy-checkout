@@ -237,7 +237,8 @@ defmodule CozyCheckout.Correspondence.Sync do
           on: m.id == o.message_id,
           where:
             o.mailbox_id == ^mailbox.id and o.uid_validity == ^client.uid_validity and
-              not m.thread_headers_loaded and is_nil(m.thread_headers_error),
+              (not m.thread_headers_loaded or is_nil(m.reply_to)) and
+              is_nil(m.thread_headers_error),
           group_by: [m.id, m.content_fingerprint],
           order_by: [asc: m.id],
           limit: 20,
@@ -253,6 +254,9 @@ defmodule CozyCheckout.Correspondence.Sync do
                true <- attrs.content_fingerprint == candidate.fingerprint do
             {:ok,
              Map.take(attrs, [
+               :reply_to,
+               :to_recipients,
+               :cc_recipients,
                :normalized_message_id,
                :in_reply_to,
                :reference_ids,
@@ -276,7 +280,9 @@ defmodule CozyCheckout.Correspondence.Sync do
 
       {candidate, error} ->
         Repo.update_all(
-          from(m in Message, where: m.id == ^candidate.id and not m.thread_headers_loaded),
+          from(m in Message,
+            where: m.id == ^candidate.id and (not m.thread_headers_loaded or is_nil(m.reply_to))
+          ),
           set: [thread_headers_error: error, updated_at: DateTime.utc_now()]
         )
     end)
@@ -285,7 +291,7 @@ defmodule CozyCheckout.Correspondence.Sync do
   end
 
   def retry_header_backfill do
-    Repo.update_all(from(m in Message, where: not m.thread_headers_loaded),
+    Repo.update_all(from(m in Message, where: not m.thread_headers_loaded or is_nil(m.reply_to)),
       set: [thread_headers_error: nil]
     )
 

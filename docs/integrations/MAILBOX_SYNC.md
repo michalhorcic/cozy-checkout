@@ -501,3 +501,39 @@ Globální souhrn stále tvoří jeden SQL dotaz, nyní s počty unikátních re
 konverzací podle stavu, odložení a připomenutí. Seznam vláken používá stejný jediný
 stránkovaný agregovaný dotaz doplněný o stav a filtr; žádné dotazy na jednotlivé
 řádky. Kompaktní odkazy v nadpisech mají počty, nápovědu a přístupné popisky.
+
+
+## Koncepty odpovědí a šablony
+
+**Odpovědět** u zprávy i vlákna otevře sdílený koncept. Vlákno použije svou
+nejnovější relevantní zprávu v aktuálním rozsahu. Komu, Kopie, předmět, text i podpis
+lze upravit. Změny se ukládají do databáze; potvrzuje je stav **Uloženo**. Zavření
+koncept zachová a **Zahodit** jej samostatně odstraní po potvrzení. Po reloadu či
+přerušení spojení lze uložený koncept znovu otevřít. Dosud serverem nepotvrzené
+změny při výpadku spojení nejsou uloženým konceptem. Souběžná stará úprava ani
+zahození nepřepíše novější verzi; lokální text zůstane v editoru ke zkopírování.
+
+Výchozí adresát je validní Reply-To, jinak odesílatel příchozí zprávy; u odchozí
+zprávy její příjemci. **Odpovědět všem** je výslovná volba s kontrolou viditelných
+To/Cc. Konfigurovaná adresa odesílání, IMAP uživatelská adresa a odchozí sender alias
+se vynechávají. Historický import nerozlišoval To/Cc a nezachovával Reply-To;
+editor na neúplné hlavičky upozorní. **Doplnit hlavičky starší pošty** nyní v dávkách
+nejvýše 20 doplní i tato chybějící metadata u již seskupených zpráv, pokud ověří
+původní obsahový otisk. Uložené hodnoty, obsahové otisky a ruční rozhodnutí nemění.
+
+Šablony pro příjezd, počty, stravování a kontakt nahrazují text až po potvrzení.
+Datum se bere pouze z přiřazeného pobytu zdrojové zprávy. Chybějící fakta zůstávají
+jako `{{proměnné}}` a editor žádá jejich doplnění. Podpis je editovatelný a ukládá
+se spolu s konceptem. V této části etapy 4 není tlačítko Odeslat ani změna stavu
+vyřízení; nic se nepředává poskytovateli.
+
+Migrace `20261203010000_add_correspondence_drafts.exs` přidává tabulku konceptů,
+optimistický zámek a odpovědní metadata zpráv. Spustit před aplikací; bez nových env
+proměnných. Koncepty obsahují pracovní text, proto podléhají stejnému PINu,
+zálohám a přístupovým pravidlům jako místní pošta. Přehledy nemají nové dotazy
+na jednotlivé řádky; editor se dotazuje až na vyžádání, bez těl zdrojových zpráv.
+
+Navazující transport je podle rozhodnutí zadavatele SMTP stejné schránky;
+kopii do Odeslané pošty má ukládat poskytovatel automaticky. Cozy nemá dělat
+IMAP APPEND. Před implementací odesílání zbývá ověření izolovaného účtu podle
+[plánu etapy 4](../plans/2026-12-02-emailova-komunikace-u-rezervace.md).
