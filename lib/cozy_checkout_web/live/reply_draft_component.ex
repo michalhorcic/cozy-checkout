@@ -1,6 +1,15 @@
 defmodule CozyCheckoutWeb.ReplyDraftComponent do
   use CozyCheckoutWeb, :live_component
-  alias CozyCheckout.Correspondence.{Draft, Drafts, Outbox, ReplyConfig, SentCopies}
+
+  alias CozyCheckout.Correspondence.{
+    Draft,
+    Drafts,
+    Outbox,
+    ReplyAI,
+    ReplyConfig,
+    ReplySuggestions,
+    SentCopies
+  }
 
   @impl true
   def update(assigns, socket) do
@@ -26,6 +35,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
           {:ok,
            assign(socket,
+             ai_open: false,
+             ai_suggestion: nil,
+             ai_request: nil,
+             ai_intent: "",
+             ai_error: nil,
              draft: draft,
              form: to_form(Draft.changeset(draft, %{})),
              headers_available: recipients.headers_available,
@@ -72,6 +86,73 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   @impl true
   def handle_event(_, _, %{assigns: %{draft: nil}} = socket), do: {:noreply, socket}
 
+  def handle_event("save-draft", %{"intent" => "suggest", "draft" => attrs} = params, socket) do
+    if socket.assigns.ai_request || socket.assigns.frozen || socket.assigns.conflict do
+      {:noreply, socket}
+    else
+      socket = save(socket, attrs)
+      intent = params["ai_intent"] || ""
+
+      with true <- socket.assigns.saved,
+           {:ok, snapshot} <-
+             ReplySuggestions.prepare(socket.assigns.draft, socket.assigns.booking_id, intent) do
+        request = {:reply_ai, socket.assigns.draft.id, make_ref()}
+
+        {:noreply,
+         socket
+         |> assign(ai_request: request, ai_suggestion: nil, ai_error: nil, ai_intent: intent)
+         |> start_async(request, fn -> ReplySuggestions.generate(snapshot) end)}
+      else
+        _ -> {:noreply, assign(socket, ai_error: "Návrh není dostupný. Pokračujte ručně.")}
+      end
+    end
+  end
+
+  def handle_event("save-draft", %{"intent" => "adopt", "draft" => attrs}, socket) do
+    # Include submitted form values so a last keystroke cannot be lost even if
+    # its phx-change has not yet been processed.
+    changed? =
+      Enum.any?([:to, :cc, :subject, :body, :signature], fn field ->
+        Map.get(attrs, to_string(field), Map.get(socket.assigns.draft, field)) !=
+          Map.get(socket.assigns.draft, field)
+      end)
+
+    socket = if changed?, do: save(socket, attrs), else: socket
+
+    case socket.assigns.ai_suggestion do
+      nil ->
+        {:noreply, socket}
+
+      suggestion ->
+        if socket.assigns.saved and not socket.assigns.conflict do
+          case ReplySuggestions.adopt(socket.assigns.draft, socket.assigns.booking_id, suggestion) do
+            {:ok, draft} ->
+              {:noreply,
+               assign(socket,
+                 draft: draft,
+                 form: to_form(Draft.changeset(draft, %{})),
+                 ai_suggestion: nil,
+                 ai_error: nil,
+                 saved: true
+               )}
+
+            _ ->
+              {:noreply,
+               assign(socket, ai_error: "Koncept se změnil. Návrh nebyl převzat; vytvořte nový.")}
+          end
+        else
+          {:noreply,
+           assign(socket, ai_error: "Koncept se změnil. Návrh nebyl převzat; vytvořte nový.")}
+        end
+    end
+  end
+
+  def handle_event("toggle-ai", _, socket),
+    do: {:noreply, assign(socket, ai_open: not socket.assigns.ai_open)}
+
+  def handle_event("dismiss-suggestion", _, socket),
+    do: {:noreply, assign(socket, ai_suggestion: nil, ai_error: nil)}
+
   def handle_event("save-draft", %{"intent" => "send", "draft" => attrs}, socket) do
     if socket.assigns.conflict do
       {:noreply, socket}
@@ -109,6 +190,9 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       {:noreply,
        socket
        |> assign(
+         ai_suggestion: nil,
+         ai_request: nil,
+         ai_error: nil,
          draft: draft,
          form: to_form(Draft.changeset(draft, %{})),
          saved: true,
@@ -121,7 +205,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
-  def handle_event("save-draft", %{"draft" => attrs}, socket), do: {:noreply, save(socket, attrs)}
+  def handle_event("save-draft", %{"draft" => attrs} = params, socket),
+    do:
+      {:noreply,
+       socket |> assign(ai_intent: params["ai_intent"] || socket.assigns.ai_intent) |> save(attrs)}
 
   def handle_event("recover-draft", %{"draft" => attrs}, socket) do
     if attrs["lock_version"] == to_string(socket.assigns.draft.lock_version) do
@@ -163,6 +250,26 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
       _ ->
         {:noreply, assign(socket, error: "Koncept se změnil. Znovu jej otevřete.")}
+    end
+  end
+
+  @impl true
+  def handle_async(request, result, socket) do
+    if socket.assigns.ai_request == request do
+      socket = assign(socket, ai_request: nil)
+
+      case result do
+        {:ok, {:ok, suggestion}} ->
+          {:noreply, assign(socket, ai_suggestion: suggestion, ai_error: nil)}
+
+        _ ->
+          {:noreply,
+           assign(socket,
+             ai_error: "AI návrh se nepodařil. Koncept zůstal zachován; můžete pokračovat ručně."
+           )}
+      end
+    else
+      {:noreply, socket}
     end
   end
 
@@ -393,6 +500,68 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             >{label}</button>
           </details>
           <.input field={@form[:body]} type="textarea" label="Text" rows="8" />
+          <div :if={ReplyAI.enabled?() and not is_nil(@draft.message_id)} class="my-2">
+            <button
+              type="button"
+              class="text-sm cursor-pointer inline-flex items-center gap-1"
+              phx-click="toggle-ai"
+              phx-target={@myself}
+              aria-expanded={to_string(@ai_open)}
+            >
+              <.icon
+                name={if @ai_open, do: "hero-chevron-up", else: "hero-chevron-down"}
+                class="size-3"
+              /> AI návrh odpovědi
+            </button>
+            <div :if={@ai_open}>
+              <.input
+                type="textarea"
+                name="ai_intent"
+                value={@ai_intent}
+                label="Záměr odpovědi (nepovinné)"
+                rows="2"
+                maxlength="1000"
+              />
+              <button
+                type="submit"
+                name="intent"
+                value="suggest"
+                class="btn btn-sm mail-action"
+                disabled={not is_nil(@ai_request) or @conflict}
+              >
+                {if @ai_request, do: "Navrhuji…", else: "Navrhnout odpověď"}
+              </button>
+              <p class="text-xs text-primary-400 mt-2">
+                AI dostane omezený výřez tohoto vlákna a termín, stav a počty přiřazeného pobytu. Bez příloh a fakturace.
+              </p>
+              <p :if={@ai_error} role="alert" class="text-sm text-warning-dark">{@ai_error}</p>
+              <div :if={@ai_suggestion} class="mt-2 text-sm">
+                <p class="text-warning-dark">
+                  Návrh AI z neúplného kontextu. Ověřte termíny, údaje a sliby před odesláním.
+                </p>
+                <p :for={warning <- @ai_suggestion.warnings} class="text-warning-dark">{warning}</p>
+                <p :if={@ai_suggestion.version != @draft.lock_version} class="text-warning-dark">
+                  Koncept se mezitím změnil. Vytvořte nový návrh.
+                </p>
+                <div class="whitespace-pre-wrap break-words my-2" data-ai-preview>
+                  {@ai_suggestion.body}
+                </div>
+                <button
+                  type="submit"
+                  name="intent"
+                  value="adopt"
+                  class="btn btn-sm mail-action"
+                  disabled={@conflict or @ai_suggestion.version != @draft.lock_version}
+                >Převzít do konceptu</button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  phx-click="dismiss-suggestion"
+                  phx-target={@myself}
+                >Zahodit návrh</button>
+              </div>
+            </div>
+          </div>
           <.input
             field={@form[:signature]}
             type="textarea"

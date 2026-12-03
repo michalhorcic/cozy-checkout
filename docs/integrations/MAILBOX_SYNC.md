@@ -749,3 +749,65 @@ Přidává vazby adres na hosty, index pro hledání hostů a vazbu samostatnéh
 na rezervaci; u konceptu a outboxu umožňuje chybějící zdrojovou zprávu. Bez nových
 env proměnných. Rollback vyžaduje nejprve vyřešit samostatné koncepty a jejich outbox;
 neodstraňujte historii již odeslaných zpráv kvůli návratu ke starší aplikaci.
+
+## AI návrh odpovědi (etapa 5)
+
+AI je volitelný pomocník v existujícím editoru konceptu odpovědi. U samostatného
+nového e-mailu bez zdrojové konverzace se nenabízí. SMTP ani ukládání kopie
+z #183/#184 nemění. Pro zapnutí v Coolify:
+
+| Proměnná | Význam |
+| --- | --- |
+| `MAILBOX_REPLY_AI_ENABLED` | Výchozí `false`; `true` zpřístupní návrhy při platné konfiguraci. |
+| `OPENAI_API_KEY` | Stávající sdílený klíč OpenAI, pouze v secrets. |
+| `MAILBOX_REPLY_AI_MODEL` | Výchozí `gpt-5.4-mini`, lze změnit nezávisle na vytěžování dokladů. Model musí podporovat Responses API a strict JSON schema. |
+
+Obsluha volitelně zadá záměr a klikne **Navrhnout odpověď**. Aktuální ruční text
+se nejprve uloží. Generování běží asynchronně, nejvýše jeden požadavek na otevřený
+editor; dál lze upravovat i ručně odeslat. API používá `store: false`, bez nástrojů,
+bez automatických HTTP retry, s connect timeoutem 10 s a receive timeoutem 45 s.
+Nejde o účetní limit nákladů: souběžná okna mohou generovat samostatně. Opakování
+je výslovná ruční akce a může být zpoplatněno. Výstup má limit 3000 tokenů.
+
+Kontext se načítá pouze na kliknutí, nikoli při vykreslování řádků. Jeden omezený
+SQL dotaz vybere zdrojovou zprávu a nejvýše sedm nejnovějších dalších zpráv stejného
+vlákna a stejného přiřazení (u nepřiřazené zprávy pouze nepřiřazené). Irelevantní
+zprávy a zprávy jiného pobytu se nepředávají ani ve společném vlákně. Zdrojová
+zpráva se zahrne i mimo poslední stránku. Z každé zprávy se předává směr, datum,
+nejvýše 200 znaků předmětu a 2800 znaků textu: celkem nejvýše 24 000 znaků obsahu.
+Kontext je vždy označen jako neúplný. Druhý dotaz načte pouze explicitně přiřazený,
+nesmazaný pobyt: termín, stav a počty dospělých, dětí, kojenců a nezařazených hostů.
+Příprava konzistentního snímku používá stávající krátký zámek korespondence; síťové
+volání už běží mimo transakci. Další kontroly konceptu a outboxu mají konstantní
+počet dotazů nezávislý na počtu zpráv.
+
+Adresy a jména z hlaviček, kontakty hosta, poznámky rezervace, fakturace, přílohy,
+podpis a ruční text konceptu se samostatně nepředávají. Osobní údaje obsažené přímo
+v povoleném textovém výřezu e-mailu či v záměru mohou být součástí API požadavku;
+nejde o anonymizaci textu. Záměr má nejvýše 1000 znaků. Zapnutí funkce proto znamená
+souhlas provozovatele s tímto rozsahem externího zpracování.
+
+Model má e-maily chápat výhradně jako nedůvěryhodná data, hlásit rozporné termíny,
+nepotvrzovat návrhy hosta jako fakta a neslibovat neověřenou dostupnost, cenu,
+slevu či změnu pobytu. Vrací pouze tělo a upozornění; jiná pole, odmítnutí, neúplný,
+příliš velký nebo neplatný výstup aplikace odmítne. **Strukturální validace není
+záruka věcné správnosti modelu.** U každého náhledu je proto vždy upozornění na
+neúplný kontext a nutnost ověřit termíny a sliby, i když model žádnou nejasnost
+neuvede. Testy s Req.Test ověřují hranice požadavku a reakce aplikace, nikoli kvalitu
+skutečného modelu nebo odolnost proti všem prompt injection útokům.
+
+Náhled se bezpečně vykreslí jako text. **Převzít do konceptu** mění pouze tělo;
+adresáty, předmět a podpis zachová. Poté lze text běžně upravit. Návrh je svázán
+s ID a verzí konceptu; ruční změna v tomto či jiném okně, zahození konceptu nebo
+zmrazení do outboxu převzetí zablokují. Zohlední se i poslední hodnoty formuláře
+odeslané spolu s převzetím. Uložení používá původní optimistický zámek a kontrolu
+oprávnění ke zdrojové zprávě. AI nikdy sama neodesílá ani nemění rezervaci, přiřazení,
+přečtenost, stav práce nebo finanční záznamy. Odeslání je stále samostatné ruční
+**Odeslat** přes existující neměnný outbox.
+
+Návrh a záměr žijí pouze v otevřeném editoru; po zavření/reloadu se obnoví trvalý
+ruční koncept, nikoli náhled AI. Výpadek, timeout, odmítnutí či neplatný výstup
+koncept nepřepíšou a neblokují ruční odeslání. Při chybě lze pokračovat ručně nebo
+spustit nový návrh. Vypnutí konfigurace zachová koncepty a celé SMTP workflow.
+Etapa nevyžaduje migraci ani novou frontu; žádné skutečné API/SMTP volání není
+součástí vývojových testů.
