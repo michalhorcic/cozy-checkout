@@ -5,6 +5,12 @@ neodesílá zprávy, neoznačuje je jako přečtené, nepřesouvá je a nemaže 
 dál píší v e-mailovém klientu. Automatické přiřazování k rezervacím zatím není zapnuté;
 nové zprávy najdete v administraci na `/admin/correspondence` a přiřadíte ručně.
 
+Jde o průběžný import, nikoli obousměrné zrcadlení schránky. Smazání nebo přesunutí
+již importované zprávy v jiném klientu neodstraní místní kopii v Cozy Checkout.
+Další synchronizace načítá nové zprávy podle UID; zpětně neporovnává existenci
+všech uložených zpráv na serveru. Místní obsah a přiřazení k rezervaci zůstávají
+zachované i po odstranění zprávy z původní schránky.
+
 ## Konfigurace v Coolify
 
 Funkce je ve výchozím stavu vypnutá. Přidejte tyto proměnné prostředí a restartujte aplikaci:
@@ -312,7 +318,9 @@ synchronizace** pod poštou. Běžné čtení nevyžaduje otevření tohoto pane
 Po migraci `20261202230000_add_correspondence_conversations.exs` je výchozí
 zobrazení pošty i komunikace u rezervace po vláknech. Řádek ukazuje účastníky,
 předmět, poslední aktivitu, krátký náhled a počty zpráv/nepřečtených. Souhrn je za
-celou relevantní konverzaci. U více přiřazených pobytů se zobrazí upozornění;
+celou relevantní konverzaci. Přiřazené rezervace jsou v řádku vlákna i jeho záhlaví
+uvedené názvem a termínem jako odkazy na komunikaci pobytu. Při více přiřazených
+pobytech se zobrazí všechny, bez duplicit za jednotlivé zprávy;
 v detailu pobytu či nepřiřazených se otevřou jen zprávy odpovídající rozsahu.
 Celou konverzaci otevřete v **Pošta**. Irelevantní zprávy zůstávají skryté.
 

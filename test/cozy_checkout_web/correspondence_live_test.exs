@@ -69,6 +69,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     stay = booking("Pošta vedle seznamu")
     mail = message("incoming", "Čtení v panelu", "Text až po otevření")
     Correspondence.assign_message(mail.id, stay.id)
+    other_stay = booking("Další rezervace ve vlákně")
+    reply = message("incoming", "Re: Čtení v panelu", "Další pobyt ve stejné konverzaci")
+    Correspondence.assign_message(reply.id, other_stay.id)
 
     for {path, browser_id} <- [
           {"/admin/correspondence?scope=all", "mail-conversations"},
@@ -80,6 +83,31 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       refute has_element?(view, "#mailbox-sync-status[open]")
       refute html =~ "Označení konverzace přečtené zahrnuje"
       view |> element("##{browser_id} [data-open-thread]") |> render_click()
+
+      assert has_element?(
+               view,
+               "#thread-#{mail.conversation_id} .mail-booking-link",
+               "Pošta vedle seznamu"
+             )
+
+      assert has_element?(
+               view,
+               "#thread-#{mail.conversation_id} .mail-booking-link",
+               "20.12. 2026"
+             )
+
+      assert has_element?(
+               view,
+               "#thread-#{mail.conversation_id} .mail-booking-link",
+               "Další rezervace ve vlákně"
+             )
+
+      assert has_element?(
+               view,
+               "#thread-#{mail.conversation_id} .mail-booking-link[href='/admin/bookings/#{stay.id}?communication=true#booking-email-history']"
+             )
+
+      assert has_element?(view, "##{browser_id}-reader .mail-booking-link", "Pošta vedle seznamu")
       assert has_element?(view, "##{browser_id}-reader ##{browser_id}-open #message-#{mail.id}")
       assert has_element?(view, "#thread-#{mail.conversation_id}.is-selected [aria-current=true]")
       view |> element("##{browser_id} [data-back-to-list]") |> render_click()

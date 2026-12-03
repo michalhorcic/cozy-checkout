@@ -283,8 +283,13 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
     Correspondence.assign_message(root.id, first.id)
     Correspondence.assign_message(reply.id, second.id)
     for message <- [root, reply], do: Correspondence.set_unread(message.id, :all, true)
-    [summary] = Conversations.list(first.id).entries
+    assert {page, 1} = query_count(fn -> Conversations.list(first.id) end)
+    [summary] = page.entries
     assert Enum.sort(summary.booking_ids) == Enum.sort([first.id, second.id])
+    assert Enum.map(summary.bookings, & &1["id"]) == [first.id, second.id]
+    assert Enum.all?(summary.bookings, &(&1["name"] == guest.name))
+    assert hd(summary.bookings)["check_in_date"] == Date.to_iso8601(first.check_in_date)
+    assert hd(summary.bookings)["check_out_date"] == Date.to_iso8601(first.check_out_date)
     assert summary.total == 2
 
     assert Correspondence.list_messages(first.id, 1, "", false, summary.id).entries

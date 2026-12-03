@@ -50,13 +50,27 @@ defmodule CozyCheckout.Correspondence.Conversations do
           FROM visible m JOIN page p USING (conversation_id)
           CROSS JOIN LATERAL jsonb_array_elements(jsonb_build_array(m.sender) || to_jsonb(m.recipients)) person
           GROUP BY m.conversation_id
+        ), linked_bookings AS (
+          SELECT DISTINCT m.conversation_id, b.id, g.name, b.check_in_date, b.check_out_date
+          FROM visible m JOIN page p USING (conversation_id)
+          JOIN bookings b ON b.id = m.booking_id
+          JOIN guests g ON g.id = b.guest_id
+        ), booking_summaries AS (
+          SELECT conversation_id,
+            jsonb_agg(jsonb_build_object(
+              'id', id::text, 'name', name,
+              'check_in_date', check_in_date, 'check_out_date', check_out_date
+            ) ORDER BY check_in_date, id) AS bookings
+          FROM linked_bookings GROUP BY conversation_id
         )
         SELECT p.conversation_id::text, p.total, p.unread,
           timezone('Europe/Prague', p.last_at AT TIME ZONE 'UTC'), p.subject, p.preview,
           p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors, p.work_state, p.remind_at, p.work_changed_at, p.work_source,
           timezone('Europe/Prague', p.remind_at AT TIME ZONE 'UTC'),
-          timezone('Europe/Prague', p.work_changed_at AT TIME ZONE 'UTC')
+          timezone('Europe/Prague', p.work_changed_at AT TIME ZONE 'UTC'),
+          coalesce(booking_summaries.bookings, '[]'::jsonb)
         FROM page p LEFT JOIN participants USING (conversation_id)
+        LEFT JOIN booking_summaries USING (conversation_id)
         ORDER BY p.last_at DESC, p.conversation_id DESC
         """,
         [
@@ -76,7 +90,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
                                  last_at,
                                  subject,
                                  preview,
-                                 bookings,
+                                 booking_ids,
                                  ambiguous,
                                  participants,
                                  pending_headers,
@@ -86,7 +100,8 @@ defmodule CozyCheckout.Correspondence.Conversations do
                                  changed_at,
                                  source,
                                  reminder_local,
-                                 changed_local
+                                 changed_local,
+                                 bookings
                                ] ->
         %{
           id: id,
@@ -95,7 +110,8 @@ defmodule CozyCheckout.Correspondence.Conversations do
           last_at: last_at,
           subject: subject,
           preview: preview,
-          booking_ids: bookings,
+          booking_ids: booking_ids,
+          bookings: bookings,
           ambiguous: ambiguous,
           participants: participants,
           pending_headers: pending_headers,

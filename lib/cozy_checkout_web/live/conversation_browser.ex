@@ -198,6 +198,35 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   defp state_icon("waiting_guest"), do: "hero-clock"
   defp state_icon(_), do: "hero-check-circle"
 
+  defp booking_label(booking) do
+    arrival = booking["check_in_date"] |> Date.from_iso8601!() |> Calendar.strftime("%d.%m. %Y")
+
+    departure =
+      if booking["check_out_date"],
+        do: booking["check_out_date"] |> Date.from_iso8601!() |> Calendar.strftime("%d.%m. %Y"),
+        else: "neuvedeno"
+
+    "#{booking["name"]} · #{arrival} – #{departure}"
+  end
+
+  attr :bookings, :list, required: true
+
+  defp booking_links(assigns) do
+    ~H"""
+    <div :if={@bookings != []} class="mail-thread-bookings" aria-label="Přiřazené rezervace">
+      <.link
+        :for={booking <- @bookings}
+        navigate={~p"/admin/bookings/#{booking["id"]}?communication=true#booking-email-history"}
+        class="mail-booking-link"
+        title={"Rezervace: #{booking_label(booking)}"}
+      >
+        <.icon name="hero-building-office-2" class="size-3.5 shrink-0" />
+        <span class="truncate">Rezervace: {booking_label(booking)}</span>
+      </.link>
+    </div>
+    """
+  end
+
   defp filter_label(label, value, counts) do
     case Enum.find(counts, fn {key, _} -> to_string(key) == value end) do
       {_, count} -> "#{label} · #{count}"
@@ -332,7 +361,10 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               class="mail-thread-open"
             >
               <span class="flex items-center justify-between gap-2">
-                <span class="truncate font-semibold">{Enum.join(thread.participants, ", ")}</span>
+                <span
+                  class="min-w-0 truncate font-semibold"
+                  title={Enum.join(thread.participants, ", ")}
+                >{Enum.join(thread.participants, ", ")}</span>
                 <time
                   class="shrink-0 text-xs font-normal text-primary-400"
                   title={Calendar.strftime(thread.last_at, "%d.%m. %Y %H:%M")}
@@ -346,6 +378,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               </span>
               <span class="block truncate text-xs font-normal text-primary-400">{thread.preview}</span>
             </button>
+            <.booking_links bookings={thread.bookings} />
             <div class="mail-thread-footer">
               <span
                 class={["mail-state", "mail-state-#{thread.work_state}"]}
@@ -365,11 +398,6 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                   thread.remind_local
                 )}
               </span>
-              <span
-                :if={length(thread.booking_ids) > 1}
-                title="Více pobytů"
-                aria-label="Více pobytů"
-              ><.icon name="hero-building-office-2" class="size-4" /></span>
               <span
                 :if={thread.ambiguous || thread.header_errors > 0}
                 title="Seskupení vyžaduje kontrolu"
@@ -507,6 +535,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 </div>
               </details>
             </div>
+            <.booking_links bookings={@selected_thread.bookings} />
           </header>
           <p :if={@work_error} role="alert" class="p-3 text-error text-sm">{@work_error}</p>
           <div class="mail-reader-scroll">

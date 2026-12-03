@@ -30,6 +30,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&unread=true")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 26")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Nepřečtených: 1")
+    refute has_element?(view, "#thread-#{root.conversation_id} .mail-booking-link")
     refute has_element?(view, "pre")
     view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
     assert has_element?(view, "#message-#{root.id}")
