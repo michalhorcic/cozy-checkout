@@ -59,8 +59,21 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
 
   test "error visibility is durable, reversible and scoped, including errors beyond the displayed page",
        %{opts: opts} do
-    mailbox = Repo.insert!(%Mailbox{account: opts[:account], folder: "INBOX", uid_validity: 1})
-    other = Repo.insert!(%Mailbox{account: "another-account", folder: "INBOX", uid_validity: 1})
+    mailbox =
+      Repo.insert!(%Mailbox{
+        account: opts[:account],
+        folder: "INBOX",
+        uid_validity: 1,
+        import_since: opts[:since]
+      })
+
+    other =
+      Repo.insert!(%Mailbox{
+        account: "another-account",
+        folder: "INBOX",
+        uid_validity: 1,
+        import_since: opts[:since]
+      })
 
     errors =
       for uid <- 1..35 do
@@ -81,7 +94,17 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
         error: "unsupported_charset"
       })
 
-    successful = Repo.insert!(%Occurrence{mailbox_id: mailbox.id, uid_validity: 1, uid: 36})
+    {:ok, attrs} = MIME.decode(raw("Imported successfully"), "incoming", ~U[2026-12-02 12:00:00Z])
+    {:ok, imported} = Correspondence.create_message(attrs)
+
+    successful =
+      Repo.insert!(%Occurrence{
+        mailbox_id: mailbox.id,
+        uid_validity: 1,
+        uid: 36,
+        message_id: imported.id
+      })
+
     assert length(Sync.status().errors) == 30
     assert {{:ok, 35}, 1} = query_count(fn -> Sync.set_errors_hidden(:all, true) end)
     assert {status, 3} = query_count(&Sync.status/0)

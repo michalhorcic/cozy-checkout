@@ -60,9 +60,9 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       )
 
     proposals =
-      if socket.assigns.booking_id != nil or not is_nil(socket.assigns.conversation_id),
-        do: %{},
-        else: Suggestions.list(Enum.map(messages.entries, & &1.id))
+      Suggestions.list(Enum.map(messages.entries, & &1.id),
+        reconsider: List.wrap(socket.assigns.editing)
+      )
 
     assign(socket,
       messages: messages,
@@ -118,10 +118,22 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   def handle_event("edit", %{"id" => id}, socket) do
     {:noreply,
      if(visible?(socket, id),
-       do: assign(socket, editing: id, candidates: [], booking_search: ""),
+       do:
+         socket
+         |> assign(
+           editing: id,
+           candidates: [],
+           booking_search: "",
+           focus_message: "assignment-editor-#{id}",
+           focus_token: System.unique_integer([:positive])
+         )
+         |> load(),
        else: socket
      )}
   end
+
+  def handle_event("cancel-assignment", _, socket),
+    do: {:noreply, socket |> assign(editing: nil, candidates: [], booking_search: "") |> load()}
 
   def handle_event("bookings", %{"query" => query}, socket) do
     {:noreply,
@@ -145,7 +157,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   def handle_event("confirm-suggestion", %{"id" => id, "booking" => booking}, socket) do
     if visible?(socket, id) and
          Enum.any?(Map.get(socket.assigns.proposals, id, []), &(&1.id == booking)) do
-      suggestion_result(socket, Suggestions.confirm(id, booking))
+      suggestion_result(
+        socket,
+        Suggestions.confirm(id, booking, replace_manual: socket.assigns.editing == id)
+      )
     else
       suggestion_result(socket, {:error, :stale_suggestion})
     end
@@ -292,6 +307,81 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       else: "#{value["name"]} <#{value["address"]}>"
   end
 
+  attr :message_id, :string, required: true
+  attr :candidates, :list, required: true
+  attr :selected, :string, required: true
+  attr :target, :any, required: true
+  attr :dismissible, :boolean, default: true
+
+  defp proposal_picker(assigns) do
+    ~H"""
+    <div id={"suggestions-#{@message_id}"} class="mail-message-proposal">
+      <div class="min-w-0 flex-1">
+        <p class="mb-1 text-xs font-semibold text-primary-400">Navržená rezervace</p>
+        <p :if={length(@candidates) == 1} class="text-sm break-words">
+          {candidate_label(hd(@candidates))}
+        </p>
+        <p
+          :if={length(@candidates) == 1}
+          class="text-xs text-primary-400"
+          title={hd(@candidates).email}
+        >
+          {if hd(@candidates).match_kind == "exact",
+            do: "Shoda adresy",
+            else: "Shoda organizační domény"}
+        </p>
+        <form
+          :if={length(@candidates) > 1}
+          id={"suggestion-choice-#{@message_id}"}
+          phx-change="choose-suggestion"
+          phx-target={@target}
+        >
+          <input type="hidden" name="message_id" value={@message_id} />
+          <select
+            name="booking_id"
+            class="select select-sm w-full min-w-0"
+            aria-label="Vybrat navrženou rezervaci"
+          >
+            <option value="" selected={@selected == ""}>
+              Vyberte rezervaci ({hd(@candidates).total})
+            </option>
+            <option
+              :for={candidate <- @candidates}
+              value={candidate.id}
+              selected={@selected == candidate.id}
+            >
+              {candidate_label(candidate)} · {if candidate.match_kind == "exact",
+                do: "Shoda adresy",
+                else: "Shoda domény"}
+            </option>
+          </select>
+        </form>
+      </div>
+      <button
+        type="button"
+        phx-click="confirm-suggestion"
+        phx-value-id={@message_id}
+        phx-value-booking={@selected}
+        phx-target={@target}
+        disabled={@selected == ""}
+        class="btn btn-sm mail-action"
+        title="Potvrdit přiřazení"
+        aria-label="Potvrdit přiřazení"
+      ><.icon name="hero-check" class="size-4" />Potvrdit přiřazení</button>
+      <button
+        :if={@dismissible}
+        type="button"
+        phx-click="dismiss-suggestions"
+        phx-value-id={@message_id}
+        phx-target={@target}
+        class="mail-icon-button"
+        title="Odmítnout návrhy"
+        aria-label="Odmítnout návrhy"
+      ><.icon name="hero-x-mark" class="size-4" /></button>
+    </div>
+    """
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -342,7 +432,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         </p>
         <article
           :for={message <- @messages.entries}
-          :if={Map.has_key?(@proposals, message.id)}
+          :if={Map.has_key?(@proposals, message.id) && @editing != message.id}
           id={"message-#{message.id}"}
           tabindex="-1"
           class="border-b border-secondary-100 last:border-b-0"
@@ -424,6 +514,13 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             <div class="flex items-center gap-1">
               <button
                 type="button"
+                phx-click="edit"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit mail</button>
+              <button
+                type="button"
                 class="btn btn-ghost btn-sm btn-square"
                 title={
                   suggestion_reason(message.id, @proposals, @selected_suggestions, @matching_settings)
@@ -503,7 +600,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       <p :if={@messages.entries == []}>Žádné zprávy k zobrazení.</p>
       <article
         :for={message <- @messages.entries}
-        :if={@booking_scope || !Map.has_key?(@proposals, message.id)}
+        :if={
+          @booking_id != nil || @conversation_id != nil || @editing == message.id ||
+            !Map.has_key?(@proposals, message.id)
+        }
         id={"message-#{message.id}"}
         tabindex="-1"
         class={["mail-message space-y-3", message.direction == "outgoing" && "is-outgoing"]}
@@ -551,6 +651,15 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           <.icon name="hero-paper-clip" class="size-4" />Přílohy v původní schránce
         </p>
         <div class="mail-message-actions">
+          <button
+            type="button"
+            phx-click="edit"
+            phx-value-id={message.id}
+            phx-target={@myself}
+            class="btn btn-sm mail-action"
+          ><.icon name="hero-folder-arrow-down" class="size-4" />{if message.booking_id,
+            do: "Změnit přiřazení",
+            else: "Přiřadit mail"}</button>
           <button
             type="button"
             phx-click="toggle"
@@ -607,15 +716,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             </summary>
             <div>
               <button
-                type="button"
-                phx-click="edit"
-                phx-value-id={message.id}
-                phx-target={@myself}
-                class="btn btn-sm mail-action"
-              ><.icon name="hero-folder-arrow-down" class="size-4" />{if @booking_scope,
-                do: "Přesunout",
-                else: "Přiřadit"}</button>
-              <button
                 :if={@booking_scope}
                 type="button"
                 phx-click="detach"
@@ -642,19 +742,43 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             </div>
           </details>
         </div>
+        <.proposal_picker
+          :if={Map.has_key?(@proposals, message.id)}
+          message_id={message.id}
+          candidates={@proposals[message.id]}
+          selected={selected_booking(message.id, @proposals, @selected_suggestions)}
+          target={@myself}
+          dismissible={!message.manual_decision}
+        />
         <pre
           :if={Map.has_key?(@bodies, message.id)}
           id={"body-#{message.id}"}
           class="mail-message-body whitespace-pre-wrap break-words font-sans"
         >{@bodies[message.id]}</pre>
-        <div :if={@editing == message.id} class="rounded-lg border border-secondary-200 p-3">
+        <div
+          :if={@editing == message.id}
+          id={"assignment-editor-#{message.id}"}
+          tabindex="-1"
+          class="rounded-lg border border-secondary-200 p-3 space-y-3"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-semibold">Vyhledat rezervaci</span>
+            <button
+              type="button"
+              phx-click="cancel-assignment"
+              phx-target={@myself}
+              class="mail-icon-button"
+              aria-label="Zavřít přiřazení"
+              title="Zavřít přiřazení"
+            ><.icon name="hero-x-mark" class="size-4" /></button>
+          </div>
           <form id="booking-message-search" phx-change="bookings" phx-target={@myself}>
             <.input
               id="correspondence-booking-query"
               name="query"
               value={@booking_search}
               label="Přiřadit k rezervaci"
-              placeholder="Jméno nebo datum…"
+              placeholder="Jméno, e-mail nebo datum…"
               phx-debounce="300"
             />
           </form>
