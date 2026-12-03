@@ -22,12 +22,15 @@ defmodule CozyCheckout.Correspondence.Outbox do
     Repo.transact(fn ->
       Threading.lock!()
       lock_source(expected.message_id)
-      source = Repo.one(Drafts.source_query(expected.message_id, scope))
+
+      source =
+        if expected.message_id, do: Repo.one(Drafts.source_query(expected.message_id, scope))
+
       draft = Repo.one(from d in Draft, where: d.id == ^expected.id, lock: "FOR UPDATE")
       existing = if draft, do: Repo.get_by(Outgoing, draft_id: draft.id)
 
       cond do
-        is_nil(source) or is_nil(draft) -> {:error, :unavailable}
+        is_nil(draft) or not Drafts.accessible?(draft, scope) -> {:error, :unavailable}
         existing -> {:ok, existing}
         draft.lock_version != expected.lock_version -> {:error, :stale_draft}
         true -> freeze(draft, attrs, source)
@@ -44,14 +47,19 @@ defmodule CozyCheckout.Correspondence.Outbox do
            |> Ecto.Changeset.optimistic_lock(:lock_version)
            |> Repo.update() do
       booking_id =
-        Repo.one(from a in Assignment, where: a.message_id == ^source.id, select: a.booking_id)
+        if source,
+          do:
+            Repo.one(
+              from a in Assignment, where: a.message_id == ^source.id, select: a.booking_id
+            ),
+          else: draft.booking_id
 
       outgoing =
         struct!(
           Outgoing,
           Map.merge(Map.merge(content, SentCopies.attributes()), %{
             draft_id: draft.id,
-            source_message_id: source.id,
+            source_message_id: source && source.id,
             booking_id: booking_id,
             account: config[:account]
           })
@@ -76,6 +84,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
     end
   end
 
+  defp lock_source(nil), do: nil
+
   defp lock_source(id),
     do: Repo.one(from m in Message, where: m.id == ^id, select: m.id, lock: "FOR UPDATE")
 
@@ -88,12 +98,38 @@ defmodule CozyCheckout.Correspondence.Outbox do
           where: o.draft_id == ^id and o.state in ["queued", "sending", "unknown"]
       )
 
+  def visible?(%Outgoing{source_message_id: nil, booking_id: id}, scope),
+    do:
+      (scope == :all or id == Drafts.compose_scope(scope)) and
+        Drafts.compose_available?(if(scope == :all, do: id, else: scope))
+
+  def visible?(outgoing, scope),
+    do: Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope))
+
+  def history("new", scope) do
+    query = from o in Outgoing, where: is_nil(o.source_message_id)
+
+    query =
+      case Drafts.compose_scope(scope) do
+        nil -> where(query, [o], is_nil(o.booking_id))
+        id -> where(query, [o], o.booking_id == ^id)
+      end
+
+    if Drafts.compose_available?(scope), do: history_rows(query), else: []
+  end
+
   def history(message_id, scope) do
     visible = Drafts.source_query(message_id, scope) |> exclude(:select) |> select([m], m.id)
 
-    Repo.all(
+    history_rows(
       from o in Outgoing,
-        where: o.source_message_id in subquery(visible) or o.sent_message_id in subquery(visible),
+        where: o.source_message_id in subquery(visible) or o.sent_message_id in subquery(visible)
+    )
+  end
+
+  defp history_rows(query) do
+    Repo.all(
+      from o in query,
         order_by: [desc: o.inserted_at, desc: o.id],
         limit: 20,
         select:
@@ -137,7 +173,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
         is_nil(outgoing) ->
           {:error, :unavailable}
 
-        not Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope)) ->
+        not visible?(outgoing, scope) ->
           {:error, :unavailable}
 
         outgoing.state != "failed" ->
@@ -177,7 +213,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
         is_nil(outgoing) ->
           {:error, :unavailable}
 
-        not Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope)) ->
+        not visible?(outgoing, scope) ->
           {:error, :unavailable}
 
         outgoing.state != "unknown" ->

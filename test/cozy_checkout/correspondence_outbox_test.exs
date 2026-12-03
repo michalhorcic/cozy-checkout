@@ -134,11 +134,58 @@ defmodule CozyCheckout.CorrespondenceOutboxTest do
         args: %{"outbox_id" => outgoing.id, "attempt" => attempt || outgoing.attempt}
       })
 
+  test "new email uses the durable outbox without reply headers or a fabricated source" do
+    {:ok, draft} = Drafts.open("new", :all)
+    assert {:ok, queued} = Outbox.enqueue(draft, :all, attrs())
+    assert is_nil(queued.source_message_id)
+    refute queued.raw =~ "In-Reply-To:"
+    refute queued.raw =~ "References:"
+    assert {:ok, same} = Outbox.enqueue(draft, :all, attrs())
+    assert same.id == queued.id
+    refute Outbox.visible?(queued, Ecto.UUID.generate())
+    assert {:error, :unavailable} = Outbox.retry(queued.id, Ecto.UUID.generate())
+    assert deliver(queued) == :ok
+    sent = Repo.get!(Outgoing, queued.id)
+    assert sent.state == "accepted"
+    assert sent.sent_message_id
+    assert length(Outbox.history("new", :all)) == 1
+    assert Repo.get!(Message, sent.sent_message_id).direction == "outgoing"
+  end
+
+  test "booking compose prepopulates the guest and preserves explicit booking assignment" do
+    guest =
+      Repo.insert!(%CozyCheckout.Guests.Guest{name: "Nová zpráva", email: "guest@example.org"})
+
+    booking =
+      Repo.insert!(%CozyCheckout.Bookings.Booking{
+        guest_id: guest.id,
+        check_in_date: ~D[2026-12-10],
+        status: "upcoming"
+      })
+
+    {:ok, draft} = Drafts.open("new", booking.id)
+    assert draft.to == guest.email
+    assert {:error, :unavailable} = Drafts.save(draft, :all, %{body: "Wrong scope"})
+    assert {:ok, queued} = Outbox.enqueue(draft, booking.id, attrs())
+    assert queued.booking_id == booking.id
+    assert deliver(queued) == :ok
+    sent = Repo.get!(Outgoing, queued.id)
+    assert Repo.get_by!(Assignment, message_id: sent.sent_message_id).booking_id == booking.id
+    assert Outbox.visible?(sent, booking.id)
+    assert {:error, :unavailable} = Outbox.resolve(sent.id, Ecto.UUID.generate(), :accepted)
+  end
+
   test "explicit confirmation freezes exact MIME and creates one durable job despite double clicks",
        %{draft: draft, source: source} do
     before = Repo.get!(Message, source.id)
     assert {:ok, queued} = enqueue(draft)
     assert queued.state == "queued"
+
+    refute Enum.find(
+             CozyCheckout.Correspondence.Conversations.list(:all).entries,
+             &(&1.id == source.conversation_id)
+           ).has_draft
+
     assert queued.body == attrs()["body"] <> "\n\n" <> attrs()["signature"]
     assert queued.raw =~ "In-Reply-To: <#{source.normalized_message_id}>"
     assert queued.raw =~ "ancestor@school.org"

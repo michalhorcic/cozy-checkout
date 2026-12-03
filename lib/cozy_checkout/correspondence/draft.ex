@@ -5,6 +5,7 @@ defmodule CozyCheckout.Correspondence.Draft do
   @primary_key {:id, :binary_id, autogenerate: true}
   schema "correspondence_drafts" do
     belongs_to :message, CozyCheckout.Correspondence.Message, type: :binary_id
+    belongs_to :booking, CozyCheckout.Bookings.Booking, type: :binary_id
     field :to, :string, default: ""
     field :cc, :string, default: ""
     field :subject, :string, default: ""

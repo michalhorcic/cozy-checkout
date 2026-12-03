@@ -4,8 +4,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
   @impl true
   def update(assigns, socket) do
+    assigns = Map.put_new(assigns, :owner_module, CozyCheckoutWeb.CorrespondenceComponent)
+
     reset? =
-      socket.assigns[:message_id] != assigns.message_id or
+      not Map.has_key?(socket.assigns, :draft) or
+        socket.assigns[:message_id] != assigns.message_id or
         socket.assigns[:booking_id] != assigns.booking_id
 
     socket = assign(socket, assigns)
@@ -14,9 +17,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       case Drafts.open(assigns.message_id, assigns.booking_id) do
         {:ok, draft} ->
           recipients =
-            case Drafts.reply_recipients(assigns.message_id, assigns.booking_id, false) do
+            case if assigns.message_id == "new",
+                   do: {:ok, %{headers_available: true}},
+                   else: Drafts.reply_recipients(assigns.message_id, assigns.booking_id, false) do
               {:ok, recipients} -> recipients
-              _ -> %{headers_available: false}
+              _ -> %{headers_available: assigns.message_id == "new"}
             end
 
           {:ok,
@@ -149,7 +154,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   def handle_event("discard-draft", _, socket) do
     case Drafts.discard(socket.assigns.draft, socket.assigns.booking_id) do
       {:ok, _} ->
-        send_update(CozyCheckoutWeb.CorrespondenceComponent,
+        send_update(socket.assigns.owner_module,
           id: socket.assigns.owner_id,
           close_reply: true
         )
@@ -223,9 +228,17 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   @impl true
   def render(assigns) do
     ~H"""
-    <section id={@id} class="mail-assignment-panel min-w-0" aria-label="Koncept odpovědi">
+    <section
+      id={@id}
+      class="mail-assignment-panel min-w-0"
+      aria-label={if @message_id == "new", do: "Nový e-mail", else: "Koncept odpovědi"}
+    >
       <div class="flex items-center justify-between gap-2">
-        <h4 class="font-semibold">{if @frozen, do: "Odpověď", else: "Koncept odpovědi"}</h4>
+        <h4 class="font-semibold">
+          {if @message_id == "new",
+            do: "Nový e-mail",
+            else: if(@frozen, do: "Odpověď", else: "Koncept odpovědi")}
+        </h4>
         <button
           type="button"
           class="mail-icon-button"
@@ -339,7 +352,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           class="btn btn-sm mail-action"
           phx-click="new-reply"
           phx-target={@myself}
-        >Nová odpověď</button>
+        >{if @message_id == "new", do: "Další nový e-mail", else: "Nová odpověď"}</button>
         <p :if={!@headers_available && !@frozen} class="text-warning-dark text-xs">
           Starší hlavičky nejsou úplné. Zkontrolujte adresáty.
         </p>
@@ -359,6 +372,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           <.input field={@form[:to]} label="Komu" />
           <.input field={@form[:cc]} label="Kopie" />
           <button
+            :if={@message_id != "new"}
             type="button"
             class="btn btn-sm mail-action"
             phx-click="reply-all"
@@ -366,7 +380,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             data-confirm="Nahradit adresáty odpovědí všem?"
           >Odpovědět všem</button>
           <.input field={@form[:subject]} label="Předmět" />
-          <details class="my-2">
+          <details :if={@message_id != "new"} class="my-2">
             <summary class="text-sm cursor-pointer">Šablony</summary>
             <button
               :for={{id, label, _} <- Drafts.templates()}
@@ -395,7 +409,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               value="send"
               class="btn btn-sm btn-primary"
               disabled={is_nil(@from_address) or @conflict}
-              data-confirm="Odeslat tuto odpověď uvedeným adresátům?"
+              data-confirm="Odeslat tento e-mail uvedeným adresátům?"
             >Odeslat</button>
             <button type="submit" name="intent" value="save" class="btn btn-sm mail-action">Uložit koncept</button>
             <span :if={@saved} role="status" class="text-xs text-primary-400">Uloženo</span>

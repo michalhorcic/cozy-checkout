@@ -36,10 +36,10 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
         id = Ecto.UUID.generate()
         domain = String.split(from, "@") |> List.last()
         message_id = "<#{id}@#{domain}>"
-        parent = valid_id(source.normalized_message_id)
+        parent = valid_id(source && source.normalized_message_id)
 
         references =
-          (source.reference_ids ++ List.wrap(parent))
+          (if(source, do: source.reference_ids, else: []) ++ List.wrap(parent))
           |> Enum.filter(&(valid_id(&1) != nil))
           |> Enum.uniq()
           |> Enum.take(-10)

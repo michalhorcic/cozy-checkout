@@ -118,7 +118,7 @@ defmodule CozyCheckout.Correspondence.SentCopies do
   end
 
   defp visible?(outgoing, scope) do
-    Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope)) or
+    CozyCheckout.Correspondence.Outbox.visible?(outgoing, scope) or
       (not is_nil(outgoing.sent_message_id) and
          Repo.exists?(Drafts.source_query(outgoing.sent_message_id, scope)))
   end

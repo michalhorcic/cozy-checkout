@@ -5,6 +5,9 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   @impl true
   def update(%{reload: true}, socket), do: {:ok, load(socket)}
 
+  def update(%{close_reply: true}, socket),
+    do: {:ok, socket |> assign(composing: false) |> load()}
+
   def update(assigns, socket) do
     assigns = Map.put_new(assigns, :work_counts, %{})
     incoming_filter = Map.get(assigns, :work_filter, "all")
@@ -29,6 +32,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           assign(socket,
             work_error: nil,
             loaded: true,
+            composing: false,
             page: 1,
             search: "",
             selected: nil,
@@ -62,6 +66,10 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
 
     assign(socket,
       conversations: conversations,
+      contacts:
+        CozyCheckout.Correspondence.Contacts.lookup(
+          Enum.flat_map(conversations.entries, & &1.people)
+        ),
       assignment_suggestions:
         if(socket.assigns[:assignment_open] && socket.assigns.selected,
           do: CozyCheckout.Correspondence.Suggestions.conversation(socket.assigns.selected),
@@ -73,6 +81,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   end
 
   @impl true
+  def handle_event("compose", _, socket),
+    do: {:noreply, assign(socket, composing: true, selected: nil, assignment_open: false)}
+
+  def handle_event("close-reply", _, socket),
+    do: {:noreply, socket |> assign(composing: false) |> load()}
+
   def handle_event("open-thread", %{"id" => id}, socket) do
     case Enum.find(socket.assigns.conversations.entries, &(&1.id == id)) do
       nil ->
@@ -82,6 +96,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         {:noreply,
          assign(socket,
            selected: id,
+           composing: false,
            assignment_open: false,
            selected_thread: thread,
            merge_targets: [],
@@ -402,14 +417,20 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
       id={@id}
       class="mail-workspace"
       phx-hook="MailWorkspace"
-      data-selected={@selected}
+      data-selected={if @composing, do: "compose", else: @selected}
       data-assignment-open={to_string(@assignment_open)}
       aria-label="Komunikace"
     >
       <div id={@id <> "-list"} class="mail-list-pane" aria-label="Seznam konverzací">
         <header class="mail-list-toolbar">
-          <div class="flex items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="font-semibold">Konverzace</h3>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              phx-click="compose"
+              phx-target={@myself}
+            ><.icon name="hero-pencil-square" class="size-4" />Nový e-mail</button>
             <form id={@id <> "-work-filter"} phx-change="work-filter" phx-target={@myself}>
               <select
                 name="work"
@@ -475,8 +496,8 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               <span class="flex items-center justify-between gap-2">
                 <span
                   class="min-w-0 truncate font-semibold"
-                  title={Enum.join(thread.participants, ", ")}
-                >{Enum.join(thread.participants, ", ")}</span>
+                  title={subject(thread.subject)}
+                >{subject(thread.subject)}</span>
                 <time
                   class="shrink-0 text-xs font-normal text-primary-400"
                   title={Calendar.strftime(thread.last_at, "%d.%m. %Y %H:%M")}
@@ -484,13 +505,24 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               </span>
               <span class="flex min-w-0 items-center gap-2">
                 <span :if={thread.unread > 0} class="mail-unread-dot" aria-hidden="true"></span>
-                <span class="truncate">{subject(thread.subject)}</span>
+                <span
+                  class="truncate text-sm font-normal text-primary-400"
+                  title={Enum.join(thread.participants, ", ")}
+                >{Enum.map_join(
+                  thread.people,
+                  ", ",
+                  &CozyCheckout.Correspondence.Contacts.label(&1, @contacts)
+                )}</span>
                 <span class="mail-count" title={"Zpráv: #{thread.total}"}><span class="sr-only">Zpráv: </span>{thread.total}</span>
                 <span :if={thread.unread > 0} class="sr-only">Nepřečtených: {thread.unread}</span>
               </span>
               <span class="block truncate text-xs font-normal text-primary-400">{thread.preview}</span>
             </button>
             <.booking_links bookings={thread.bookings} />
+            <span :if={thread.has_draft} class="badge badge-sm badge-warning m-2"><.icon
+              name="hero-pencil-square"
+              class="size-3"
+            />Rozepsaný koncept</span>
             <div class="mail-thread-footer">
               <span
                 class={["mail-state", "mail-state-#{thread.work_state}"]}
@@ -566,7 +598,19 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         </footer>
       </div>
       <section id={@id <> "-reader"} class="mail-reader" aria-label="Detail konverzace">
-        <div :if={!@selected} class="mail-empty mail-reader-empty">
+        <div :if={@composing} class="mail-reader-scroll h-full p-4">
+          <.live_component
+            module={CozyCheckoutWeb.ReplyDraftComponent}
+            id={@id <> "-compose"}
+            message_id="new"
+            booking_id={@booking_id}
+            owner_id={@id}
+            owner_module={__MODULE__}
+            owner_target={@myself}
+            refresh_token={@revision}
+          />
+        </div>
+        <div :if={!@selected && !@composing} class="mail-empty mail-reader-empty">
           <span class="mail-empty-icon"><.icon name="hero-envelope-open" class="size-9" /></span>
           <h3 class="font-semibold text-primary-500">Vyberte konverzaci</h3>
         </div>
@@ -677,7 +721,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           <p :if={@work_error} role="alert" class="p-3 text-error text-sm">{@work_error}</p>
           <div class="mail-reader-scroll">
             <section :if={@assignment_open} id={@id <> "-assignment"} class="mail-assignment-panel">
-              <div class="flex items-center justify-between gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-3">
                 <h4 class="font-semibold text-sm" tabindex="-1" data-assignment-heading>
                   Přiřadit nepřiřazené zprávy ({@selected_thread.unassigned})
                 </h4>

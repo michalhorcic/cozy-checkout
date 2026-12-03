@@ -80,6 +80,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
 
     assign(socket,
       messages: messages,
+      contacts:
+        CozyCheckout.Correspondence.Contacts.lookup(
+          Enum.flat_map(messages.entries, &CozyCheckout.Correspondence.Contacts.people/1)
+        ),
       proposals: proposals,
       matching_settings: Suggestions.settings(),
       selected_suggestions:
@@ -88,6 +92,8 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   @impl true
+  def handle_event("compose", _, socket), do: {:noreply, assign(socket, reply_message: "new")}
+
   def handle_event("reply", %{"id" => id}, socket) do
     {:noreply, if(visible?(socket, id), do: assign(socket, reply_message: id), else: socket)}
   end
@@ -422,6 +428,13 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         owner_target={@myself}
         refresh_token={@refresh_token}
       />
+      <button
+        :if={is_nil(@conversation_id)}
+        type="button"
+        phx-click="compose"
+        phx-target={@myself}
+        class="btn btn-sm btn-primary"
+      ><.icon name="hero-pencil-square" class="size-4" />Nový e-mail</button>
       <h3 :if={@booking_scope && is_nil(@conversation_id)} class="font-semibold">Korespondence</h3>
       <.link
         :if={@booking_scope && is_nil(@conversation_id)}
@@ -597,6 +610,13 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               </details>
             </div>
           </div>
+          <.live_component
+            :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
+            :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
+            module={CozyCheckoutWeb.MailContactComponent}
+            id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
+            person={person}
+          />
           <div
             :if={Map.has_key?(@bodies, message.id)}
             class="space-y-2 border-t border-secondary-100 bg-secondary-50 p-3"
@@ -653,12 +673,22 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             />
           </span>
           <div class="min-w-0 flex-1">
-            <p class="break-words text-sm font-semibold">{address(message.sender)}</p>
-            <p class="mt-1 break-words text-xs text-primary-400">
-              Komu: {if message.recipients == [],
-                do: "Neuvedeno",
-                else: Enum.map_join(message.recipients, ", ", &address/1)}
+            <p class="break-words text-sm font-semibold">
+              {if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}
             </p>
+            <p
+              class="text-sm text-primary-400"
+              title={
+                Enum.map_join(CozyCheckout.Correspondence.Contacts.people(message), ", ", &address/1)
+              }
+            >
+              {if message.direction == "incoming", do: "Od: ", else: "Komu: "}{Enum.map_join(
+                CozyCheckout.Correspondence.Contacts.people(message),
+                ", ",
+                &CozyCheckout.Correspondence.Contacts.label(&1, @contacts)
+              )}
+            </p>
+            <span :if={message.has_draft} class="badge badge-sm badge-warning">Rozepsaný koncept</span>
             <time class="mt-1 block text-xs text-primary-400">{Calendar.strftime(
               message.local_time,
               "%d.%m. %Y %H:%M"
@@ -666,9 +696,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           </div>
           <span :if={message.unread} class="mail-unread-dot mt-2" title="Nepřečtená"><span class="sr-only">Nepřečtená</span></span>
         </header>
-        <p :if={is_nil(@conversation_id)} class="font-semibold break-words">
-          {if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}
-        </p>
         <p
           :if={message.encoding_repaired}
           class="flex items-center gap-2 text-xs text-warning-dark"
@@ -680,6 +707,13 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         <p :if={message.has_attachments} class="flex items-center gap-2 text-xs text-primary-400">
           <.icon name="hero-paper-clip" class="size-4" />Přílohy v původní schránce
         </p>
+        <.live_component
+          :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
+          :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
+          module={CozyCheckoutWeb.MailContactComponent}
+          id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
+          person={person}
+        />
         <div class="mail-message-actions">
           <button
             type="button"
