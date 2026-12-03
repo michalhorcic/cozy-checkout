@@ -140,7 +140,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       Repo.insert!(%CozyCheckout.Correspondence.Mailbox{
         account: "visibility",
         folder: "INBOX",
-        uid_validity: 1
+        uid_validity: 1,
+        import_since: ~D[2026-01-01]
       })
 
     error =
