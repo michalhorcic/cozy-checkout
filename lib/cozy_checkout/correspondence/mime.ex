@@ -115,6 +115,11 @@ defmodule CozyCheckout.Correspondence.MIME do
      Map.merge(CozyCheckout.Correspondence.ThreadHeaders.attrs(mail.headers), %{
        direction: direction,
        sent_at: date,
+       reply_to:
+         Enum.map(List.wrap(mail.headers["reply-to"]), &address(&1, mode))
+         |> Enum.reject(&is_nil/1),
+       to_recipients: Enum.map(List.wrap(mail.headers["to"]), &address(&1, mode)),
+       cc_recipients: Enum.map(List.wrap(mail.headers["cc"]), &address(&1, mode)),
        sender: sender,
        recipients: recipients,
        subject: subject,

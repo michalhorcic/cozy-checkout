@@ -33,6 +33,21 @@ defmodule CozyCheckout.Correspondence.Threading do
         do: Map.put(changes, :thread_headers_error, nil),
         else: changes
 
+    # Reply metadata was not stored by the original importer. Supplement only
+    # missing fields from a fingerprint-verified import/backfill, independently
+    # of threading's once-only initialization. Never overwrite stored values.
+    reply_metadata =
+      attrs
+      |> Map.take([:reply_to, :to_recipients, :cc_recipients])
+      |> Map.filter(fn {field, value} -> is_nil(Map.get(message, field)) and is_list(value) end)
+
+    changes = Map.merge(changes, reply_metadata)
+
+    changes =
+      if map_size(reply_metadata) > 0,
+        do: Map.put(changes, :thread_headers_error, nil),
+        else: changes
+
     message =
       message
       |> Ecto.Changeset.change(Map.put(changes, :conversation_id, conversation.id))

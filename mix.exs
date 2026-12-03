@@ -61,6 +61,7 @@ defmodule CozyCheckout.MixProject do
        depth: 1},
       {:swoosh, "~> 1.29"},
       {:mail, "~> 0.5.2"},
+      {:gen_smtp, "~> 1.3.0"},
       {:codepagex, "~> 0.3.0"},
       {:html_entities, "~> 0.5"},
       {:chromic_pdf, "~> 1.17"},

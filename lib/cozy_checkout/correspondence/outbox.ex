@@ -1,0 +1,391 @@
+defmodule CozyCheckout.Correspondence.Outbox do
+  @moduledoc "Immutable replies and a single durable gate before every SMTP attempt."
+  import Ecto.Query
+  alias CozyCheckout.Repo
+
+  alias CozyCheckout.Correspondence.{
+    Assignment,
+    Draft,
+    Drafts,
+    Message,
+    MIME,
+    Outgoing,
+    ReplyConfig,
+    ReplyContent,
+    Threading
+  }
+
+  alias CozyCheckout.Workers.ReplySendWorker
+
+  def enqueue(%Draft{} = expected, scope, attrs) do
+    Repo.transact(fn ->
+      Threading.lock!()
+      lock_source(expected.message_id)
+      source = Repo.one(Drafts.source_query(expected.message_id, scope))
+      draft = Repo.one(from d in Draft, where: d.id == ^expected.id, lock: "FOR UPDATE")
+      existing = if draft, do: Repo.get_by(Outgoing, draft_id: draft.id)
+
+      cond do
+        is_nil(source) or is_nil(draft) -> {:error, :unavailable}
+        existing -> {:ok, existing}
+        draft.lock_version != expected.lock_version -> {:error, :stale_draft}
+        true -> freeze(draft, attrs, source)
+      end
+    end)
+  end
+
+  defp freeze(draft, attrs, source) do
+    with {:ok, config} <- configured(),
+         {:ok, content} <- ReplyContent.build(draft, attrs, source, config[:from]),
+         {:ok, _draft} <-
+           draft
+           |> Draft.changeset(attrs)
+           |> Ecto.Changeset.optimistic_lock(:lock_version)
+           |> Repo.update() do
+      booking_id =
+        Repo.one(from a in Assignment, where: a.message_id == ^source.id, select: a.booking_id)
+
+      outgoing =
+        struct!(
+          Outgoing,
+          Map.merge(content, %{
+            draft_id: draft.id,
+            source_message_id: source.id,
+            booking_id: booking_id,
+            account: config[:account]
+          })
+        )
+        |> Repo.insert!(log: false)
+
+      %{outbox_id: outgoing.id, attempt: outgoing.attempt}
+      |> ReplySendWorker.new()
+      |> Oban.insert!()
+
+      {:ok, outgoing}
+    else
+      :disabled -> {:error, :not_configured}
+      error -> error
+    end
+  end
+
+  defp configured do
+    case ReplyConfig.get() do
+      {:ok, _} = config -> config
+      :disabled -> {:error, :not_configured}
+    end
+  end
+
+  defp lock_source(id),
+    do: Repo.one(from m in Message, where: m.id == ^id, select: m.id, lock: "FOR UPDATE")
+
+  def frozen?(id), do: Repo.exists?(from o in Outgoing, where: o.draft_id == ^id)
+
+  def pending?(id),
+    do:
+      Repo.exists?(
+        from o in Outgoing,
+          where: o.draft_id == ^id and o.state in ["queued", "sending", "unknown"]
+      )
+
+  def history(message_id, scope) do
+    visible = Drafts.source_query(message_id, scope) |> exclude(:select) |> select([m], m.id)
+
+    Repo.all(
+      from o in Outgoing,
+        where: o.source_message_id in subquery(visible),
+        order_by: [desc: o.inserted_at, desc: o.id],
+        limit: 20,
+        select:
+          struct(o, [
+            :id,
+            :draft_id,
+            :source_message_id,
+            :state,
+            :attempt,
+            :from_address,
+            :to_addresses,
+            :cc_addresses,
+            :subject,
+            :body,
+            :error_category,
+            :copy_seen_at,
+            :result_source,
+            :inserted_at,
+            :started_at,
+            :finished_at
+          ]),
+        select_merge: %{
+          local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", o.inserted_at)
+        }
+    )
+  end
+
+  def retry(id, scope) do
+    Repo.transact(fn ->
+      Threading.lock!()
+      outgoing = Repo.one(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
+      if outgoing, do: lock_source(outgoing.source_message_id)
+
+      cond do
+        is_nil(outgoing) ->
+          {:error, :unavailable}
+
+        not Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope)) ->
+          {:error, :unavailable}
+
+        outgoing.state != "failed" ->
+          {:error, :not_retryable}
+
+        true ->
+          with {:ok, config} <- configured(), true <- same_identity?(outgoing, config) do
+            outgoing =
+              outgoing
+              |> Ecto.Changeset.change(
+                state: "queued",
+                attempt: outgoing.attempt + 1,
+                started_at: nil,
+                finished_at: nil,
+                error_category: nil,
+                result_source: nil
+              )
+              |> Repo.update!()
+
+            %{outbox_id: id, attempt: outgoing.attempt} |> ReplySendWorker.new() |> Oban.insert!()
+            {:ok, outgoing}
+          else
+            false -> {:error, :identity_changed}
+            error -> error
+          end
+      end
+    end)
+  end
+
+  def resolve(id, scope, decision) when decision in [:accepted, :not_sent] do
+    Repo.transact(fn ->
+      Threading.lock!()
+      outgoing = Repo.one(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
+      if outgoing, do: lock_source(outgoing.source_message_id)
+
+      cond do
+        is_nil(outgoing) ->
+          {:error, :unavailable}
+
+        not Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope)) ->
+          {:error, :unavailable}
+
+        outgoing.state != "unknown" ->
+          {:error, :not_uncertain}
+
+        decision == :accepted ->
+          outgoing =
+            outgoing
+            |> Ecto.Changeset.change(
+              state: "accepted",
+              result_source: "manual_admin_pin",
+              finished_at: DateTime.utc_now(),
+              error_category: nil
+            )
+            |> Repo.update!()
+
+          {:ok, materialize!(outgoing)}
+
+        true ->
+          outgoing
+          |> Ecto.Changeset.change(
+            state: "failed",
+            result_source: "manual_admin_pin",
+            error_category: "confirmed_not_sent"
+          )
+          |> Repo.update()
+      end
+    end)
+  end
+
+  # Claim is committed before SMTP. A second worker, a rescued job or a restart
+  # can never take the network path while this row is already sending/terminal.
+  def claim(id, attempt) do
+    Repo.transact(fn ->
+      outgoing = Repo.one(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
+
+      if outgoing && outgoing.state == "queued" && outgoing.attempt == attempt do
+        case ReplyConfig.get() do
+          {:ok, config} ->
+            if same_identity?(outgoing, config) do
+              outgoing =
+                outgoing
+                |> Ecto.Changeset.change(state: "sending", started_at: DateTime.utc_now())
+                |> Repo.update!()
+
+              {:ok, {outgoing, config}}
+            else
+              fail_config(outgoing, "identity_changed")
+            end
+
+          :disabled ->
+            fail_config(outgoing, "not_configured")
+        end
+      else
+        {:ok, :skip}
+      end
+    end)
+  end
+
+  defp same_identity?(outgoing, config),
+    do: outgoing.from_address == config[:from] and outgoing.account == config[:account]
+
+  defp fail_config(outgoing, category) do
+    outgoing
+    |> Ecto.Changeset.change(
+      state: "failed",
+      error_category: category,
+      finished_at: DateTime.utc_now()
+    )
+    |> Repo.update!()
+
+    {:ok, :skip}
+  end
+
+  def finish(id, attempt, result) do
+    Repo.transact(fn ->
+      Threading.lock!()
+      outgoing = Repo.one!(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
+
+      if outgoing.attempt == attempt and outgoing.state in ["sending", "unknown"] do
+        {state, category} =
+          case result do
+            :accepted -> {"accepted", nil}
+            {:failed, category} -> {"failed", category}
+            {:unknown, category} -> {"unknown", category}
+            _ -> {"unknown", "transport_result_unknown"}
+          end
+
+        outgoing =
+          outgoing
+          |> Ecto.Changeset.change(
+            state: state,
+            error_category: category,
+            result_source: "smtp",
+            finished_at: DateTime.utc_now()
+          )
+          |> Repo.update!()
+
+        {:ok, if(state == "accepted", do: materialize!(outgoing), else: outgoing)}
+      else
+        {:ok, outgoing}
+      end
+    end)
+  end
+
+  defp materialize!(outgoing) do
+    {:ok, attrs} = MIME.decode(outgoing.raw, "outgoing", outgoing.inserted_at)
+    CozyCheckout.Correspondence.Sync.persist_message!(attrs, :local_reply)
+    Repo.get!(Outgoing, outgoing.id)
+  end
+
+  # Called only by the importer under the shared graph lock. Matching both
+  # Message-ID and the original decoded fingerprint preserves collisions.
+  @doc false
+  def matching_import(%{direction: "outgoing", message_id_header: header} = attrs)
+      when is_binary(header) do
+    Repo.one(
+      from o in Outgoing,
+        where:
+          o.message_id_header == ^attrs.message_id_header and
+            o.content_fingerprint == ^attrs.content_fingerprint and
+            (o.state != "queued" or o.attempt > 1),
+        lock: "FOR UPDATE"
+    )
+  end
+
+  def matching_import(_), do: nil
+
+  @doc false
+  def link_message!(outgoing, message_id, source) do
+    now = DateTime.utc_now()
+    changes = [sent_message_id: message_id]
+
+    changes =
+      if source == :imap,
+        do:
+          changes ++
+            [
+              state: "accepted",
+              copy_seen_at: now,
+              finished_at: outgoing.finished_at || now,
+              error_category: nil,
+              result_source:
+                if(outgoing.state == "accepted", do: outgoing.result_source, else: "imap_copy")
+            ],
+        else: changes
+
+    outgoing |> Ecto.Changeset.change(changes) |> Repo.update!(log: false)
+
+    if outgoing.booking_id do
+      # This belongs to the explicit reply action, never a matching heuristic.
+      %Assignment{}
+      |> Assignment.changeset(%{
+        message_id: message_id,
+        booking_id: outgoing.booking_id,
+        source: "manual",
+        reason: "Odeslaná odpověď na ručně přiřazenou zprávu"
+      })
+      |> Repo.insert!(on_conflict: :nothing, conflict_target: [:message_id])
+    end
+
+    :ok
+  end
+
+  def reconcile do
+    stale = DateTime.add(DateTime.utc_now(), -300, :second)
+
+    Repo.transact(fn ->
+      Repo.update_all(from(o in Outgoing, where: o.state == "sending" and o.started_at < ^stale),
+        set: [
+          state: "unknown",
+          error_category: "worker_interrupted",
+          finished_at: DateTime.utc_now(),
+          updated_at: DateTime.utc_now()
+        ]
+      )
+
+      queued =
+        Repo.all(
+          from o in Outgoing,
+            as: :outgoing,
+            where:
+              o.state == "queued" and
+                not exists(
+                  from j in Oban.Job,
+                    where:
+                      j.worker == "CozyCheckout.Workers.ReplySendWorker" and
+                        j.state in ["available", "scheduled", "executing", "retryable"] and
+                        fragment("?->>'outbox_id'", j.args) ==
+                          fragment("?::text", parent_as(:outgoing).id) and
+                        fragment("?->>'attempt'", j.args) ==
+                          fragment("?::text", parent_as(:outgoing).attempt)
+                ),
+            limit: 20,
+            select: %{outbox_id: o.id, attempt: o.attempt}
+        )
+
+      queued |> Enum.map(&ReplySendWorker.new/1) |> Oban.insert_all()
+      {:ok, :done}
+    end)
+  end
+
+  def label("queued"), do: "Ve frontě"
+  def label("sending"), do: "Odesílání"
+  def label("accepted"), do: "Přijato serverem"
+  def label("failed"), do: "Neodesláno"
+  def label("unknown"), do: "Nejasný výsledek"
+  def label(_), do: "Koncept"
+
+  def error_label("not_configured"), do: "SMTP není nakonfigurované."
+  def error_label("identity_changed"), do: "Změnila se identita odesílatele."
+  def error_label("authentication"), do: "SMTP odmítlo přihlášení."
+  def error_label("smtp_rejected"), do: "SMTP zprávu odmítlo."
+  def error_label("secure_connection_required"), do: "SMTP vyžaduje bezpečné spojení."
+  def error_label("confirmed_not_sent"), do: "Obsluha potvrdila neodeslání."
+  def error_label(nil), do: nil
+  def error_label(_), do: "Ověřte Odeslanou poštu před dalším pokusem."
+end

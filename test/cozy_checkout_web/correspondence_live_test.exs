@@ -37,6 +37,112 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "reply draft persists after closing and reopening with editable recipients and templates",
+       %{conn: conn} do
+    {:ok, message} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "reply@school.cz"},
+        recipients: [],
+        subject: "Draft example",
+        text_body: "Question"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{message.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+    assert has_element?(view, "section[aria-label='Koncept odpovědi']")
+
+    view
+    |> form("form[id$='-draft-#{message.id}-form']",
+      draft: %{to: "changed@school.cz", body: "Saved <script>text</script>", signature: "House"}
+    )
+    |> render_change()
+
+    assert has_element?(view, "[role=status]", "Uloženo")
+    view |> element("button[phx-click=close-reply]") |> render_click()
+    refute has_element?(view, "section[aria-label='Koncept odpovědi']")
+    view |> element("button[phx-click=reply]") |> render_click()
+    assert has_element?(view, "textarea[name='draft[body]']", "Saved <script>text</script>")
+    refute has_element?(view, "section[aria-label='Koncept odpovědi'] script")
+    assert has_element?(view, "input[name='draft[to]'][value='changed@school.cz']")
+
+    view
+    |> element("button[phx-click=use-template][phx-value-template=arrival]")
+    |> render_click()
+
+    assert has_element?(view, "p", "Doplňte označené údaje")
+    view |> element("button[phx-click=discard-draft]") |> render_click()
+    refute has_element?(view, "section[aria-label='Koncept odpovědi']")
+  end
+
+  test "booking reply draft uses only the source booking for template facts", %{conn: conn} do
+    stay = booking("Koncept pobytu")
+    mail = message("incoming", "Reply in booking", "Text")
+    Correspondence.assign_message(mail.id, stay.id)
+    {:ok, view, _} = live(conn, "/admin/bookings/#{stay.id}?communication=true")
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+
+    view
+    |> element("button[phx-click=use-template][phx-value-template=arrival]")
+    |> render_click()
+
+    assert has_element?(view, "textarea[name='draft[body]']", "20.12. 2026")
+    assert has_element?(view, "textarea[name='draft[body]']", "{{arrival_time}}")
+  end
+
+  test "sending uses the submitted version and refreshes the durable state without duplicate clicks",
+       %{conn: conn} do
+    previous = Application.fetch_env(:cozy_checkout, :mailbox_smtp)
+
+    Application.put_env(:cozy_checkout, :mailbox_smtp,
+      enabled: true,
+      host: "smtp.example.org",
+      port: 465,
+      username: "house@example.org",
+      password: "test-only",
+      from: "house@example.org",
+      security: "ssl",
+      account: "primary"
+    )
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:cozy_checkout, :mailbox_smtp, config)
+        :error -> Application.delete_env(:cozy_checkout, :mailbox_smtp)
+      end
+    end)
+
+    source = message("incoming", "Send editor", "Source question")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{source.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+    form_id = "form[id$='-draft-#{source.id}-form']"
+
+    view
+    |> form(form_id,
+      draft: %{to: "school@example.org", body: "Exact submitted text", signature: "House"}
+    )
+    |> render_submit(%{intent: "send"})
+
+    outgoing = Repo.one!(CozyCheckout.Correspondence.Outgoing)
+    assert outgoing.body == "Exact submitted text\n\nHouse"
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Ve frontě")
+    refute has_element?(view, form_id)
+    refute has_element?(view, "button[phx-click=new-reply]")
+    assert {:ok, _} = CozyCheckout.Correspondence.Outbox.claim(outgoing.id, 1)
+    assert {:ok, _} = CozyCheckout.Correspondence.Outbox.finish(outgoing.id, 1, :accepted)
+    send(view.pid, :refresh_mail)
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Přijato serverem")
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Čeká na import kopie")
+    view |> element("button[phx-click=new-reply]") |> render_click()
+    assert has_element?(view, form_id)
+    assert Repo.aggregate(CozyCheckout.Correspondence.Outgoing, :count) == 1
+    assert Repo.one!(CozyCheckout.Correspondence.Outgoing).body == "Exact submitted text\n\nHouse"
+  end
+
   test "shared work controls, reminders and filters are available behind admin PIN", %{conn: conn} do
     {:ok, message} =
       Correspondence.create_message(%{

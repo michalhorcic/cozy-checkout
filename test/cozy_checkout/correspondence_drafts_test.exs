@@ -1,0 +1,137 @@
+defmodule CozyCheckout.CorrespondenceDraftsTest do
+  use CozyCheckout.DataCase, async: false
+  alias CozyCheckout.{Correspondence, Repo}
+  alias CozyCheckout.Correspondence.{Draft, Drafts, MIME, Message}
+
+  defp message(attrs \\ %{}) do
+    {:ok, message} =
+      Correspondence.create_message(
+        Map.merge(
+          %{
+            direction: "incoming",
+            sent_at: DateTime.utc_now(),
+            sender: %{"address" => "sender@school.cz"},
+            recipients: [%{"address" => "other@school.cz"}],
+            to_recipients: [%{"address" => "other@school.cz"}],
+            cc_recipients: [%{"address" => "copy@school.cz"}],
+            reply_to: [%{"address" => "reply@school.cz"}],
+            subject: Ecto.UUID.generate(),
+            text_body: "Original"
+          },
+          attrs
+        )
+      )
+
+    message
+  end
+
+  test "draft survives reopening, preserves source and does not change read or work state" do
+    message = message()
+    before = Repo.get!(Message, message.id)
+    {:ok, draft} = Drafts.open(message.id, :all)
+    assert draft.to == "reply@school.cz"
+    assert {:ok, saved} = Drafts.save(draft, :all, %{body: "Answer", signature: "House", cc: ""})
+    assert {:ok, ^saved} = Drafts.open(message.id, :all)
+    assert Repo.get!(Message, message.id) == before
+    assert Correspondence.mail_counts().needs_reply == 1
+    assert Repo.aggregate(Draft, :count) == 1
+  end
+
+  test "stale save and discard cannot overwrite another operator" do
+    message = message()
+    {:ok, first} = Drafts.open(message.id, :all)
+    {:ok, second} = Drafts.open(message.id, :all)
+    assert {:ok, saved} = Drafts.save(first, :all, %{body: "First operator"})
+    assert {:error, %Ecto.Changeset{}} = Drafts.save(second, :all, %{body: "Stale operator"})
+    assert {:error, %Ecto.Changeset{}} = Drafts.discard(second, :all)
+    assert Repo.get!(Draft, first.id).body == "First operator"
+    assert {:ok, _} = Drafts.discard(saved, :all)
+    assert {:ok, reopened} = Drafts.open(message.id, :all)
+    assert reopened.body == ""
+  end
+
+  test "scope and irrelevance are rechecked on open, save, recipients and templates" do
+    message = message()
+    {:ok, draft} = Drafts.open(message.id, nil)
+    assert {:error, :unavailable} = Drafts.open(message.id, Ecto.UUID.generate())
+    assert {:ok, _} = Correspondence.mark_irrelevant(message.id)
+    assert {:error, :unavailable} = Drafts.save(draft, nil, %{body: "Hidden"})
+    assert {:error, :unavailable} = Drafts.discard(draft, :all)
+    assert {:error, :unavailable} = Drafts.open(message.id, :all)
+    assert {:error, :unavailable} = Drafts.reply_recipients(message.id, :all, true)
+    assert {:error, :unavailable} = Drafts.template("contact", message.id, :all)
+  end
+
+  test "reply all is explicit, deduplicated and excludes configured own addresses" do
+    own = Application.fetch_env!(:cozy_checkout, :email_from_address)
+
+    message =
+      message(%{
+        to_recipients: [%{"address" => own}, %{"address" => "other@school.cz"}],
+        cc_recipients: [%{"address" => "REPLY@school.cz"}, %{"address" => "copy@school.cz"}]
+      })
+
+    assert {:ok, %{to: "reply@school.cz", cc: ""}} =
+             Drafts.reply_recipients(message.id, :all, false)
+
+    assert {:ok, %{to: "reply@school.cz", cc: "other@school.cz, copy@school.cz"}} =
+             Drafts.reply_recipients(message.id, :all, true)
+
+    assert {:ok, draft} = Drafts.open(message.id, :all)
+    assert draft.cc == ""
+  end
+
+  test "historical metadata warns and invalid reply-to falls back to sender without parsing quoted text" do
+    message = message(%{reply_to: nil, to_recipients: nil, cc_recipients: nil})
+
+    assert {:ok, %{to: "sender@school.cz", headers_available: false}} =
+             Drafts.reply_recipients(message.id, :all, false)
+
+    invalid = message(%{reply_to: [%{"address" => "bad\r\nBcc: other@school.cz"}]})
+    assert {:ok, %{to: "sender@school.cz"}} = Drafts.reply_recipients(invalid.id, :all, false)
+  end
+
+  test "templates leave missing facts visible and incomplete drafts can be saved but headers are bounded" do
+    message = message()
+    assert {:ok, text} = Drafts.template("arrival", message.id, :all)
+    assert text =~ "{{check_in_date}}"
+    assert text =~ "{{arrival_time}}"
+    {:ok, draft} = Drafts.open(message.id, :all)
+    assert {:ok, saved} = Drafts.save(draft, :all, %{body: text, to: "", subject: ""})
+
+    assert {:error, %Ecto.Changeset{}} =
+             Drafts.save(saved, :all, %{subject: "Hello\r\nBcc: x@y.cz"})
+
+    assert {:error, %Ecto.Changeset{}} =
+             Drafts.save(saved, :all, %{body: String.duplicate("x", 100_001)})
+  end
+
+  test "opening one draft has a fixed query budget and does not fetch message bodies" do
+    first = message()
+    Drafts.open(first.id, :all)
+    {_, short} = CozyCheckout.QueryRecorder.record(fn -> Drafts.open(first.id, :all) end)
+    for _ <- 1..22, do: message()
+    {_, long} = CozyCheckout.QueryRecorder.record(fn -> Drafts.open(first.id, :all) end)
+    assert length(short) == length(long)
+    refute Enum.any?(long, &String.contains?(&1, "text_body"))
+  end
+
+  test "MIME stores reply metadata without changing the historical content fingerprint" do
+    raw =
+      "From: Sender <sender@school.cz>\r\nTo: other@school.cz\r\nCc: copy@school.cz\r\nReply-To: Reply <reply@school.cz>\r\nSubject: Hello\r\nContent-Type: text/plain\r\n\r\nText"
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", DateTime.utc_now())
+    assert [%{"address" => "reply@school.cz"}] = attrs.reply_to
+    assert [%{"address" => "other@school.cz"}] = attrs.to_recipients
+    assert [%{"address" => "copy@school.cz"}] = attrs.cc_recipients
+
+    {:ok, without_reply} =
+      MIME.decode(
+        String.replace(raw, "Reply-To: Reply <reply@school.cz>\r\n", ""),
+        "incoming",
+        DateTime.utc_now()
+      )
+
+    assert without_reply.content_fingerprint == attrs.content_fingerprint
+  end
+end

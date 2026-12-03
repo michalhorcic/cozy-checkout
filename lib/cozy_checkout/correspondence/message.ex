@@ -17,6 +17,9 @@ defmodule CozyCheckout.Correspondence.Message do
     field :mailbox_received_at, :utc_datetime_usec
     field :direction, :string
     field :sent_at, :utc_datetime_usec
+    field :reply_to, {:array, :map}
+    field :to_recipients, {:array, :map}
+    field :cc_recipients, {:array, :map}
     field :sender, :map
     field :recipients, {:array, :map}, default: []
     field :subject, :string
@@ -36,6 +39,9 @@ defmodule CozyCheckout.Correspondence.Message do
       :mailbox_received_at,
       :direction,
       :sent_at,
+      :reply_to,
+      :to_recipients,
+      :cc_recipients,
       :sender,
       :recipients,
       :subject,

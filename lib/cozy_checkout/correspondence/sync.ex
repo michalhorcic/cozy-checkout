@@ -191,8 +191,10 @@ defmodule CozyCheckout.Correspondence.Sync do
     :ok
   end
 
-  defp persist_message!(attrs) do
+  @doc false
+  def persist_message!(attrs, import_source \\ :imap) do
     CozyCheckout.Correspondence.Threading.lock!()
+    outgoing = CozyCheckout.Correspondence.Outbox.matching_import(attrs)
     cs = Message.changeset(%Message{}, attrs)
     if not cs.valid?, do: raise(ArgumentError, "invalid decoded message")
     message = Ecto.Changeset.apply_changes(cs)
@@ -210,6 +212,20 @@ defmodule CozyCheckout.Correspondence.Sync do
         content_fingerprint: attrs.content_fingerprint
       })
 
+    row =
+      if outgoing do
+        conversation_id =
+          Repo.one!(
+            from m in Message,
+              where: m.id == ^outgoing.source_message_id,
+              select: m.conversation_id
+          )
+
+        Map.put(row, :conversation_id, conversation_id)
+      else
+        row
+      end
+
     Repo.insert_all(Message, [row],
       on_conflict: :nothing,
       conflict_target: [:content_fingerprint],
@@ -224,6 +240,7 @@ defmodule CozyCheckout.Correspondence.Sync do
       )
 
     CozyCheckout.Correspondence.Threading.attach!(id, attrs)
+    if outgoing, do: CozyCheckout.Correspondence.Outbox.link_message!(outgoing, id, import_source)
     id
   end
 
@@ -237,7 +254,8 @@ defmodule CozyCheckout.Correspondence.Sync do
           on: m.id == o.message_id,
           where:
             o.mailbox_id == ^mailbox.id and o.uid_validity == ^client.uid_validity and
-              not m.thread_headers_loaded and is_nil(m.thread_headers_error),
+              (not m.thread_headers_loaded or is_nil(m.reply_to)) and
+              is_nil(m.thread_headers_error),
           group_by: [m.id, m.content_fingerprint],
           order_by: [asc: m.id],
           limit: 20,
@@ -253,6 +271,9 @@ defmodule CozyCheckout.Correspondence.Sync do
                true <- attrs.content_fingerprint == candidate.fingerprint do
             {:ok,
              Map.take(attrs, [
+               :reply_to,
+               :to_recipients,
+               :cc_recipients,
                :normalized_message_id,
                :in_reply_to,
                :reference_ids,
@@ -276,7 +297,9 @@ defmodule CozyCheckout.Correspondence.Sync do
 
       {candidate, error} ->
         Repo.update_all(
-          from(m in Message, where: m.id == ^candidate.id and not m.thread_headers_loaded),
+          from(m in Message,
+            where: m.id == ^candidate.id and (not m.thread_headers_loaded or is_nil(m.reply_to))
+          ),
           set: [thread_headers_error: error, updated_at: DateTime.utc_now()]
         )
     end)
@@ -285,7 +308,7 @@ defmodule CozyCheckout.Correspondence.Sync do
   end
 
   def retry_header_backfill do
-    Repo.update_all(from(m in Message, where: not m.thread_headers_loaded),
+    Repo.update_all(from(m in Message, where: not m.thread_headers_loaded or is_nil(m.reply_to)),
       set: [thread_headers_error: nil]
     )
 

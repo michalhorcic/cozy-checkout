@@ -1,11 +1,39 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení a připomenutí implementovány; provozní ověření pokračuje
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty a SMTP odpovědi implementovány; ostré ověření SMTP provede zadavatel
 - Vytvořeno: 2026-12-02
-- Aktualizováno: 2026-12-02
+- Aktualizováno: 2026-12-03
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
 - Původní ověřený základ: hlavní větev na commitu 72da97498f63b6c0e793b147b05769abb724bfd9
 - Základ navazujícího vývoje: PR #174 sloučené v main (`eda993e`); před implementací znovu načíst aktuální `origin/main`.
+
+## Porovnání s implementací k 03.12. 2026
+
+Aktuální základ je `origin/main` na `8df5c37`. PR #182 je sloučené
+(03.12. 2026 02:55 UTC); oprava jeho větve není potřeba.
+
+| Etapa | Skutečný stav |
+| --- | --- |
+| 1 — vstupy, synchronizace, nepřečtenost | Dokončeno včetně lokální přečtenosti a hromadných počtů. |
+| 2 — vlákna | Dokončeno včetně předmětu/kontaktu, historické pošty, dvoupanelového UI, přímých akcí a přiřazení celého vlákna z #182. |
+| 3 — vyřízení a připomenutí | Dokončeno; nezávislé na přečtenosti. |
+| 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Skutečný SMTP a kopii ověří zadavatel. |
+| 5–8 — AI odpovědi, založení rezervace, souhrny, změny pobytu | Zbývají. |
+| Provozní pilot | Testovací transporty pokryté; kontrolovaný ostrý test SMTP provede zadavatel, retenční parametry zůstávají otevřené. |
+
+Aktuální pravidla mají přednost před původními návrhy níže: nic se automaticky
+nepřiřazuje. Shodný normalizovaný předmět a kontakt mohou podle implementovaných
+omezení seskupit vlákno, ale nikdy tím nevzniká přiřazení k pobytu. Smazání či přesun
+na serveru neodstraňuje místní kopii. Platný potvrzený návrh dovoluje i dokončený
+pobyt, běžné ruční hledání jen upcoming/active.
+
+Zadavatel pro etapu 4 zvolil **SMTP stejné schránky** a potvrdil, že
+**kopii do Odeslané pošty ukládá poskytovatel automaticky**. IMAP APPEND proto
+není součástí návrhu. Původní návrh vyžadoval před odesílacím PR ověření identity,
+TLS, Message-ID/References a kopie na izolovaném účtu.
+Zadavatel následně potvrdil, že izolovaný účet nemá, a výslovně schválil implementaci
+s falešným transportem a vlastním následným testem na ostré schránce. Toto rozhodnutí
+nahrazuje původní blokující podmínku izolovaného účtu; detaily dodávky 4b jsou níže.
 
 ## Problém a očekávaný výsledek
 
@@ -165,7 +193,7 @@ Navazující dodávky po sloučení PR #174 (podrobný rozsah a závislosti jsou
 - [x] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; lokální sdílený stav a historický import schváleny zadavatelem, implementace a ověření popsány níže.
 - [x] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv; průběh a omezení níže.
 - [x] Doplnit stavy vyřízení vláken, přehled čekající práce a připomenutí později; pravidla schválena zadavatelem, průběh a limity ověření níže.
-- [ ] Doplnit rychlou ruční odpověď, uložené koncepty a šablony; ověřit transport, outbox, threading a kopii v Odeslané poště.
+- [x] Doplnit rychlou ruční odpověď, uložené koncepty a šablony, SMTP, outbox, threading a propojení kopie. Ověřeno falešným transportem; ostrý test příjmu a serverové kopie provede zadavatel.
 - [ ] Doplnit AI návrh odpovědi se záměrem obsluhy, úpravou textu a výslovným odesláním přes existující odpovědní workflow.
 - [ ] Doplnit vytvoření rezervace ze zprávy nebo vlákna přes kontrolovaný formulář; následně volitelné AI předvyplnění s citacemi a ručním potvrzením.
 - [ ] Doplnit souhrn dohod a otevřených otázek s citacemi a označením neaktuálnosti.
@@ -719,3 +747,119 @@ formátování změněných souborů, celoprojektový formatter a `git diff --ch
 na připnutém toolchainu. Tímto jsou doplněny původní limity lokálního ověření
 uvedené výše. Bez změny migrace nebo konfigurace, bez skutečné schránky
 nebo odesílání. Celá sada nebyla lokálně spuštěna; na nový běh CI se nečeká.
+
+
+### Etapa 4a: uložené koncepty a ruční šablony (03.12. 2026)
+
+Nová větev vychází přímo ze sloučeného #182, bez oprav předchozí etapy.
+**Odpovědět** u zprávy i konverzace otevírá sdílený koncept; akce u vlákna vybere
+nejnovější relevantní zprávu v aktuálním rozsahu, i mimo aktuální stránku.
+To/Cc, předmět, prostý text a podpis jsou upravitelné. Koncept je jeden pro zdrojovou
+zprávu, uložený změnami formuláře; zavření ho nezahazuje. Po obnovení stránky nebo
+spojení jej lze znovu otevřít. Stav Uloženo potvrzuje zápis na server, nikoli dosud
+neodeslané změny během výpadku spojení. Zahození je samostatná potvrzovaná akce.
+Optimistický zámek odmítá staré změny i staré zahození z jiného okna.
+
+Čtyři šablony pokrývají příjezd, počty hostů, stravování a kontakt. Příjezdové datum
+se bere pouze z explicitního přiřazení zdrojové zprávy, ne z jiného pobytu ve stejném
+vlákně. Chybějící údaje zůstanou jako viditelné proměnné s krátkým upozorněním.
+Použití šablony výslovně nahrazuje text, podpis zachovává.
+
+Aditivní migrace `20261203010000_add_correspondence_drafts.exs` přidává koncepty
+s unikátní zdrojovou zprávou a verzí a nullable metadata Reply-To/To/Cc.
+Nové importy je uchovávají; stará metadata lze doplnit existující omezenou akcí
+pro hlavičky jen při shodě původního otisku. Otisky, obsah, přiřazení, přečtenost,
+vyřízení ani čtecí IMAP se nemění. Neúplné historické hlavičky editor označí ke
+kontrole. Odpověď preferuje validní Reply-To, jinak odesílatele; u odchozí zprávy
+příjemce. Odpovědět všem je samostatná výslovná volba s viditelným To/Cc;
+konfigurované vlastní adresy a odchozí alias se vynechávají. Citace nejsou zdrojem
+adresátů. Text se vykresluje escapovaný.
+
+Dotazy přehledů pošty zůstávají beze změny. Editor načítá jen metadata jedné
+zdrojové zprávy a jeden koncept na vyžádání; nic se nenačítá v cyklu řádků.
+Počet dotazů nezávisí na počtu zpráv, ověřeno regresním testem. PIN i omezení
+rozsahu se kontrolují přes existující stránky a znovu v kontextu při zápisu.
+Žádná nová konfigurace, závislost, fronta ani odesílání. Migraci spustit před aplikací.
+
+Zbývá etapa 4b: ověření izolovaného SMTP účtu, konfigurovaná ověřená From identita,
+zmrazený outbox, konzervativní nejasný výsledek bez automatického opakovaného
+odeslání, threading a propojení providerem vytvořené IMAP kopie. Dosavadní
+GuestEmails rozesílka se nemění.
+
+
+Ověření dodávky 4a: **53 cílených testů**, **1455 testů celé Elixir sady**
+(seed `839001`) a **11 JavaScriptových testů** prošlo. Doplněné testy pokrývají
+uložení/zahození, souběžnou starou verzi, rozsah/irelevanci, Reply-To a To/Cc,
+neúplnou historii, limity textu a předmětu, escapování, přímé odpovědi v obou
+pohledech, ověřené datum šablony, neměnnost obsahového otisku a hromadné
+načítání bez zdrojových těl. Žádné testy nepadaly; očekávaná varování simulovaných
+chyb IMAP/ABRA a kontejnerového Chromia nejsou selháním sady.
+
+Headless Chromium ověřil desktop 1440 px a mobil 390 px: otevření a zavření,
+persistenci po reloadu, odpověď všem, šablonu, bezpečný prostý text a absenci
+horizontálního přetékání či JavaScriptových chyb. Migrace ověřena down/up na
+oddělené testovací databázi. Připnutý Elixir 1.20.4 / OTP 29.1: projektové
+formátování, kompilace s kontrolou varování, asset build a whitespace prošly.
+Skutečný SMTP účet ani reálné odesílání nebyly použity; kontrola GitHub CI se
+nepolluje a zůstává na zadavateli.
+
+
+### Etapa 4b: SMTP odpovědi a trvalý outbox (03.12. 2026)
+
+PR #183 při pokračování stále otevřené, main znovu načten na `8df5c37`.
+Odesílání doplněno do stejného PR. Zadavatel upřesnil, že nemá izolovaný účet,
+a schválil implementaci s testovacím transportem; ostré ověření provede sám.
+Původní požadavek izolovaného účtu tedy není podmínkou implementace ani PR.
+
+Nová aditivní migrace `20261203020000_add_correspondence_outbox.exs` přidává neměnnou
+MIME kopii, Message-ID, snapshot adresátů/textu a explicitního přiřazení zdroje,
+stavy queued/sending/accepted/failed/unknown, číslo pokusu a ověření serverové kopie.
+Koncept se zmrazí atomicky s outboxem a Oban úlohou. Dvojklik vrátí stejný záznam.
+Další úpravy nemění už zařazený obsah; po terminálním výsledku je dostupná nová
+odpověď. Nová fronta `mailbox_replies` a minutový reconciler jsou v konfiguraci.
+
+Transport `gen_smtp` 1.3.0 používá ověření certifikátu a hostname, TLS 1.2/1.3,
+povinnou autentizaci, přímý relay a nulové knihovní retry. Výlučné převzetí pokusu
+se zapíše před sítí. Timeout nebo pád po možném přijetí není bezpečně opakovatelný;
+vytvoří Nejasný výsledek. Přerušený stav Odesílání po pěti minutách vrací reconciler
+do stejné kategorie, nikdy do automatického odeslání. Znovu lze odeslat jen
+jednoznačně odmítnutý nebo obsluhou ověřený neodeslaný pokus, s novým číslem
+pokusu a výslovným potvrzením. Stará úloha novější pokus nepřevezme.
+
+Po SMTP přijetí vznikne místní odchozí zpráva v konverzaci zdroje. Přesná serverová
+kopie ji později doplní o IMAP výskyt bez duplicity, přijetí může potvrdit i dříve
+než výsledek SMTP nebo po timeoutu. Shoda vyžaduje identifikátor i obsahový otisk;
+kolizní nebo providerem změněný obsah zůstane samostatný. Pouhá přítomnost ID nikdy
+nezahazuje obsah. Zdrojová přečtenost, vyřízení, ruční rozhodnutí a průběžný import
+se zachovávají. Po explicitní odpovědi se převezme jen přiřazení zdrojové zprávy,
+nepoužijí se návrhy ani jiný pobyt ve vlákně. Resend rozesílka se nemění.
+
+Aktuální stav a historie jsou v otevřeném editoru a obnovují se tikem přehledu.
+Jediný SQL dotaz načte nejvýše 20 snapshotů včetně kontroly rozsahu a místního času.
+V seznamech nevznikají nové dotazy pro řádky. Schvalování širšího zobrazení stavů
+v přehledu neblokuje tuto samostatnou cestu v editoru. Konfigurace SMTP, rozlišení
+přijetí od doručení, bezpečný postup pro nejasný výsledek a návod pro ostrý test jsou
+v MAILBOX_SYNC.md. Aplikovat obě migrace etapy 4 před novou aplikací.
+
+
+Ověření dodávky 4b na připnutém Elixir 1.20.4 / OTP 29.1 a izolované PostgreSQL 17:
+**1473 testů celé Elixir sady prošlo**, **11 JavaScriptových testů prošlo**.
+Cíleně prošlo 61 testů před závěrečným doplněním případů opožděné kopie; finálních
+36 testů outboxu a korespondence LiveView včetně těchto případů rovněž prošlo.
+Pokryté přesné zmrazení, dvojklik, konkurenční worker, stará úloha, scope/irelevance,
+šablonové proměnné a hlavičky, SMTP konfigurace a identity, TLS a vypnuté retry,
+jednoznačné odmítnutí, timeout a výjimka, restart, oprava chybějící úlohy, ruční
+uzavření, threading a deduplikace IMAP kopie před/po výsledku, kolizní obsah a
+zachování pozdějšího ručního odpojení. Opožděná kopie po ručním potvrzení neodeslání
+potvrdí přijetí a zastaví ještě nezačatý opakovaný pokus.
+
+Test formuláře našel při implementaci nepodporovanou prázdnou MIME hlavičku Cc;
+encoder ji nyní při prázdné Kopii vynechá. Nešlo o problém starých dat ani nutnost
+měnit dřívější testy. Konečné sady nemají žádné pády. Headless Chromium ověřil
+odeslání na desktopu 1440 px, nejasný výsledek na mobilu 390 px, reload bez retry,
+ruční potvrzení a opakování, escapování a nepřetékání. Falešný SMTP klient zaznamenal
+přesně tři očekávané požadavky (jedno přijetí, jeden timeout a jeden ruční retry),
+nikoli skutečné odeslání. Migrace outboxu prošla down/up na zvláštní testovací DB.
+Projektový formatter, kompilace bez varování, asset build a whitespace prošly.
+Skutečný SMTP server a jeho automatickou kopii ověří zadavatel podle provozního
+návodu. GitHub CI se neprochází ani nečeká; výsledek ověří zadavatel.
