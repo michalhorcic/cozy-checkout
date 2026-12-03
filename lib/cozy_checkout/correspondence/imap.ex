@@ -1,5 +1,5 @@
 defmodule CozyCheckout.Correspondence.IMAP do
-  @moduledoc "Bounded, read-only IMAP4 client over verified implicit TLS (RFC 9051)."
+  @moduledoc "Verified TLS IMAP: read-only import plus an explicit, separate sent-copy APPEND API."
   @timeout 15_000
   @months ~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)
 
@@ -39,7 +39,8 @@ defmodule CozyCheckout.Correspondence.IMAP do
                  stage(command(client, ["EXAMINE ", quoted_string(folder)]), :imap_examine_failed),
                {:ok, validity} <- response_number(lines, "UIDVALIDITY"),
                {:ok, next_uid} <- response_number(lines, "UIDNEXT") do
-            {:ok, Map.merge(client, %{uid_validity: validity, next_uid: next_uid})}
+            {:ok,
+             Map.merge(client, %{uid_validity: validity, next_uid: next_uid, folder: folder})}
           else
             {:error, reason} ->
               close(client)
@@ -172,6 +173,121 @@ defmodule CozyCheckout.Correspondence.IMAP do
       error -> error
     end
   end
+
+  # Used only by the sent-copy worker. A SEARCH substring is never enough to
+  # deduplicate: fetch bounded candidates with BODY.PEEK and verify the source fingerprint.
+  def find_sent_copy(client, outgoing) do
+    with {:ok, lines} <-
+           command(client, [
+             "UID SEARCH HEADER Message-ID ",
+             quoted_string(outgoing.message_id_header)
+           ]),
+         {:ok, uids} <- search_uids(lines, 0, 4_294_967_295),
+         true <- length(uids) <= 20 do
+      Enum.reduce_while(uids, :absent, fn uid, status ->
+        case fetch(client, uid, 2_000_000) do
+          {:ok, %{raw: raw} = entry} ->
+            case CozyCheckout.Correspondence.MIME.decode(raw, "outgoing", entry.internal_date) do
+              {:ok, attrs} ->
+                cond do
+                  attrs.message_id_header == outgoing.message_id_header and
+                      attrs.content_fingerprint == outgoing.content_fingerprint ->
+                    {:halt, {:found, entry}}
+
+                  attrs.normalized_message_id ==
+                      CozyCheckout.Correspondence.ThreadHeaders.message_id(
+                        outgoing.message_id_header
+                      ) ->
+                    {:cont, {:error, :sent_copy_conflict}}
+
+                  true ->
+                    {:cont, status}
+                end
+
+              _ ->
+                {:cont, {:error, :sent_copy_unverifiable}}
+            end
+
+          _ ->
+            {:cont, {:error, :sent_copy_unverifiable}}
+        end
+      end)
+    else
+      false -> {:error, :sent_copy_search_limit}
+      {:error, _} -> {:error, :sent_copy_search_failed}
+    end
+  end
+
+  # RFC 9051 §6.3.12: a synchronizing literal; only transmit bytes after '+'.
+  # The exact frozen MIME is filed with Seen and a stable INTERNALDATE. No CREATE,
+  # STORE, EXPUNGE, sender/recipient change or SMTP operation is involved.
+  def append_sent(client, folder, raw, date) when byte_size(raw) <= 2_000_000 do
+    if folder != client.folder, do: raise(ArgumentError, "unexpected sent folder")
+
+    date =
+      "#{String.pad_leading(to_string(date.day), 2, "0")}-#{Enum.at(@months, date.month - 1)}-#{date.year} " <>
+        Calendar.strftime(date, "%H:%M:%S +0000")
+
+    header = [
+      "C APPEND ",
+      quoted_string(folder),
+      " (\\Seen) ",
+      quoted_string(date),
+      " {",
+      to_string(byte_size(raw)),
+      "}\r\n"
+    ]
+
+    with :ok <- client.transport.send(client.socket, header),
+         :continue <- append_response(client, :continuation, 0) do
+      case client.transport.send(client.socket, [raw, "\r\n"]) do
+        :ok -> append_response(client, :completion, 0)
+        _ -> {:unknown, :sent_copy_append_unknown}
+      end
+    else
+      _ -> {:error, :sent_copy_append_rejected}
+    end
+  end
+
+  defp append_response(_client, phase, bytes) when bytes > 65_536,
+    do: append_io_error(phase)
+
+  defp append_response(client, phase, bytes) do
+    case client.transport.recv(client.socket, 0, @timeout) do
+      {:ok, line} ->
+        cond do
+          phase == :continuation and String.starts_with?(line, "+") ->
+            :continue
+
+          phase == :completion and Regex.match?(~r/^C OK(?:[ \r\n]|$)/, line) ->
+            receipt =
+              case Regex.run(~r/\[APPENDUID ([1-9]\d*) ([1-9]\d*)\]/i, line) do
+                [_, validity, uid] ->
+                  %{uid_validity: String.to_integer(validity), uid: String.to_integer(uid)}
+
+                _ ->
+                  %{uid_validity: nil, uid: nil}
+              end
+
+            {:ok, receipt}
+
+          Regex.match?(~r/^C (?:NO|BAD)(?:[ \r\n]|$)/, line) ->
+            {:error, :sent_copy_append_rejected}
+
+          String.starts_with?(line, ["C ", "* BYE", "+"]) ->
+            append_io_error(phase)
+
+          true ->
+            append_response(client, phase, bytes + byte_size(line))
+        end
+
+      _ ->
+        append_io_error(phase)
+    end
+  end
+
+  defp append_io_error(:continuation), do: {:error, :sent_copy_append_rejected}
+  defp append_io_error(:completion), do: {:unknown, :sent_copy_append_unknown}
 
   defp error_headers(client, uid) do
     # A rejected oversized body still has useful small headers. No Seen mutation.

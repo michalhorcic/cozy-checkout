@@ -23,6 +23,19 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     field :result_source, :string
     field :started_at, :utc_datetime_usec
     field :finished_at, :utc_datetime_usec
+    field :sent_copy_mode, :string, default: "server"
+    field :sent_copy_state, :string, default: "pending"
+    field :sent_copy_attempt, :integer, default: 1
+    field :sent_copy_uncertain, :boolean, default: false
+    field :sent_copy_host, :string
+    field :sent_copy_folder, :string
+    field :sent_copy_append_at, :utc_datetime_usec
+    field :sent_copy_started_at, :utc_datetime_usec
+    field :sent_copy_checked_at, :utc_datetime_usec
+    field :sent_copy_saved_at, :utc_datetime_usec
+    field :sent_copy_error, :string
+    field :sent_copy_uid_validity, :integer
+    field :sent_copy_uid, :integer
     field :copy_seen_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec)
   end

@@ -136,11 +136,94 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert {:ok, _} = CozyCheckout.Correspondence.Outbox.finish(outgoing.id, 1, :accepted)
     send(view.pid, :refresh_mail)
     assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Přijato serverem")
-    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Čeká na import kopie")
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Ukládání kopie")
     view |> element("button[phx-click=new-reply]") |> render_click()
     assert has_element?(view, form_id)
     assert Repo.aggregate(CozyCheckout.Correspondence.Outgoing, :count) == 1
     assert Repo.one!(CozyCheckout.Correspondence.Outgoing).body == "Exact submitted text\n\nHouse"
+  end
+
+  test "an old accepted reply can file only its server copy from the editor", %{conn: conn} do
+    keys = [:mailbox_smtp, :mailbox_sync, :mailbox_sent_copy]
+    previous = Map.new(keys, &{&1, Application.fetch_env(:cozy_checkout, &1)})
+
+    Application.put_env(:cozy_checkout, :mailbox_smtp,
+      enabled: true,
+      host: "smtp.example.org",
+      port: 465,
+      username: "house@example.org",
+      password: "test-only",
+      from: "house@example.org",
+      security: "ssl",
+      account: "primary"
+    )
+
+    Application.put_env(:cozy_checkout, :mailbox_sync,
+      enabled: false,
+      host: "imap.example.org",
+      port: 993,
+      username: "house@example.org",
+      password: "test-only",
+      account: "primary",
+      inbox: "INBOX",
+      sent: "Sent Items"
+    )
+
+    Application.put_env(:cozy_checkout, :mailbox_sent_copy, mode: "server")
+
+    on_exit(fn ->
+      Enum.each(previous, fn {key, value} ->
+        case value do
+          {:ok, config} -> Application.put_env(:cozy_checkout, key, config)
+          :error -> Application.delete_env(:cozy_checkout, key)
+        end
+      end)
+    end)
+
+    source = message("incoming", "Old accepted reply", "Source question")
+    {:ok, draft} = CozyCheckout.Correspondence.Drafts.open(source.id, :all)
+
+    {:ok, outgoing} =
+      CozyCheckout.Correspondence.Outbox.enqueue(draft, :all, %{
+        to: "school@example.org",
+        subject: "Old reply",
+        body: "Already sent"
+      })
+
+    CozyCheckout.Correspondence.Outbox.claim(outgoing.id, 1)
+    CozyCheckout.Correspondence.Outbox.finish(outgoing.id, 1, :accepted)
+    outgoing = Repo.get!(CozyCheckout.Correspondence.Outgoing, outgoing.id)
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{source.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Přijato serverem")
+    view |> element("#reply-outbox-#{outgoing.id} button[phx-click=sent-copy]") |> render_click()
+    requested = Repo.get!(CozyCheckout.Correspondence.Outgoing, outgoing.id)
+    assert requested.sent_copy_mode == "imap"
+    assert requested.state == "accepted"
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Ukládání kopie")
+    CozyCheckout.Correspondence.SentCopies.claim(outgoing.id, requested.sent_copy_attempt)
+
+    CozyCheckout.Correspondence.SentCopies.prepare_append(
+      outgoing.id,
+      requested.sent_copy_attempt
+    )
+
+    CozyCheckout.Correspondence.SentCopies.finish(
+      outgoing.id,
+      requested.sent_copy_attempt,
+      {:ok, %{uid_validity: 42, uid: 8}}
+    )
+
+    send(view.pid, :refresh_mail)
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Kopie uložena na server")
+
+    assert Repo.aggregate(
+             from(j in Oban.Job, where: j.worker == "CozyCheckout.Workers.ReplySendWorker"),
+             :count
+           ) == 1
+
+    assert Repo.get!(CozyCheckout.Correspondence.Outgoing, outgoing.id).raw == outgoing.raw
   end
 
   test "shared work controls, reminders and filters are available behind admin PIN", %{conn: conn} do

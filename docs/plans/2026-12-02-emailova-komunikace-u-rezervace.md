@@ -1,6 +1,6 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty a SMTP odpovědi implementovány; ostré ověření SMTP provede zadavatel
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty a SMTP odpovědi implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-03
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
@@ -17,7 +17,7 @@ Aktuální základ je `origin/main` na `8df5c37`. PR #182 je sloučené
 | 1 — vstupy, synchronizace, nepřečtenost | Dokončeno včetně lokální přečtenosti a hromadných počtů. |
 | 2 — vlákna | Dokončeno včetně předmětu/kontaktu, historické pošty, dvoupanelového UI, přímých akcí a přiřazení celého vlákna z #182. |
 | 3 — vyřízení a připomenutí | Dokončeno; nezávislé na přečtenosti. |
-| 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Skutečný SMTP a kopii ověří zadavatel. |
+| 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Ostré SMTP zadavatel ověřil; chybějící serverovou kopii řeší navazující IMAP APPEND. |
 | 5–8 — AI odpovědi, založení rezervace, souhrny, změny pobytu | Zbývají. |
 | Provozní pilot | Testovací transporty pokryté; kontrolovaný ostrý test SMTP provede zadavatel, retenční parametry zůstávají otevřené. |
 
@@ -27,9 +27,9 @@ omezení seskupit vlákno, ale nikdy tím nevzniká přiřazení k pobytu. Smaz�
 na serveru neodstraňuje místní kopii. Platný potvrzený návrh dovoluje i dokončený
 pobyt, běžné ruční hledání jen upcoming/active.
 
-Zadavatel pro etapu 4 zvolil **SMTP stejné schránky** a potvrdil, že
-**kopii do Odeslané pošty ukládá poskytovatel automaticky**. IMAP APPEND proto
-není součástí návrhu. Původní návrh vyžadoval před odesílacím PR ověření identity,
+Zadavatel pro etapu 4 zvolil **SMTP stejné schránky**. Původní předpoklad, že
+kopii do Odeslané pošty ukládá poskytovatel automaticky, ostrý test vyvrátil.
+Navazující oprava nyní přidává samostatný IMAP APPEND. Původní návrh vyžadoval před odesílacím PR ověření identity,
 TLS, Message-ID/References a kopie na izolovaném účtu.
 Zadavatel následně potvrdil, že izolovaný účet nemá, a výslovně schválil implementaci
 s falešným transportem a vlastním následným testem na ostré schránce. Toto rozhodnutí
@@ -863,3 +863,55 @@ nikoli skutečné odeslání. Migrace outboxu prošla down/up na zvláštní tes
 Projektový formatter, kompilace bez varování, asset build a whitespace prošly.
 Skutečný SMTP server a jeho automatickou kopii ověří zadavatel podle provozního
 návodu. GitHub CI se neprochází ani nečeká; výsledek ověří zadavatel.
+
+
+### Oprava kopie Odeslané pošty po ostrém testu (03.12. 2026)
+
+Zadavatel potvrdil, že SMTP odesílání funguje, ale serverová Odeslaná pošta neobsahuje
+kopii. Původní předpoklad, že ji vytváří poskytovatel, tedy neplatí; čtecí import
+nemůže nahradit její uložení. Na výslovný požadavek založena nová větev
+`fix/mail-sent-copy` z čerstvého main `7ad6676`, kde je #183 již sloučené.
+
+Nové přijaté odpovědi mají samostatnou Oban úlohu pro IMAP APPEND přesné zmrazené
+MIME zprávy do `MAILBOX_SENT_FOLDER`, se Seen a časem přijetí SMTP. SMTP výsledek
+se commituje před zařazením kopie; chyba kopie jej nemění ani nevolá SMTP znovu.
+Režim nových odpovědí je standardně `MAILBOX_SENT_COPY_MODE=imap`, nepovinné `server`
+ponechá skutečně automatickou archivaci poskytovateli. Použije se stávající IMAP
+konfigurace. Původní importní cesta zůstává čtecí.
+
+Před zápisem se ověří UID SEARCH + bounded BODY.PEEK podle identifikátoru i obsahu.
+Známá kopie se použije bez APPEND; nečitelná nebo kolizní shoda zápis blokuje.
+Převzetí a fáze možného zápisu jsou trvalé a chráněné zámkem. Ztracené potvrzení
+nebo restart po možném APPEND vede pouze k ověřování, nikoli k automatickému
+opakovanému zápisu. APPENDUID se uchová, ale server bez této odpovědi je podporován.
+Neexistující složka se nevytváří. Se stavem nejistoty souvisí výslovně potvrzovaný
+retry kopie až po pětiminutovém odstupu; ani tento krok nikdy neopakuje SMTP.
+Omezení atomické idempotence a souběžných externích zapisovačů jsou popsány v
+MAILBOX_SYNC.md spolu s odkazy na RFC 9051 a RFC 4315.
+
+Migrace `20261203030000_add_sent_copy_workflow.exs` aditivně přidává stav kopie,
+pokus, cíl, čas fáze a APPENDUID metadata a indexy. Staré odpovědi dostanou režim
+server a neukládají se hromadně bez pokynu. V editoru přijaté odpovědi je **Uložit
+kopii** i pro již odeslaný místní záznam. Historie a stavy zůstávají jedním SQL
+dotazem; naplánování obnovy používá omezený hromadný dotaz a bulk insert úloh.
+Žádné nové dotazy pro jednotlivé řádky přehledu. Zachované zůstávají admin PIN,
+přečtenost, obsah, přiřazení, vyřízení, trvalé importní kopie a původní rozesílka.
+
+
+Ověření opravy: **63 cílených testů**, **1493 testů celé Elixir sady**
+(seed `659176`) a **11 JavaScriptových testů** prošlo. Doplněné pokrytí synchronizovaného
+literálu v oktetech, Seen/INTERNALDATE, APPENDUID i serveru bez něj, odmítnutí před
+tělem a ztraceného potvrzení po těle, bounded hledání s ověřením obsahu, samostatné
+fronty, souběhu, restartu před/po zápisu, starého pokusu, účtu a cílové složky,
+SMTP nejasnosti bez falešného potvrzení kopií, starých odpovědí a jednoho dotazu
+na historii. Cílený test data kopie ověřil použití potvrzení SMTP místo času
+vytvoření konceptu; ukládání zachovává samotnou MIME hlavičku Date.
+
+Headless Chromium prošel na desktopu 1440 px a mobilu 390 px: ruční uložení staré
+kopie bez SMTP, nové odeslání s automatickou kopií, ztracené potvrzení kopie, reload
+a ověření nalezené kopie bez dalšího APPEND či SMTP. Simulované čítače skončily
+na 2 SMTP a 3 APPEND, přesně podle záměrných akcí, bez JS chyb a horizontálního
+přetékání. Migrace prošla down/up na zvláštní testovací DB. Projektový formatter,
+kompilace s kontrolou varování, asset build a whitespace prošly na Elixir 1.20.4 /
+OTP 29.1. Skutečná schránka ani reálné odesílání nebyly použity; ostrý APPEND ověří
+zadavatel po nasazení. Na GitHub CI se nečeká a stav se nepolluje.

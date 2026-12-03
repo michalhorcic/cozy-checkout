@@ -534,8 +534,9 @@ proměnných. Koncepty obsahují pracovní text, proto podléhají stejnému PIN
 zálohám a přístupovým pravidlům jako místní pošta. Přehledy nemají nové dotazy
 na jednotlivé řádky; editor se dotazuje až na vyžádání, bez těl zdrojových zpráv.
 
-Transport je podle rozhodnutí zadavatele SMTP stejné schránky; kopii do Odeslané
-pošty ukládá poskytovatel automaticky. Cozy neprovádí IMAP APPEND. Zadavatel nemá
+Transport používá SMTP stejné schránky. Ostrý test potvrdil odesílání, ale vyvrátil
+původní předpoklad automatické serverové kopie. Nové odpovědi proto mají oddělené
+uložení přes IMAP APPEND do nakonfigurované Odeslané pošty; postup je níže. Zadavatel nemá
 izolovaný účet a schválil implementaci s falešným transportem; skutečné spojení,
 identitu a serverovou kopii ověří sám kontrolovaným testem na ostré schránce.
 To neblokuje implementaci ani odevzdání PR.
@@ -609,10 +610,9 @@ Po přijetí vznikne místní odchozí zpráva ve vlákně zdroje, i u ručně s
 konverzace nebo zdroje bez Message-ID. Explicitní akce odpovědi převezme jen tehdejší
 ruční přiřazení zdrojové zprávy; nepoužívá návrhy ani přiřazení jiného pobytu ve
 stejném vlákně. Přečtenost původní zprávy a stav vyřízení se nemění. Message-ID,
-In-Reply-To a omezená References jsou uložené v neměnné MIME verzi. Poskytovatel
-musí tyto hlavičky a obsah zachovat v Odeslané poště, která musí být mezi povolenými
-IMAP složkami. **Čeká na import kopie** se změní na **Kopie ověřena** až po jejím
-skutečném načtení.
+In-Reply-To a omezená References jsou uložené v neměnné MIME verzi. MIME se při uložení kopie nemění. Odeslaná pošta musí být správně nakonfigurovaná
+v `MAILBOX_SENT_FOLDER`. **Kopie uložena na server** znamená potvrzený APPEND;
+**Kopie ověřena** navíc potvrzuje přesné načtení při hledání nebo běžném importu.
 
 Import propojí kopii jen při shodě Message-ID i původního dekódovaného obsahového
 otisku. Pokud kopie dorazí ještě během SMTP nebo po nejasném výsledku, ověří přijetí
@@ -628,3 +628,87 @@ zkontrolujte zobrazené Od/Komu/Kopii, odešlete jedinou odpověď a porovnejte 
 vlákno a kopii na serveru. Spusťte běžnou synchronizaci a ověřte **Kopie ověřena**
 bez druhé zprávy. Skutečné odeslání provede zadavatel; vývojové testy používají
 výhradně falešný SMTP klient a IMAP adaptér.
+
+
+## Uložení kopie do Odeslané pošty přes IMAP
+
+Ostré ověření zadavatelem: SMTP funguje, poskytovatel ale kopii automaticky
+neukládá. SMTP přijetí a uložení do schránky jsou dvě samostatné operace. Nové
+odpovědi proto po potvrzeném SMTP přijetí dostanou vlastní úlohu pro uložení kopie.
+Chyba připojení, kvóta nebo ztracené potvrzení kopie nikdy nevolají SMTP znovu
+ani nemění **Přijato serverem** na chybu odesílání. Výsledek SMTP se commituje před
+zařazením kopie; poruchu její fronty opraví minutový reconciler.
+
+Postup odpovídá [RFC 9051, APPEND](https://www.rfc-editor.org/rfc/rfc9051.html#section-6.3.12):
+po kontrole existující kopie se odešle přesná zmrazená MIME zpráva synchronizovaným
+literálem, s příznakem `\Seen` a INTERNALDATE podle potvrzení SMTP. Byte size se počítá
+v oktetech, před přenosem dat se čeká na `+`. Chybějící složka se nevytváří; serverové
+NO/BAD se vrátí jako chyba kopie. Potvrzení s `APPENDUID` uchová UIDVALIDITY a UID;
+server bez UIDPLUS může potvrdit úspěch bez nich. Vyhledání podle identifikátoru
+je podle [RFC 4315](https://www.rfc-editor.org/rfc/rfc4315.html#section-3) záložní cestou,
+přičemž Cozy navíc vždy ověřuje i původní obsahový otisk.
+
+Nová nepovinná konfigurace:
+
+| Proměnná | Význam |
+| --- | --- |
+| `MAILBOX_SENT_COPY_MODE` | Výchozí `imap`: Cozy ukládá nové potvrzené odpovědi. `server`: ukládání má na starosti poskytovatel a Cozy jen čeká na import. |
+
+Žádné nové přihlašovací údaje nejsou potřeba. Použijí se existující
+`MAILBOX_IMAP_HOST`, port, uživatel, heslo a `MAILBOX_SENT_FOLDER`. IMAP uživatel musí
+mít právo do této existující složky zapisovat. Název je přesný serverový název,
+u ne-ASCII podle dosavadní konfigurace modified UTF-7; aplikace nehádá přeložené
+jméno klienta ani nevytváří další složku Sent. Hostitel, účet a cílová složka se
+zaznamenají, aby retry nemohl bez kontroly přejít do jiné schránky. Režim se ukládá
+ke konkrétní odpovědi; změna proměnné ovlivní nově vytvářené odpovědi. Režim `server`
+použijte jen tehdy, když poskytovatel kopii skutečně vytváří, aby nevznikaly kopie
+od dvou nezávislých zapisovačů.
+
+Ukládání používá stejné ověřené TLS jako import, ale je samostatnou explicitní
+zapisovací cestou. Nezávisí na importním cutoffu nebo běžícím periodickém importu.
+Běžná synchronizace stále používá EXAMINE, UID SEARCH a BODY.PEEK; nikdy sama
+nevolá APPEND, STORE, CREATE, EXPUNGE ani mazání. Zápis kopie neoznačí původní
+příchozí zprávu za přečtenou. Po uložení se podle aktivní importní konfigurace
+zařadí běžný import pouze Odeslané pošty, bez posunu nebo resetu kurzoru.
+
+Stav kopie je vidět u přijaté odpovědi v editoru, i když je otevřený z jejího již
+odeslaného místního záznamu. Zůstává součástí jednoho dotazu na historii, bez N+1:
+
+- **Ukládání kopie**: čeká nebo právě kontroluje/zapisuje.
+- **Kopie uložena na server**: server potvrdil APPEND. Běžný import později doplní
+  výskyt ke stejné místní zprávě.
+- **Kopie ověřena**: přesný Message-ID i obsah byly načtené ze serveru.
+- **Kopii se nepodařilo uložit**: bezpečná chyba bez nejistého zápisu; **Uložit kopii**
+  zopakuje pouze uložení po kontrole existence, nikoli SMTP.
+- **Uložení kopie nejasné**: mohla se uložit, ale chybí potvrzení. **Ověřit kopii**
+  pouze hledá a čte, nikdy nezapisuje. Další výslovné uložení je dostupné až po pěti
+  minutách od nejistého zápisu a opět nejprve hledá existující kopii.
+
+APPEND nemá standardní idempotency key ani společnou transakci s místní DB.
+Před každým zápisem proto proběhne UID SEARCH podle Message-ID a BODY.PEEK
+nejvýše 20 kandidátů, s limitem 2 MB. Přesná kopie se použije bez zápisu; konfliktní,
+nečitelný nebo příliš početný výsledek zápis zablokuje. Hledání nepovažuje substring
+hlavičky ani shodné ID s jiným obsahem za ověřenou shodu. Dva workery nemohou
+současně převzít stejný pokus. Před APPEND se uloží možnost vzdáleného zápisu;
+pád po něm vede jen k ověřování. Přerušená kontrola před zápisem se smí bezpečně
+obnovit. Automatické ověřování nejistého výsledku je omezené na pětiminutové
+intervaly a nikdy nepřejde v nový APPEND jen proto, že hledání nic nenašlo.
+
+Slepé opakování po timeoutu by mohlo vytvořit duplicitu. U ručně potvrzeného dalšího
+zápisu nelze při předchozím nejasném výsledku zcela vyloučit opožděné dokončení
+serveru; UI to při potvrzení uvádí. Totéž platí pro současné ukládání jiným klientem
+či poskytovatelem, které místní zámek nemůže serializovat. Tento mechanismus
+zabraňuje běžným duplicitám a odmítá automatické neověřené opakování, neslibuje
+nerealizovatelnou atomickou transakci přes SMTP, IMAP a PostgreSQL.
+
+Nasazení vyžaduje migraci `20261203030000_add_sent_copy_workflow.exs`. Nové údaje
+jsou aditivní; původní zprávy, raw MIME, odesílací stavy, přiřazení a přečtenost
+se nemění. Starší odpovědi zůstanou v režimu `server` a migrace je sama na server
+nezapisuje. Pokud jejich kopie chybí, otevřete odpověď a použijte **Uložit kopii**.
+Již ověřené kopie zůstanou ověřené. Rollback odstraní stav a indexy ukládání kopií,
+ale zachová SMTP historii a místní zprávy; vzdálené kopie nemaže.
+
+Po nasazení stačí odeslat jednu odpověď na vlastní adresu a ověřit, že přibyla
+v serverové Odeslané poště. Pak spusťte běžnou synchronizaci: musí zůstat jedna
+logická místní zpráva s původním přiřazením. Smazání vzdálené kopie nadále nemaže
+místní zprávu a uložená kopie se kvůli smazání automaticky nevytváří znovu.
