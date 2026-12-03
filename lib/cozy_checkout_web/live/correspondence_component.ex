@@ -24,6 +24,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       Map.merge(
         %{
           unread_only: false,
+          refresh_token: nil,
           conversation_id: nil,
           browser_id: nil,
           booking_scope: assigns.booking_id not in [nil, :all]
@@ -419,6 +420,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         booking_id={@booking_id}
         owner_id={@id}
         owner_target={@myself}
+        refresh_token={@refresh_token}
       />
       <h3 :if={@booking_scope && is_nil(@conversation_id)} class="font-semibold">Korespondence</h3>
       <.link

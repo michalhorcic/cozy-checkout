@@ -269,3 +269,18 @@ end
 config :cozy_checkout, :correspondence_matching,
   days_before: matching_days.("MAILBOX_MATCH_DAYS_BEFORE", "180"),
   days_after: matching_days.("MAILBOX_MATCH_DAYS_AFTER", "30")
+
+# SMTP replies are separate from read-only import and the existing Resend mailer.
+config :cozy_checkout, :mailbox_smtp,
+  enabled: System.get_env("MAILBOX_SMTP_ENABLED", "false") == "true",
+  host: System.get_env("MAILBOX_SMTP_HOST"),
+  port:
+    (case Integer.parse(System.get_env("MAILBOX_SMTP_PORT", "465")) do
+       {port, ""} -> port
+       _ -> nil
+     end),
+  security: System.get_env("MAILBOX_SMTP_SECURITY", "ssl"),
+  username: System.get_env("MAILBOX_SMTP_USERNAME") || System.get_env("MAILBOX_IMAP_USERNAME"),
+  password: System.get_env("MAILBOX_SMTP_PASSWORD") || System.get_env("MAILBOX_IMAP_PASSWORD"),
+  from: System.get_env("MAILBOX_SMTP_FROM") || System.get_env("MAILBOX_IMAP_USERNAME"),
+  account: System.get_env("MAILBOX_ACCOUNT_ID", "primary")

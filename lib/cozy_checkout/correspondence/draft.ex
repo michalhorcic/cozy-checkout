@@ -18,7 +18,7 @@ defmodule CozyCheckout.Correspondence.Draft do
   # a separate, strict validation boundary once the transport is verified.
   def changeset(draft, attrs) do
     draft
-    |> cast(attrs, [:to, :cc, :subject, :body, :signature], empty_values: [])
+    |> cast(attrs, [:to, :cc, :subject, :body, :signature], empty_values: [nil])
     |> validate_length(:to, max: 4000)
     |> validate_length(:cc, max: 4000)
     |> validate_length(:subject, max: 512)

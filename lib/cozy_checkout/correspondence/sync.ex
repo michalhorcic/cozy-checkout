@@ -191,8 +191,10 @@ defmodule CozyCheckout.Correspondence.Sync do
     :ok
   end
 
-  defp persist_message!(attrs) do
+  @doc false
+  def persist_message!(attrs, import_source \\ :imap) do
     CozyCheckout.Correspondence.Threading.lock!()
+    outgoing = CozyCheckout.Correspondence.Outbox.matching_import(attrs)
     cs = Message.changeset(%Message{}, attrs)
     if not cs.valid?, do: raise(ArgumentError, "invalid decoded message")
     message = Ecto.Changeset.apply_changes(cs)
@@ -210,6 +212,20 @@ defmodule CozyCheckout.Correspondence.Sync do
         content_fingerprint: attrs.content_fingerprint
       })
 
+    row =
+      if outgoing do
+        conversation_id =
+          Repo.one!(
+            from m in Message,
+              where: m.id == ^outgoing.source_message_id,
+              select: m.conversation_id
+          )
+
+        Map.put(row, :conversation_id, conversation_id)
+      else
+        row
+      end
+
     Repo.insert_all(Message, [row],
       on_conflict: :nothing,
       conflict_target: [:content_fingerprint],
@@ -224,6 +240,7 @@ defmodule CozyCheckout.Correspondence.Sync do
       )
 
     CozyCheckout.Correspondence.Threading.attach!(id, attrs)
+    if outgoing, do: CozyCheckout.Correspondence.Outbox.link_message!(outgoing, id, import_source)
     id
   end
 

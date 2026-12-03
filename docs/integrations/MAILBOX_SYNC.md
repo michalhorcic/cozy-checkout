@@ -1,8 +1,9 @@
 # Čtení e-mailové schránky
 
 Lokální korespondence používá jednu schránku a dvě explicitně povolené složky. Import
-neodesílá zprávy, neoznačuje je jako přečtené, nepřesouvá je a nemaže je. Odpovědi se
-dál píší v e-mailovém klientu. Automatické přiřazování k rezervacím zatím není zapnuté;
+neodesílá zprávy, neoznačuje je jako přečtené, nepřesouvá je a nemaže je. Odpovědi lze
+připravit jako koncept v Cozy a po samostatném zapnutí SMTP výslovně odeslat;
+odesílací část je popsána níže. Automatické přiřazování k rezervacím není zapnuté;
 nové zprávy najdete v administraci na `/admin/correspondence` a přiřadíte ručně.
 
 Jde o průběžný import, nikoli obousměrné zrcadlení schránky. Smazání nebo přesunutí
@@ -524,8 +525,8 @@ původní obsahový otisk. Uložené hodnoty, obsahové otisky a ruční rozhodn
 Šablony pro příjezd, počty, stravování a kontakt nahrazují text až po potvrzení.
 Datum se bere pouze z přiřazeného pobytu zdrojové zprávy. Chybějící fakta zůstávají
 jako `{{proměnné}}` a editor žádá jejich doplnění. Podpis je editovatelný a ukládá
-se spolu s konceptem. V této části etapy 4 není tlačítko Odeslat ani změna stavu
-vyřízení; nic se nepředává poskytovateli.
+se spolu s konceptem. Odesílání je dostupné samostatným potvrzením **Odeslat**, pokud je zapnuté SMTP.
+Koncept ani zařazení do fronty nemění stav vyřízení.
 
 Migrace `20261203010000_add_correspondence_drafts.exs` přidává tabulku konceptů,
 optimistický zámek a odpovědní metadata zpráv. Spustit před aplikací; bez nových env
@@ -533,7 +534,97 @@ proměnných. Koncepty obsahují pracovní text, proto podléhají stejnému PIN
 zálohám a přístupovým pravidlům jako místní pošta. Přehledy nemají nové dotazy
 na jednotlivé řádky; editor se dotazuje až na vyžádání, bez těl zdrojových zpráv.
 
-Navazující transport je podle rozhodnutí zadavatele SMTP stejné schránky;
-kopii do Odeslané pošty má ukládat poskytovatel automaticky. Cozy nemá dělat
-IMAP APPEND. Před implementací odesílání zbývá ověření izolovaného účtu podle
-[plánu etapy 4](../plans/2026-12-02-emailova-komunikace-u-rezervace.md).
+Transport je podle rozhodnutí zadavatele SMTP stejné schránky; kopii do Odeslané
+pošty ukládá poskytovatel automaticky. Cozy neprovádí IMAP APPEND. Zadavatel nemá
+izolovaný účet a schválil implementaci s falešným transportem; skutečné spojení,
+identitu a serverovou kopii ověří sám kontrolovaným testem na ostré schránce.
+To neblokuje implementaci ani odevzdání PR.
+
+
+## Odesílání odpovědí přes SMTP
+
+Odesílání odpovědí je oddělené od dosavadní rozesílky přes Resend i od čtecího IMAP
+importu. V Coolify zapněte a nastavte:
+
+| Proměnná | Význam / výchozí hodnota |
+| --- | --- |
+| `MAILBOX_SMTP_ENABLED` | `true` zapne odpovědi; jinak je Odeslat neaktivní. |
+| `MAILBOX_SMTP_HOST` | SMTP server schránky; povinný, bez výchozí produkční adresy. |
+| `MAILBOX_SMTP_PORT` | `465` pro implicitní TLS; pro STARTTLS typicky `587`. |
+| `MAILBOX_SMTP_SECURITY` | `ssl` (výchozí) nebo povinné `starttls`; bez nešifrovaného fallbacku. |
+| `MAILBOX_SMTP_USERNAME` | Pokud chybí, použije `MAILBOX_IMAP_USERNAME`. |
+| `MAILBOX_SMTP_PASSWORD` | Pokud chybí, použije `MAILBOX_IMAP_PASSWORD`. Heslo patří do secrets. |
+| `MAILBOX_SMTP_FROM` | Adresa povolená/ověřená poskytovatelem. Výchozí je `MAILBOX_IMAP_USERNAME`, pokud je platnou e-mailovou adresou. |
+
+Účet pro propojení kopií zůstává `MAILBOX_ACCOUNT_ID`. Samostatné SMTP přihlášení
+nezakládá druhý importní účet. Neúplná konfigurace odpovědi vypne bez blokování
+startu. Serverový certifikát i hostname se ověřují proti systémovým CA,
+povolené jsou TLS 1.2/1.3, autentizace je povinná a MX vyhledávání vypnuté.
+Změna From nebo účtu mezi zařazením a během zabrání odeslání; oprava hesla pro
+stejnou identitu umožní explicitní opakování. Přihlašovací údaje nejsou v Oban args.
+
+Před nasazením aplikovat migrace `20261203010000_add_correspondence_drafts.exs`
+a `20261203020000_add_correspondence_outbox.exs`. Druhá přidává neměnný obsah
+odpovědi, její stabilní Message-ID, stav a vazby na zdroj, koncept a místní odeslanou
+zprávu. Nová Oban fronta `mailbox_replies` má dva workery; minutový reconciler
+obnovuje chybějící úlohy a zviditelní přerušené pokusy. Rollback druhé migrace
+odstraní outbox a jeho historii; již vytvořené logické odeslané zprávy ponechá.
+
+**Odeslat** potvrzuje přesně zobrazené Komu, Kopii, předmět, text a podpis.
+Odesílání přijímá holé ASCII adresy oddělené čárkou nebo středníkem, nejvýše 50;
+SMTPUTF8 a adresy s display name nejsou v této verzi podporované. Prázdný text,
+předmět, vložené hlavičky a nedoplněné proměnné odeslání odmítne. Unicode text
+a předmět se MIME kódují. Příjemci se deduplikují i mezi To/Cc. Chybějící Cc se
+v MIME vynechá. From je viditelné a pochází výhradně z konfigurace.
+
+Potvrzení atomicky uloží přesnou MIME verzi, zmrazí koncept a vytvoří Oban úlohu.
+Dvojklik nebo stará záložka vrátí stejný outbox. Text už zařazené odpovědi se
+nemění. Po terminálním výsledku lze otevřít **Nová odpověď**; historie zůstane
+zachovaná. Čekající nebo nejasný pokus nejprve vyžaduje vyřešení výsledku.
+Stav a posledních 20 odpovědí na zvolenou zdrojovou zprávu jsou přímo v editoru,
+aktualizují se při běžném tiku přehledu. Historie používá jeden SQL dotaz včetně
+kontroly rozsahu a převodu času do Europe/Prague. Seznamy nemají nové dotazy pro
+jednotlivé řádky. PIN i aktuální rozsah chrání zařazení, opakování a ruční uzavření.
+
+| Stav | Význam a další postup |
+| --- | --- |
+| Ve frontě | Trvalý obsah a úloha; SMTP ještě nezačalo. |
+| Odesílání | Worker zapsal výlučné převzetí před prvním síťovým požadavkem. |
+| Přijato serverem | SMTP potvrdilo přijetí, případně je potvrdila shodná IMAP kopie či výslovně obsluha. Nejde o potvrzení doručení. |
+| Neodesláno | Jednoznačné odmítnutí, konfigurace nebo obsluhou potvrzené neodeslání. **Zkusit znovu** odešle stejnou zmrazenou verzi po novém potvrzení. |
+| Nejasný výsledek | Timeout, přerušené spojení či worker nebo jiný neověřitelný výsledek. Nikdy se automaticky neopakuje. |
+
+SMTP knihovna má `retries: 0`; worker nikdy znovu neposílá již převzatý pokus.
+Oban retry po chybě DB může bezpečně dokončit pouze kroky před síťovým převzetím.
+Každé ruční opakování má nové číslo pokusu, takže staré úlohy nemohou odeslat novou
+verzi pokusu. Záznam Odesílání starší pěti minut se změní na Nejasný výsledek;
+časový limit workeru jsou dvě minuty. Nejasný výsledek nejprve ověřte v Odeslané
+poště nebo u poskytovatele pro dané adresáty, text a Message-ID. Pak lze
+**Potvrdit přijetí**, nebo **Potvrdit neodeslání** a teprve poté zvolit nový pokus.
+Samotná chybějící kopie neprokazuje, že SMTP zprávu nepřijalo. Ruční potvrzení má
+původ `manual_admin_pin`, nikoli smyšlenou identitu pracovníka nebo SMTP potvrzení.
+Bezpečné kategorie chyb neobsahují text, hesla ani úplnou serverovou odpověď.
+
+Po přijetí vznikne místní odchozí zpráva ve vlákně zdroje, i u ručně seskupené
+konverzace nebo zdroje bez Message-ID. Explicitní akce odpovědi převezme jen tehdejší
+ruční přiřazení zdrojové zprávy; nepoužívá návrhy ani přiřazení jiného pobytu ve
+stejném vlákně. Přečtenost původní zprávy a stav vyřízení se nemění. Message-ID,
+In-Reply-To a omezená References jsou uložené v neměnné MIME verzi. Poskytovatel
+musí tyto hlavičky a obsah zachovat v Odeslané poště, která musí být mezi povolenými
+IMAP složkami. **Čeká na import kopie** se změní na **Kopie ověřena** až po jejím
+skutečném načtení.
+
+Import propojí kopii jen při shodě Message-ID i původního dekódovaného obsahového
+otisku. Pokud kopie dorazí ještě během SMTP nebo po nejasném výsledku, ověří přijetí
+bez nového odeslání. Opožděná přesná kopie má přednost i před ručním potvrzením
+neodeslání a zastaví dosud nezačatý nový pokus. Opakování importu, druhá UID nebo nová UIDVALIDITY nevytvářejí
+druhou logickou zprávu a nepřepisují pozdější ruční odpojení/přesun. Změněný obsah
+se stejným Message-ID zůstane samostatně k ruční kontrole. Kopie, kterou poskytovatel
+změní (například přidáním patičky), se tedy nesloučí pouhou shodou ID. Import zůstává
+průběžný a čtecí: vzdálené smazání nikdy nemaže místní zprávu.
+
+Pro první ostré ověření po nasazení zvolte jednu zprávu a vlastní testovací adresu,
+zkontrolujte zobrazené Od/Komu/Kopii, odešlete jedinou odpověď a porovnejte přijetí,
+vlákno a kopii na serveru. Spusťte běžnou synchronizaci a ověřte **Kopie ověřena**
+bez druhé zprávy. Skutečné odeslání provede zadavatel; vývojové testy používají
+výhradně falešný SMTP klient a IMAP adaptér.

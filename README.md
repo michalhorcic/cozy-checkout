@@ -35,7 +35,7 @@ jako [HTML web s menu a vyhledáváním](docs/development/DOCUMENTATION_WEB.md).
 | Potřebuji | Návod |
 | --- | --- |
 | Zorientovat se v aplikaci | [Administrace](docs/features/ADMINISTRATION.md) · [Grafické postupy](docs/features/WORKFLOWS.md) |
-| Spravovat rezervace a komunikaci | [Kalendář a iCal odběr](docs/features/CALENDAR_VIEW.md) · [Import iCal](docs/integrations/ICAL_IMPORT.md) · [Emaily hostům](docs/features/GUEST_EMAILS.md) · [Čtení schránky](docs/integrations/MAILBOX_SYNC.md) |
+| Spravovat rezervace a komunikaci | [Kalendář a iCal odběr](docs/features/CALENDAR_VIEW.md) · [Import iCal](docs/integrations/ICAL_IMPORT.md) · [Emaily hostům](docs/features/GUEST_EMAILS.md) · [Pošta a SMTP odpovědi](docs/integrations/MAILBOX_SYNC.md) |
 | Obsluhovat bar | [POS](docs/features/POS_SYSTEM.md) · [Platby](docs/features/PAYMENT_FUNCTIONALITY.md) · [Servisní účty](docs/features/SERVICE_ORDERS.md) |
 | Připravit jídla a nákup | [Menu z receptů, porce, nákup, náklady a mrazák](docs/features/CATERING.md) |
 | Vystavovat pobytové doklady | [Fakturace, PDF a platby](docs/features/BILLING.md) |

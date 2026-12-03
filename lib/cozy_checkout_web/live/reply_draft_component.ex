@@ -1,6 +1,6 @@
 defmodule CozyCheckoutWeb.ReplyDraftComponent do
   use CozyCheckoutWeb, :live_component
-  alias CozyCheckout.Correspondence.{Draft, Drafts}
+  alias CozyCheckout.Correspondence.{Draft, Drafts, Outbox, ReplyConfig}
 
   @impl true
   def update(assigns, socket) do
@@ -27,17 +27,89 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
              error: nil,
              saved: true,
              conflict: false
-           )}
+           )
+           |> refresh()}
 
         {:error, _} ->
-          {:ok, assign(socket, draft: nil, error: "Zpráva už není dostupná.")}
+          {:ok,
+           assign(socket,
+             draft: nil,
+             history: [],
+             frozen: false,
+             error: "Zpráva už není dostupná."
+           )}
       end
     else
-      {:ok, socket}
+      {:ok, refresh(socket)}
     end
   end
 
+  defp refresh(socket) do
+    history = Outbox.history(socket.assigns.message_id, socket.assigns.booking_id)
+
+    current =
+      if socket.assigns.draft, do: Enum.find(history, &(&1.draft_id == socket.assigns.draft.id))
+
+    from =
+      case ReplyConfig.get() do
+        {:ok, opts} -> opts[:from]
+        :disabled -> nil
+      end
+
+    assign(socket,
+      history: history,
+      frozen: not is_nil(current),
+      from_address: from,
+      can_start_new: current && current.state in ["accepted", "failed"]
+    )
+  end
+
   @impl true
+  def handle_event(_, _, %{assigns: %{draft: nil}} = socket), do: {:noreply, socket}
+
+  def handle_event("save-draft", %{"intent" => "send", "draft" => attrs}, socket) do
+    if socket.assigns.conflict do
+      {:noreply, socket}
+    else
+      case Outbox.enqueue(socket.assigns.draft, socket.assigns.booking_id, attrs) do
+        {:ok, _} ->
+          {:ok, draft} = Drafts.open(socket.assigns.message_id, socket.assigns.booking_id)
+          {:noreply, socket |> assign(draft: draft, error: nil, saved: true) |> refresh()}
+
+        {:error, error} ->
+          {:noreply, assign(socket, error: send_error(error))}
+      end
+    end
+  end
+
+  def handle_event("retry-reply", %{"id" => id}, socket) do
+    {:noreply, outcome(socket, Outbox.retry(id, socket.assigns.booking_id))}
+  end
+
+  def handle_event("resolve-reply", %{"id" => id, "decision" => decision}, socket)
+      when decision in ["accepted", "not_sent"] do
+    action = if decision == "accepted", do: :accepted, else: :not_sent
+    {:noreply, outcome(socket, Outbox.resolve(id, socket.assigns.booking_id, action))}
+  end
+
+  def handle_event("new-reply", _, socket) do
+    with {:ok, _} <- Drafts.discard(socket.assigns.draft, socket.assigns.booking_id),
+         {:ok, draft} <- Drafts.open(socket.assigns.message_id, socket.assigns.booking_id) do
+      {:noreply,
+       socket
+       |> assign(
+         draft: draft,
+         form: to_form(Draft.changeset(draft, %{})),
+         saved: true,
+         conflict: false,
+         error: nil
+       )
+       |> refresh()}
+    else
+      _ -> {:noreply, assign(socket, error: "Nejdřív ověřte výsledek předchozího odeslání.")}
+    end
+  end
+
   def handle_event("save-draft", %{"draft" => attrs}, socket), do: {:noreply, save(socket, attrs)}
 
   def handle_event("recover-draft", %{"draft" => attrs}, socket) do
@@ -83,6 +155,23 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
+  defp outcome(socket, {:ok, _}) do
+    send(self(), :mail_changed)
+    socket |> assign(error: nil) |> refresh()
+  end
+
+  defp outcome(socket, {:error, error}), do: assign(socket, error: send_error(error))
+
+  defp send_error(:not_configured), do: "SMTP není nakonfigurované."
+  defp send_error(:invalid_recipients), do: "Zkontrolujte Komu a Kopii (nejvýše 50 adres)."
+  defp send_error(:empty_reply), do: "Doplňte předmět a text odpovědi."
+  defp send_error(:missing_values), do: "Doplňte označené údaje v textu, podpisu a předmětu."
+  defp send_error(:stale_draft), do: "Koncept se změnil v jiném okně. Znovu jej otevřete."
+  defp send_error(:identity_changed), do: "Změnila se identita odesílatele."
+  defp send_error(_), do: "Odpověď nelze odeslat. Zkontrolujte údaje a aktuální stav."
+
+  defp save(%{assigns: %{frozen: true}} = socket, _attrs), do: refresh(socket)
+
   defp save(%{assigns: %{conflict: true}} = socket, _attrs), do: socket
 
   defp save(socket, attrs) do
@@ -112,6 +201,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
+  defp local_time(time) do
+    Calendar.strftime(time, "%d.%m. %Y %H:%M")
+  end
+
   defp missing_values?(form),
     do: Regex.match?(~r/\{\{[^}]+\}\}/, Phoenix.HTML.Form.input_value(form, :body) || "")
 
@@ -120,7 +213,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     ~H"""
     <section id={@id} class="mail-assignment-panel min-w-0" aria-label="Koncept odpovědi">
       <div class="flex items-center justify-between gap-2">
-        <h4 class="font-semibold">Koncept odpovědi</h4>
+        <h4 class="font-semibold">{if @frozen, do: "Odpověď", else: "Koncept odpovědi"}</h4>
         <button
           type="button"
           class="mail-icon-button"
@@ -132,10 +225,76 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       </div>
       <p :if={@error} role="alert" class="text-error text-sm">{@error}</p>
       <div :if={@draft}>
-        <p :if={!@headers_available} class="text-warning-dark text-xs">
+        <article
+          :for={item <- @history}
+          id={"reply-outbox-" <> item.id}
+          class="my-3 rounded-lg border border-secondary-200 p-3 text-sm"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong>{Outbox.label(item.state)}</strong>
+            <time class="text-xs text-primary-400">{local_time(item.local_time)}</time>
+          </div>
+          <p :if={item.state == "accepted"} class="text-xs text-primary-400">
+            {if item.result_source == "manual_admin_pin",
+              do: "Přijetí potvrzeno obsluhou",
+              else: "Přijetí není potvrzením doručení"} · {if item.copy_seen_at,
+              do: "Kopie ověřena",
+              else: "Čeká na import kopie"}
+          </p>
+          <p :if={item.error_category} class="text-xs text-warning-dark">
+            {Outbox.error_label(item.error_category)}
+          </p>
+          <details class="mt-2">
+            <summary class="cursor-pointer">{item.subject}</summary>
+            <p class="break-all text-xs">Od: {item.from_address}</p>
+            <p class="break-all text-xs">Komu: {Enum.join(item.to_addresses, ", ")}</p>
+            <p :if={item.cc_addresses != []} class="break-all text-xs">
+              Kopie: {Enum.join(item.cc_addresses, ", ")}
+            </p>
+            <div class="whitespace-pre-wrap break-words mt-2">{item.body}</div>
+          </details>
+          <button
+            :if={item.state == "failed"}
+            type="button"
+            class="btn btn-sm mail-action mt-2"
+            phx-click="retry-reply"
+            phx-value-id={item.id}
+            phx-target={@myself}
+            data-confirm="Znovu odeslat přesně tuto odpověď stejným adresátům?"
+          >Zkusit znovu</button>
+          <div :if={item.state == "unknown"} class="flex flex-wrap gap-2 mt-2">
+            <button
+              type="button"
+              class="btn btn-sm mail-action"
+              phx-click="resolve-reply"
+              phx-value-id={item.id}
+              phx-value-decision="accepted"
+              phx-target={@myself}
+              data-confirm="Ověřili jste přijetí této konkrétní odpovědi v Odeslané poště nebo u poskytovatele?"
+            >Potvrdit přijetí</button>
+            <button
+              type="button"
+              class="btn btn-sm mail-action"
+              phx-click="resolve-reply"
+              phx-value-id={item.id}
+              phx-value-decision="not_sent"
+              phx-target={@myself}
+              data-confirm="Ověřili jste, že tato odpověď nebyla přijata? Samotná chybějící kopie to nedokazuje. Potvrzení umožní nový pokus."
+            >Potvrdit neodeslání</button>
+          </div>
+        </article>
+        <button
+          :if={@frozen && @can_start_new}
+          type="button"
+          class="btn btn-sm mail-action"
+          phx-click="new-reply"
+          phx-target={@myself}
+        >Nová odpověď</button>
+        <p :if={!@headers_available && !@frozen} class="text-warning-dark text-xs">
           Starší hlavičky nejsou úplné. Zkontrolujte adresáty.
         </p>
         <.form
+          :if={!@frozen}
           for={@form}
           id={@id <> "-form"}
           phx-change="save-draft"
@@ -143,6 +302,9 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           phx-submit="save-draft"
           phx-target={@myself}
         >
+          <p class="text-xs text-primary-400 mb-2">
+            Od: {@from_address || "SMTP není nakonfigurované"}
+          </p>
           <input type="hidden" name="draft[lock_version]" value={@draft.lock_version} />
           <.input field={@form[:to]} label="Komu" />
           <.input field={@form[:cc]} label="Kopie" />
@@ -177,8 +339,16 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             Doplňte označené údaje v textu.
           </p>
           <div class="flex flex-wrap items-center gap-2">
-            <button type="submit" class="btn btn-sm mail-action">Uložit koncept</button>
-            <span :if={@saved} role="status" class="text-xs text-primary-400">Uloženo · Odesílání zatím není dostupné</span>
+            <button
+              type="submit"
+              name="intent"
+              value="send"
+              class="btn btn-sm btn-primary"
+              disabled={is_nil(@from_address) or @conflict}
+              data-confirm="Odeslat tuto odpověď uvedeným adresátům?"
+            >Odeslat</button>
+            <button type="submit" name="intent" value="save" class="btn btn-sm mail-action">Uložit koncept</button>
+            <span :if={@saved} role="status" class="text-xs text-primary-400">Uloženo</span>
             <button
               type="button"
               class="btn btn-sm btn-ghost"

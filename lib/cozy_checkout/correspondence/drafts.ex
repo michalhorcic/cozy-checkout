@@ -4,7 +4,8 @@ defmodule CozyCheckout.Correspondence.Drafts do
   alias CozyCheckout.Repo
   alias CozyCheckout.Correspondence.{Assignment, Draft, Message, Threading}
 
-  defp visible(message_id, scope) do
+  @doc false
+  def source_query(message_id, scope) do
     query =
       from m in Message,
         left_join: a in Assignment,
@@ -19,7 +20,9 @@ defmodule CozyCheckout.Correspondence.Drafts do
             :reply_to,
             :to_recipients,
             :cc_recipients,
-            :subject
+            :subject,
+            :normalized_message_id,
+            :reference_ids
           ])
 
     case scope do
@@ -59,7 +62,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
     Repo.transact(fn ->
       Threading.lock!()
 
-      case Repo.one(visible(message_id, scope)) do
+      case Repo.one(source_query(message_id, scope)) do
         nil ->
           {:error, :unavailable}
 
@@ -84,16 +87,21 @@ defmodule CozyCheckout.Correspondence.Drafts do
     Repo.transact(fn ->
       Threading.lock!()
 
-      if Repo.exists?(visible(draft.message_id, scope)) do
-        draft
-        |> Draft.changeset(attrs)
-        |> Ecto.Changeset.optimistic_lock(:lock_version)
-        |> Repo.update(
-          stale_error_field: :base,
-          stale_error_message: "Koncept byl změněn v jiném okně. Znovu jej otevřete."
-        )
-      else
-        {:error, :unavailable}
+      cond do
+        not Repo.exists?(source_query(draft.message_id, scope)) ->
+          {:error, :unavailable}
+
+        CozyCheckout.Correspondence.Outbox.frozen?(draft.id) ->
+          {:error, :frozen}
+
+        true ->
+          draft
+          |> Draft.changeset(attrs)
+          |> Ecto.Changeset.optimistic_lock(:lock_version)
+          |> Repo.update(
+            stale_error_field: :base,
+            stale_error_message: "Koncept byl změněn v jiném okně. Znovu jej otevřete."
+          )
       end
     end)
   end
@@ -102,19 +110,24 @@ defmodule CozyCheckout.Correspondence.Drafts do
     Repo.transact(fn ->
       Threading.lock!()
 
-      if Repo.exists?(visible(draft.message_id, scope)) do
-        draft
-        |> Ecto.Changeset.change()
-        |> Ecto.Changeset.optimistic_lock(:lock_version)
-        |> Repo.delete(stale_error_field: :base)
-      else
-        {:error, :unavailable}
+      cond do
+        not Repo.exists?(source_query(draft.message_id, scope)) ->
+          {:error, :unavailable}
+
+        CozyCheckout.Correspondence.Outbox.pending?(draft.id) ->
+          {:error, :pending_reply}
+
+        true ->
+          draft
+          |> Ecto.Changeset.change()
+          |> Ecto.Changeset.optimistic_lock(:lock_version)
+          |> Repo.delete(stale_error_field: :base)
       end
     end)
   end
 
   def reply_recipients(message_id, scope, all?) do
-    case Repo.one(visible(message_id, scope)) do
+    case Repo.one(source_query(message_id, scope)) do
       nil -> {:error, :unavailable}
       message -> {:ok, recipients(message, all?)}
     end
@@ -124,7 +137,9 @@ defmodule CozyCheckout.Correspondence.Drafts do
     own =
       [
         Application.get_env(:cozy_checkout, :email_from_address),
-        Application.get_env(:cozy_checkout, :mailbox_sync, [])[:username]
+        Application.get_env(:cozy_checkout, :mailbox_sync, [])[:username],
+        Application.get_env(:cozy_checkout, :mailbox_smtp, [])[:from],
+        Application.get_env(:cozy_checkout, :mailbox_smtp, [])[:username]
       ]
       |> Enum.filter(&is_binary/1)
       |> Enum.map(&String.downcase/1)
@@ -192,7 +207,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
   end
 
   def template(id, message_id, scope) do
-    with true <- Repo.exists?(visible(message_id, scope)),
+    with true <- Repo.exists?(source_query(message_id, scope)),
          {_, _, body} <- Enum.find(templates(), &(elem(&1, 0) == id)) do
       # The source message's explicit assignment is the only booking authority.
       booking =

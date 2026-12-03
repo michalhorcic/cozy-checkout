@@ -93,6 +93,56 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(view, "textarea[name='draft[body]']", "{{arrival_time}}")
   end
 
+  test "sending uses the submitted version and refreshes the durable state without duplicate clicks",
+       %{conn: conn} do
+    previous = Application.fetch_env(:cozy_checkout, :mailbox_smtp)
+
+    Application.put_env(:cozy_checkout, :mailbox_smtp,
+      enabled: true,
+      host: "smtp.example.org",
+      port: 465,
+      username: "house@example.org",
+      password: "test-only",
+      from: "house@example.org",
+      security: "ssl",
+      account: "primary"
+    )
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:cozy_checkout, :mailbox_smtp, config)
+        :error -> Application.delete_env(:cozy_checkout, :mailbox_smtp)
+      end
+    end)
+
+    source = message("incoming", "Send editor", "Source question")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{source.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+    form_id = "form[id$='-draft-#{source.id}-form']"
+
+    view
+    |> form(form_id,
+      draft: %{to: "school@example.org", body: "Exact submitted text", signature: "House"}
+    )
+    |> render_submit(%{intent: "send"})
+
+    outgoing = Repo.one!(CozyCheckout.Correspondence.Outgoing)
+    assert outgoing.body == "Exact submitted text\n\nHouse"
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Ve frontě")
+    refute has_element?(view, form_id)
+    refute has_element?(view, "button[phx-click=new-reply]")
+    assert {:ok, _} = CozyCheckout.Correspondence.Outbox.claim(outgoing.id, 1)
+    assert {:ok, _} = CozyCheckout.Correspondence.Outbox.finish(outgoing.id, 1, :accepted)
+    send(view.pid, :refresh_mail)
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Přijato serverem")
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Čeká na import kopie")
+    view |> element("button[phx-click=new-reply]") |> render_click()
+    assert has_element?(view, form_id)
+    assert Repo.aggregate(CozyCheckout.Correspondence.Outgoing, :count) == 1
+    assert Repo.one!(CozyCheckout.Correspondence.Outgoing).body == "Exact submitted text\n\nHouse"
+  end
+
   test "shared work controls, reminders and filters are available behind admin PIN", %{conn: conn} do
     {:ok, message} =
       Correspondence.create_message(%{
