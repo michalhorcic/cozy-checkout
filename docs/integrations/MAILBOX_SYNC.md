@@ -712,3 +712,40 @@ Po nasazení stačí odeslat jednu odpověď na vlastní adresu a ověřit, že 
 v serverové Odeslané poště. Pak spusťte běžnou synchronizaci: musí zůstat jedna
 logická místní zpráva s původním přiřazením. Smazání vzdálené kopie nadále nemaže
 místní zprávu a uložená kopie se kvůli smazání automaticky nevytváří znovu.
+
+## Kontakty hostů, označení konceptů a nové e-maily
+
+V seznamu konverzací je hlavní předmět. Pod ním jsou protistrany: u příchozí pošty
+odesílatelé, u odchozí příjemci. Vlastní adresa z pole Komu příchozí zprávy se
+v tomto souhrnu nevypisuje. Jednoznačná shoda e-mailu s aktivním hostem (bez rozlišení
+velikosti písmen) zobrazí jeho jméno; více shod vyžaduje ruční volbu. Jinak se použije
+jméno z hlavičky, případně samotná adresa. Detail zprávy nabízí **Propojit s hostem**:
+vyhledání existujícího hosta nebo vytvoření nového s upravitelným jménem a pevnou
+adresou ze zprávy. Ruční propojení platí pro tuto adresu i v dalších zprávách;
+nemění hlavní e-mail existujícího hosta ani přiřazení zprávy k rezervaci. Smazaní
+hosté se při hledání a zobrazování propojení vynechávají.
+
+Vlákno i zpráva mají příznak **Rozepsaný koncept**, dokud koncept není zařazený
+k odeslání. Odpověď z vlákna přednostně otevře existující editovatelný koncept
+v aktuálním rozsahu, i když od jeho uložení přibyla novější zpráva. Příznaky jsou
+součástí stávajících seznamových dotazů; jména a ruční propojení se načítají dvěma
+hromadnými dotazy na stránku, bez dotazů pro jednotlivé řádky.
+
+**Nový e-mail** je dostupný v přehledu pošty i v komunikaci rezervace, v zobrazení
+vláken i jednotlivých zpráv. U rezervace předvyplní hlavní e-mail hosta a při přijetí
+SMTP uloží explicitní vazbu odchozí zprávy na tuto rezervaci. Globální přehled má
+jeden společný samostatný koncept; každá rezervace má svůj vlastní. Zavření i reload
+koncept zachovají, **Zahodit** jej odstraní. Po ukončeném pokusu lze otevřít další
+nový e-mail, historie předchozích pokusů zůstane zachovaná.
+
+Nový e-mail podporuje Komu, Kopii, předmět, prostý text a podpis; bez příloh a skryté
+kopie. Nemá zdrojovou zprávu ani odpovědní hlavičky In-Reply-To/References. Používá
+stávající SMTP outbox, kontrolu souběhu, neměnnou MIME verzi, řešení nejasného
+výsledku a IMAP kopii v Odeslané poště. Odeslání vyžaduje stejné výslovné potvrzení
+jako odpověď. PIN ochrana i nastavení SMTP zůstávají stejné.
+
+Před nasazením aplikovat migraci `20261203040000_add_mail_contacts_and_compose.exs`.
+Přidává vazby adres na hosty, index pro hledání hostů a vazbu samostatného konceptu
+na rezervaci; u konceptu a outboxu umožňuje chybějící zdrojovou zprávu. Bez nových
+env proměnných. Rollback vyžaduje nejprve vyřešit samostatné koncepty a jejich outbox;
+neodstraňujte historii již odeslaných zpráv kvůli návratu ke starší aplikaci.

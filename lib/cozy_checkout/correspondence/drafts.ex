@@ -5,6 +5,8 @@ defmodule CozyCheckout.Correspondence.Drafts do
   alias CozyCheckout.Correspondence.{Assignment, Draft, Message, Threading}
 
   @doc false
+  def source_query(id, _scope) when id in [nil, "new"], do: from(m in Message, where: false)
+
   def source_query(message_id, scope) do
     query =
       from m in Message,
@@ -37,8 +39,16 @@ defmodule CozyCheckout.Correspondence.Drafts do
 
     Repo.one(
       from m in visible_query,
+        left_join: d in Draft,
+        on: d.message_id == m.id,
+        left_join: o in CozyCheckout.Correspondence.Outgoing,
+        on: o.draft_id == d.id,
         where: m.conversation_id == ^conversation_id,
-        order_by: [desc: m.sent_at, desc: m.id],
+        order_by: [
+          desc: fragment("? IS NOT NULL AND ? IS NULL", d.id, o.id),
+          desc: m.sent_at,
+          desc: m.id
+        ],
         limit: 1,
         select: m.id
     )
@@ -56,6 +66,60 @@ defmodule CozyCheckout.Correspondence.Drafts do
       nil -> where(query, [m, a], is_nil(a.booking_id))
       id -> where(query, [m, a], a.booking_id == ^id)
     end
+  end
+
+  def compose_scope(scope) when scope in [nil, :all], do: nil
+  def compose_scope(scope), do: scope
+
+  def compose_available?(scope) when scope in [nil, :all], do: true
+
+  def compose_available?(scope) do
+    Repo.exists?(
+      from b in CozyCheckout.Bookings.Booking,
+        join: g in assoc(b, :guest),
+        where: b.id == ^scope and is_nil(b.deleted_at) and is_nil(g.deleted_at)
+    )
+  end
+
+  def accessible?(%Draft{message_id: nil, booking_id: booking_id}, scope),
+    do: booking_id == compose_scope(scope) and compose_available?(scope)
+
+  def accessible?(%Draft{message_id: id}, scope), do: Repo.exists?(source_query(id, scope))
+
+  def open("new", scope) do
+    Repo.transact(fn ->
+      Threading.lock!()
+      booking_id = compose_scope(scope)
+
+      if compose_available?(scope) do
+        query = from d in Draft, where: is_nil(d.message_id)
+
+        query =
+          if booking_id,
+            do: where(query, [d], d.booking_id == ^booking_id),
+            else: where(query, [d], is_nil(d.booking_id))
+
+        case Repo.one(query) do
+          nil ->
+            recipient =
+              if booking_id,
+                do:
+                  Repo.one(
+                    from b in CozyCheckout.Bookings.Booking,
+                      join: g in assoc(b, :guest),
+                      where: b.id == ^booking_id,
+                      select: g.email
+                  )
+
+            Repo.insert(%Draft{booking_id: booking_id, to: recipient || ""})
+
+          draft ->
+            {:ok, draft}
+        end
+      else
+        {:error, :unavailable}
+      end
+    end)
   end
 
   def open(message_id, scope) do
@@ -88,7 +152,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
       Threading.lock!()
 
       cond do
-        not Repo.exists?(source_query(draft.message_id, scope)) ->
+        not accessible?(draft, scope) ->
           {:error, :unavailable}
 
         CozyCheckout.Correspondence.Outbox.frozen?(draft.id) ->
@@ -111,7 +175,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
       Threading.lock!()
 
       cond do
-        not Repo.exists?(source_query(draft.message_id, scope)) ->
+        not accessible?(draft, scope) ->
           {:error, :unavailable}
 
         CozyCheckout.Correspondence.Outbox.pending?(draft.id) ->

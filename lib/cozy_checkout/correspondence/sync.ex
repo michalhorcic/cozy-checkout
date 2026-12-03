@@ -213,7 +213,7 @@ defmodule CozyCheckout.Correspondence.Sync do
       })
 
     row =
-      if outgoing do
+      if outgoing && outgoing.source_message_id do
         conversation_id =
           Repo.one!(
             from m in Message,

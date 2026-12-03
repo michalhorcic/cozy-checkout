@@ -25,6 +25,46 @@ defmodule CozyCheckout.CorrespondenceDraftsTest do
     message
   end
 
+  test "standalone draft persists globally and does not create an imported message" do
+    assert {:ok, draft} = Drafts.open("new", :all)
+    assert is_nil(draft.message_id)
+    assert draft.to == ""
+    assert {:ok, saved} = Drafts.save(draft, :all, %{body: "New email", subject: "Ahoj"})
+    assert {:ok, ^saved} = Drafts.open("new", nil)
+    assert Repo.aggregate(Message, :count) == 0
+
+    assert {:error, %Ecto.Changeset{}} =
+             Drafts.save(draft, :all, %{body: "Stale standalone draft"})
+
+    assert {:error, %Ecto.Changeset{}} = Drafts.discard(draft, :all)
+
+    assert {:error, :unavailable} =
+             Drafts.save(saved, Ecto.UUID.generate(), %{body: "Wrong scope"})
+
+    assert {:ok, _} = Drafts.discard(saved, :all)
+    assert Repo.aggregate(Draft, :count) == 0
+  end
+
+  test "thread indicator tracks drafts and reopening prefers an older saved draft" do
+    first = message(%{normalized_message_id: "first@example.org"})
+
+    second =
+      message(%{in_reply_to: ["first@example.org"], sent_at: DateTime.add(first.sent_at, 60)})
+
+    {:ok, draft} = Drafts.open(first.id, :all)
+    {:ok, draft} = Drafts.save(draft, :all, %{body: "Work in progress"})
+    assert Drafts.latest(second.conversation_id, :all) == first.id
+
+    assert Enum.find(
+             CozyCheckout.Correspondence.Conversations.list(:all).entries,
+             &(&1.id == second.conversation_id)
+           ).has_draft
+
+    assert Enum.find(Correspondence.list_messages(:all).entries, &(&1.id == first.id)).has_draft
+    assert {:ok, _} = Drafts.discard(draft, :all)
+    refute hd(CozyCheckout.Correspondence.Conversations.list(:all).entries).has_draft
+  end
+
   test "draft survives reopening, preserves source and does not change read or work state" do
     message = message()
     before = Repo.get!(Message, message.id)

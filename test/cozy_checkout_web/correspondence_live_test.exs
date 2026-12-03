@@ -37,6 +37,108 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "thread emphasizes subject and guest sender, hiding the inbox recipient", %{conn: conn} do
+    Repo.insert!(%Guest{name: "Jana Nováková", email: "guest@example.org"})
+
+    {:ok, mail} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "GUEST@example.org", "name" => "Original name"},
+        recipients: [%{"address" => "house@example.org"}],
+        subject: "Dotaz na pobyt",
+        text_body: "Dobrý den"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    assert has_element?(view, "#thread-#{mail.conversation_id} .font-semibold", "Dotaz na pobyt")
+    assert has_element?(view, "#thread-#{mail.conversation_id}", "Jana Nováková")
+    refute view |> element("#thread-#{mail.conversation_id}") |> render() =~ "house@example.org"
+  end
+
+  test "new email draft survives closing and reopening without a source message", %{conn: conn} do
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("button[phx-click=compose]") |> render_click()
+    assert has_element?(view, "section[aria-label='Nový e-mail']")
+    refute has_element?(view, "button[phx-click=reply-all]")
+
+    view
+    |> form("#mail-conversations-compose-form",
+      draft: %{to: "new@example.org", subject: "Nová zpráva", body: "Rozepsaný text"}
+    )
+    |> render_change()
+
+    view |> element("button[phx-click=close-reply]") |> render_click()
+    view |> element("button[phx-click=compose]") |> render_click()
+    assert has_element?(view, "textarea[name='draft[body]']", "Rozepsaný text")
+    assert has_element?(view, "input[name='draft[to]'][value='new@example.org']")
+    assert Repo.aggregate(Message, :count) == 0
+    view |> element("button[phx-click=discard-draft]") |> render_click()
+    refute has_element?(view, "section[aria-label='Nový e-mail']")
+  end
+
+  test "new email in a booking prepopulates its guest", %{conn: conn} do
+    stay = booking("Nový e-mail hostovi")
+
+    Repo.get!(Guest, stay.guest_id)
+    |> Ecto.Changeset.change(email: "booking-guest@example.org")
+    |> Repo.update!()
+
+    {:ok, view, _} = live(conn, "/admin/bookings/#{stay.id}?communication=true")
+    view |> element("button[phx-click=compose]") |> render_click()
+
+    assert has_element?(
+             view,
+             "section[aria-label='Nový e-mail'] input[name='draft[to]'][value='#{Repo.get!(Guest, stay.guest_id).email}']"
+           )
+  end
+
+  test "unknown sender offers guest creation and updates the thread name", %{conn: conn} do
+    {:ok, mail} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "new@example.org", "name" => "Nový host"},
+        recipients: [],
+        subject: "Propojení hosta",
+        text_body: "Dotaz"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=open]") |> render_click()
+    view |> form("form[id$='-create']", guest: %{name: "Upravené jméno"}) |> render_submit()
+    assert Repo.get_by!(Guest, email: "new@example.org").name == "Upravené jméno"
+    assert has_element?(view, "#thread-#{mail.conversation_id}", "Upravené jméno")
+    assert has_element?(view, "#message-#{mail.id}", "Upravené jméno")
+  end
+
+  test "linking an existing guest immediately updates the message without hiding its body", %{
+    conn: conn
+  } do
+    guest = Repo.insert!(%Guest{name: "Propojený host", email: "primary@example.org"})
+
+    {:ok, mail} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        sent_at: DateTime.utc_now(),
+        sender: %{"address" => "alias@example.org", "name" => "Původní jméno"},
+        recipients: [],
+        subject: "Ruční propojení",
+        text_body: "Otevřený text zprávy"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&view=messages")
+    view |> element("button[phx-click=toggle][phx-value-id='#{mail.id}']") |> render_click()
+    view |> element("button[phx-click=open]") |> render_click()
+    view |> form("form[id*='-contact-'][id$='-search']", query: "Propojený") |> render_change()
+    view |> element("button[phx-click=link][phx-value-id='#{guest.id}']") |> render_click()
+    assert has_element?(view, "#message-#{mail.id}", "Propojený host")
+    assert has_element?(view, "#body-#{mail.id}", "Otevřený text zprávy")
+    refute has_element?(view, "#message-#{mail.id} button[phx-click=open]")
+    assert Repo.get!(Guest, guest.id).email == "primary@example.org"
+  end
+
   test "reply draft persists after closing and reopening with editable recipients and templates",
        %{conn: conn} do
     {:ok, message} =

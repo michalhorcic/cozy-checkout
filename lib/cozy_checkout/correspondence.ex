@@ -34,6 +34,7 @@ defmodule CozyCheckout.Correspondence do
 
     query =
       from m in Message,
+        as: :message,
         left_join: a in Assignment,
         on: a.message_id == m.id,
         order_by: [desc: m.sent_at, desc: m.id],
@@ -50,6 +51,17 @@ defmodule CozyCheckout.Correspondence do
           sender: m.sender,
           recipients: m.recipients,
           subject: m.subject,
+          has_draft:
+            exists(
+              from d in CozyCheckout.Correspondence.Draft,
+                as: :draft,
+                where:
+                  d.message_id == parent_as(:message).id and
+                    not exists(
+                      from o in CozyCheckout.Correspondence.Outgoing,
+                        where: o.draft_id == parent_as(:draft).id
+                    )
+            ),
           has_attachments: m.has_attachments,
           encoding_repaired: m.encoding_repaired,
           local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", m.sent_at)

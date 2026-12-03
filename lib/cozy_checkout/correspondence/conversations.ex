@@ -47,9 +47,10 @@ defmodule CozyCheckout.Correspondence.Conversations do
             OR ($5 = 'due' AND c.remind_at <= timezone('UTC', now())))
           ORDER BY last_at DESC, conversation_id DESC LIMIT 21 OFFSET $4
         ), participants AS (
-          SELECT m.conversation_id, (array_agg(DISTINCT person->>'address'))[1:30] AS addresses
+          SELECT m.conversation_id, (array_agg(DISTINCT person->>'address'))[1:30] AS addresses,
+            (array_agg(DISTINCT person))[1:30] AS people
           FROM visible m JOIN page p USING (conversation_id)
-          CROSS JOIN LATERAL jsonb_array_elements(jsonb_build_array(m.sender) || to_jsonb(m.recipients)) person
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN m.direction = 'incoming' THEN jsonb_build_array(m.sender) ELSE to_jsonb(m.recipients) END) person
           GROUP BY m.conversation_id
         ), linked_bookings AS (
           SELECT DISTINCT m.conversation_id, b.id, g.name, b.check_in_date, b.check_out_date
@@ -69,7 +70,12 @@ defmodule CozyCheckout.Correspondence.Conversations do
           p.booking_ids, p.ambiguous, coalesce(participants.addresses, '{}'), p.pending_headers, p.header_errors, p.work_state, p.remind_at, p.work_changed_at, p.work_source,
           timezone('Europe/Prague', p.remind_at AT TIME ZONE 'UTC'),
           timezone('Europe/Prague', p.work_changed_at AT TIME ZONE 'UTC'),
-          coalesce(booking_summaries.bookings, '[]'::jsonb), p.unassigned
+          coalesce(booking_summaries.bookings, '[]'::jsonb), p.unassigned, coalesce(participants.people, '{}'),
+          EXISTS (SELECT 1 FROM correspondence_drafts draft
+            JOIN visible dm ON dm.id = draft.message_id
+            WHERE dm.conversation_id = p.conversation_id
+              AND ($1 = 'all' OR ($1 = 'unassigned' AND dm.booking_id IS NULL) OR dm.booking_id::text = $1)
+              AND NOT EXISTS (SELECT 1 FROM correspondence_outbox o WHERE o.draft_id = draft.id))
         FROM page p LEFT JOIN participants USING (conversation_id)
         LEFT JOIN booking_summaries USING (conversation_id)
         ORDER BY p.last_at DESC, p.conversation_id DESC
@@ -103,12 +109,15 @@ defmodule CozyCheckout.Correspondence.Conversations do
                                  reminder_local,
                                  changed_local,
                                  bookings,
-                                 unassigned
+                                 unassigned,
+                                 people,
+                                 has_draft
                                ] ->
         %{
           id: id,
           total: total,
           unassigned: unassigned,
+          has_draft: has_draft,
           unread: unread,
           last_at: last_at,
           subject: subject,
@@ -117,6 +126,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
           bookings: bookings,
           ambiguous: ambiguous,
           participants: participants,
+          people: people,
           pending_headers: pending_headers,
           header_errors: header_errors,
           work_state: state,
