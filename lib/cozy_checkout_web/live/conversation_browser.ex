@@ -637,6 +637,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 phx-target={@myself}
                 class="btn btn-sm mail-action"
               ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
+              <.link
+                navigate={
+                  ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("conversation", @selected, @booking_id)}"
+                }
+                class="btn btn-sm mail-action"
+              >Vytvořit rezervaci</.link>
               <button
                 type="button"
                 phx-click="thread-assignment"

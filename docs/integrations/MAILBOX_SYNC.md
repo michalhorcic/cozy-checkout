@@ -811,3 +811,63 @@ koncept nepřepíšou a neblokují ruční odeslání. Při chybě lze pokračov
 spustit nový návrh. Vypnutí konfigurace zachová koncepty a celé SMTP workflow.
 Etapa nevyžaduje migraci ani novou frontu; žádné skutečné API/SMTP volání není
 součástí vývojových testů.
+
+## Založení rezervace z pošty (ruční etapa 6a)
+
+**Vytvořit rezervaci** u zprávy nebo otevřeného vlákna otevře původní rezervační
+formulář s podklady. AI odpovědi z etapy 5 se tím nemění a nová AI extrakce se
+nezapíná. Termíny, počty hostů, stravování a poznámky doplňte a ověřte ručně.
+Jméno a e-mail z hlavičky jsou pouze editovatelný kontakt. Přesná adresa nebo již
+ručně propojený kontakt nabídnou možné existující hosty; volba je výslovná a shoda
+domény nic nepropojuje. Po výběru hosta se zobrazí nejvýše deset jeho posledních
+nesmazaných pobytů, abyste mohli ověřit, zda už rezervace existuje. Původní databázová
+unikátnost hosta a data příjezdu i validace dostupnosti zůstávají aktivní.
+
+Vyberte 1 až 200 zpráv, které se mají po potvrzení přiřadit nové rezervaci.
+Výběr je po 20 zprávách na stránku a zůstává zachovaný při stránkování. Zprávy
+již přiřazené jinam nebo označené jako irelevantní jsou blokované. Nejdříve je
+výslovně vyřešte v poště a poté otevřete nový formulář. Žádné tiché přesuny,
+automatické přiřazování nebo změny hranic vláken neprobíhají. Změnu přiřazení
+během vyplňování zachytí opětovná kontrola při uložení a celou operaci odmítne.
+
+Výřez každé zprávy má nejvýše 4000 znaků, plný text je dostupný pod odkazem
+**Celá zdrojová zpráva** v nové kartě. Čtení těchto podkladů nemění nepřečtenost.
+Zprávy se vykreslují jako escapovaný prostý text; přílohy zůstávají ve schránce.
+Všechny nové obrazovky jsou uvnitř původní administrátorské PIN ochrany.
+
+V tomto průchodu **Použít údaje hosta** pouze připraví údaje nového hosta;
+nevytvoří jej v databázi. Zkontrolujte je a stiskněte **Uložit rezervaci**.
+Host (pokud je nový), rezervace, vybrané vazby a trvalé podklady se uloží atomicky.
+Využívá se původní vytváření rezervace včetně pokojů a výchozího interního účtu,
+bez vystavení faktury, externího účetního volání či odeslání e-mailu.
+Při validační chybě nebo konfliktu nevznikne ani opuštěný host. Již existující
+primární e-mail nebo ručně propojená kontaktní adresa vytvoření dalšího hosta
+zablokují a vyžádají výběr existujícího. Původní ostatní cesty vytváření hostů se
+nemění.
+
+Podpisovaný odkaz platí 30 dní a obsahuje unikátní ID požadavku. Dvojklik, retry
+nebo reload téhož odkazu po úspěchu otevře původní rezervaci bez opakovaných zápisů.
+Nejde o automatickou deduplikaci všech podobných e-mailů: nové otevření akce má
+nové ID a před uložením je stále potřeba zkontrolovat existující pobyty.
+Po uložení se otevře komunikace nové rezervace. **Podklady ze založení rezervace**
+uchovají odkazy na vybrané zprávy i po pozdější ruční změně jejich přiřazení.
+
+**Zrušit a zpět do pošty** nic neukládá. Neuložený formulář není trvalý koncept;
+reload před uložením vyžaduje nové vyplnění a výběr zdrojů. Data existujících hostů,
+rezervací a vazeb tím nevznikají ani se nemění. Podpisovaný odkaz je provozní
+identifikátor, nikoli náhrada PIN autentizace; neposílejte jej hostům.
+
+Nasazení: aplikujte migraci `20261203050000_add_mail_booking_creations.exs` před
+novou aplikací. Přidává tabulku původu a idempotence, žádné nové proměnné prostředí,
+závislosti nebo fronty. Rollback tabulky zruší ochranu historických požadavků a
+jejich dohledatelné podklady; rezervace, hosté a ručně potvrzená přiřazení zůstanou.
+Staré odkazy proto při případném návratu verze nepoužívejte k novému ukládání.
+
+Načítání je hromadné: jeden dotaz na stránku zdrojů a jejich přiřazení, omezený
+dotaz na přesné kontakty a jeden na možné pobyty vybraného hosta. Uložení zamkne
+vybrané zprávy a načte jejich aktuální stav hromadně, přiřazení zapíše jedním bulk
+upsertem. Podklady v detailu pobytu jsou jeden dotaz. Žádné nové dotazy na řádky
+seznamu pošty. Kvůli reprodukci a opravě chyby renderu formuláře byla spuštěna
+cílená lokální sada: 54 testů prošlo, bez skutečných externích služeb. Projektový
+formatter, kompilace bez varování a build assetů prošly na připnutém toolchainu.
+Kompletní aplikační a browser sada se lokálně nespouštěla; aktuální CI ověří zadavatel.
