@@ -642,10 +642,19 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
 
   test "category picker searches a large catalogue without accents and requires an actual selection",
        %{conn: conn} do
-    suffix = System.unique_integer([:positive])
+    suffix = 3131
 
+    # The shared suffix contains "31"; use a distinct word for the selected item
+    # so substring search cannot match every option through the common suffix.
     categories =
-      for index <- 1..31, do: ingredient_category_fixture(%{name: "Výběr #{suffix} #{index}"})
+      for index <- 1..31 do
+        name =
+          if index == 31,
+            do: "Výběr #{suffix} výjimečná",
+            else: "Výběr #{suffix} položka #{index}"
+
+        ingredient_category_fixture(%{name: name})
+      end
 
     selected = List.last(categories)
     {:ok, view, _} = live(conn, "/admin/ingredients/new")
