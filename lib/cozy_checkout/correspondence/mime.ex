@@ -72,6 +72,12 @@ defmodule CozyCheckout.Correspondence.MIME do
   end
 
   defp decode_mode(raw, direction, internal_date, mode) do
+    manifest =
+      case CozyCheckout.Correspondence.AttachmentMIME.manifest(raw) do
+        {:ok, manifest} -> manifest
+        {:error, category} -> throw(category)
+      end
+
     mail =
       raw |> normalize_date_header() |> RFC2822.parse(charset_handler: &charset(&1, &2, mode))
 
@@ -99,6 +105,7 @@ defmodule CozyCheckout.Correspondence.MIME do
         do: Enum.map_join(plain, "\n", &(&1.body || "")),
         else: Enum.map_join(html, "\n", &html_text(clean(&1.body || "", mode)))
 
+    if byte_size(body) > 500_000, do: throw(:text_limit)
     subject = clean(mail.headers["subject"] || "", mode)
 
     identity =
@@ -125,14 +132,25 @@ defmodule CozyCheckout.Correspondence.MIME do
        subject: subject,
        text_body: clean(body, mode),
        encoding_repaired: mode == :replace,
-       has_attachments: Enum.any?(parts, &attachment?/1),
+       has_attachments: manifest != [],
+       attachments: manifest,
        message_id_header: mail.headers["message-id"],
        content_fingerprint: fingerprint
      })}
   rescue
     _ -> {:error, "invalid_mime"}
   catch
-    reason when reason in [:unsupported_charset, :invalid_encoding, :invalid_headers] ->
+    reason
+    when reason in [
+           :unsupported_charset,
+           :invalid_encoding,
+           :invalid_headers,
+           :attachment_limit,
+           :message_too_large,
+           :text_limit,
+           :mime_structure_limit,
+           :mime_headers_limit
+         ] ->
       {:error, Atom.to_string(reason)}
 
     _ ->
@@ -190,7 +208,9 @@ defmodule CozyCheckout.Correspondence.MIME do
 
   defp address(_, _mode), do: nil
   defp leaves(%{parts: []} = mail), do: [mail]
-  defp leaves(mail), do: Enum.flat_map(mail.parts, &leaves/1)
+
+  defp leaves(mail),
+    do: if(attachment?(mail), do: [mail], else: Enum.flat_map(mail.parts, &leaves/1))
 
   defp content_type(mail),
     do:
@@ -199,8 +219,8 @@ defmodule CozyCheckout.Correspondence.MIME do
   defp attachment?(mail) do
     disposition = List.wrap(mail.headers["content-disposition"])
 
-    List.first(disposition) == "attachment" or
-      not String.starts_with?(content_type(mail), "text/") or
+    String.downcase(List.first(disposition) || "") == "attachment" or
+      not String.starts_with?(content_type(mail), ["text/", "multipart/"]) or
       Enum.any?(disposition, &match?({"filename", _}, &1)) or
       Enum.any?(List.wrap(mail.headers["content-type"]), &match?({"name", _}, &1))
   end
@@ -237,6 +257,13 @@ defmodule CozyCheckout.Correspondence.MIME do
       {:error, valid, <<_invalid, rest::binary>>} -> replace_invalid(rest, ["�", valid | acc])
       {:incomplete, valid, _rest} -> IO.iodata_to_binary(Enum.reverse(["�", valid | acc]))
     end
+  end
+
+  @doc false
+  def header_charset(label, data) do
+    charset(label, data, :replace)
+  catch
+    _ -> "priloha"
   end
 
   defp charset(label, data, mode) do

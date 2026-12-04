@@ -51,17 +51,19 @@ defmodule CozyCheckout.Workers.ReplySentCopyWorker do
             :absent
 
           :absent ->
-            case SentCopies.prepare_append(outgoing.id, outgoing.sent_copy_attempt) do
-              {:ok, :ready} ->
-                adapter.append_sent(
-                  client,
-                  outgoing.sent_copy_folder,
-                  outgoing.raw,
-                  outgoing.finished_at || outgoing.inserted_at
-                )
+            with {:ok, raw} <- CozyCheckout.Correspondence.Outbox.load_raw(outgoing) do
+              case SentCopies.prepare_append(outgoing.id, outgoing.sent_copy_attempt) do
+                {:ok, :ready} ->
+                  adapter.append_sent(
+                    client,
+                    outgoing.sent_copy_folder,
+                    raw,
+                    outgoing.finished_at || outgoing.inserted_at
+                  )
 
-              _ ->
-                :skip
+                _ ->
+                  :skip
+              end
             end
 
           error ->

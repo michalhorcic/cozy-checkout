@@ -16,8 +16,8 @@ defmodule CozyCheckout.Correspondence.Config do
       {:ok,
        opts
        |> Keyword.put(:since, since)
-       |> Keyword.put(:batch_size, 20)
-       |> Keyword.put(:max_bytes, 2_000_000)}
+       |> Keyword.put(:batch_size, 1)
+       |> Keyword.put(:max_bytes, 23_000_000)}
     else
       _ -> :disabled
     end

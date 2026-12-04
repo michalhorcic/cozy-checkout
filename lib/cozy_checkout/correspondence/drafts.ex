@@ -185,10 +185,28 @@ defmodule CozyCheckout.Correspondence.Drafts do
           {:error, :pending_reply}
 
         true ->
-          draft
-          |> Ecto.Changeset.change()
-          |> Ecto.Changeset.optimistic_lock(:lock_version)
-          |> Repo.delete(stale_error_field: :base)
+          attachment_objects = CozyCheckout.Correspondence.Attachments.list_draft(draft.id)
+
+          case draft
+               |> Ecto.Changeset.change()
+               |> Ecto.Changeset.optimistic_lock(:lock_version)
+               |> Repo.delete(stale_error_field: :base) do
+            {:ok, deleted} ->
+              CozyCheckout.Correspondence.Attachments.retire_objects!(
+                Enum.map(attachment_objects, & &1.imap_object_id)
+              )
+
+              attachment_ids = Enum.map(attachment_objects, & &1.id)
+
+              Repo.delete_all(
+                from a in CozyCheckout.Correspondence.Attachment, where: a.id in ^attachment_ids
+              )
+
+              {:ok, deleted}
+
+            error ->
+              error
+          end
       end
     end)
   end

@@ -9,6 +9,8 @@ defmodule CozyCheckoutWeb.MailSourceLive do
      assign(socket,
        page_title: "Zdrojová zpráva",
        message: source && source.message,
+       attachments:
+         if(source, do: CozyCheckout.Correspondence.Attachments.load(id, :all), else: []),
        local_time: source && source.local_time
      )}
   end
@@ -24,9 +26,11 @@ defmodule CozyCheckoutWeb.MailSourceLive do
           <p class="break-all">{@message.sender["address"]}</p>
           <time>{Calendar.strftime(@local_time, "%d.%m. %Y %H:%M")}</time>
           <p class="whitespace-pre-wrap break-words mt-4">{@message.text_body}</p>
-          <p :if={@message.has_attachments} class="text-sm">
-            Přílohy jsou dostupné v původní schránce.
-          </p>
+          <CozyCheckoutWeb.MailAttachments.files
+            items={@attachments}
+            scope={:all}
+            expected={@message.has_attachments}
+          />
         </article>
         <p :if={is_nil(@message)}>Zpráva není dostupná.</p>
       </div>

@@ -7,8 +7,12 @@ defmodule CozyCheckout.Workers.ReplyReconcileWorker do
   @impl Oban.Worker
   def perform(_) do
     case CozyCheckout.Correspondence.Outbox.reconcile() do
-      {:ok, _} -> :ok
-      {:error, _} -> {:error, :reply_reconciliation_failed}
+      {:ok, _} ->
+        CozyCheckout.Correspondence.ManagedObjects.reconcile()
+        :ok
+
+      {:error, _} ->
+        {:error, :reply_reconciliation_failed}
     end
   end
 end

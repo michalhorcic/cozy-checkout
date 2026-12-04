@@ -318,7 +318,8 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
     body = Correspondence.get_content!(id, socket.assigns.booking_id)
     {:ok, _} = Correspondence.set_unread(id, socket.assigns.booking_id, false)
     notify(socket)
-    Map.put(bodies, id, body)
+    files = CozyCheckout.Correspondence.Attachments.load(id, socket.assigns.booking_id)
+    Map.put(bodies, id, Map.put(body, :attachments, files))
   end
 
   defp refresh_read_metadata(socket, id) do
@@ -680,9 +681,11 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             <p :if={message.encoding_repaired} role="note" class="text-sm text-warning-dark">
               Zpráva obsahuje nečitelné znaky.
             </p>
-            <p :if={message.has_attachments} class="text-sm">
-              Přílohy jsou dostupné v původní schránce.
-            </p>
+            <CozyCheckoutWeb.MailAttachments.files
+              items={@bodies[message.id].attachments}
+              scope={@booking_id}
+              expected={message.has_attachments}
+            />
             <div id={"body-#{message.id}"} class="font-sans text-sm">
               <CozyCheckoutWeb.MailRichText.content
                 text={@bodies[message.id].text}
@@ -896,6 +899,11 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           id={"body-#{message.id}"}
           class="mail-message-body break-words font-sans"
         >
+          <CozyCheckoutWeb.MailAttachments.files
+            items={@bodies[message.id].attachments}
+            scope={@booking_id}
+            expected={message.has_attachments}
+          />
           <CozyCheckoutWeb.MailRichText.content
             text={@bodies[message.id].text}
             html={@bodies[message.id].html}

@@ -76,6 +76,52 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     ]
   end
 
+  test "managed folder requires UIDPLUS and writable SELECT with tagged confirmation" do
+    Process.put(:script, deletion_opening())
+    assert {:ok, client} = IMAP.open_managed(opts(), "Sent Items")
+    assert client.uid_validity == 42
+    assert Process.get(:script) == []
+    IMAP.close(client)
+
+    Process.put(
+      :script,
+      opening() ++ [{"CAPABILITY", ["* CAPABILITY IMAP4rev1\r\n", "C OK capabilities\r\n"]}]
+    )
+
+    assert {:error, :managed_folder_unsupported} = IMAP.open_managed(opts(), "Sent Items")
+    assert Process.get(:closed)
+  end
+
+  test "part fetch uses bounded BODY.PEEK and rejects invalid locators and missing UID identity" do
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"UID FETCH 7 (UID BODY.PEEK[2.1]<0.101>)",
+           ["* 1 FETCH (UID 7 BODY[2.1]<0> {4}\r\n", "YQ==", ")\r\n", "C OK fetched\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+    assert {:ok, "YQ=="} = IMAP.fetch_part(client, 7, "2.1", 100)
+    assert {:error, :attachment_unavailable} = IMAP.fetch_part(client, 7, "2] FLAGS", 100)
+    assert Process.get(:script) == []
+    IMAP.close(client)
+
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"UID FETCH 7 (UID BODY.PEEK[2]<0.101>)",
+           ["* 1 FETCH (UID 8 BODY[2]<0> {4}\r\n", "YQ==", ")\r\n", "C OK fetched\r\n"]}
+        ]
+    )
+
+    {:ok, client} = IMAP.open(opts(), "Sent Items")
+    assert {:error, :attachment_unavailable} = IMAP.fetch_part(client, 7, "2", 100)
+    IMAP.close(client)
+  end
+
   test "uses verified TLS, EXAMINE, UID search and BODY.PEEK, with bounded literal reads" do
     raw = "test\r\nbody"
 
@@ -208,7 +254,7 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
       {"UID SEARCH UID 3", ["* SEARCH 3\r\n", "C OK search\r\n"]},
       {"UID FETCH 3 (UID RFC822.SIZE INTERNALDATE)",
        ["* 1 FETCH (UID 3 RFC822.SIZE #{byte_size(raw)})\r\n", "C OK metadata\r\n"]},
-      {"UID FETCH 3 (UID BODY.PEEK[]<0.2000001>)",
+      {"UID FETCH 3 (UID BODY.PEEK[]<0.23000001>)",
        ["* 1 FETCH (UID 3 BODY[] {#{byte_size(raw)}}\r\n", raw, ")\r\n", "C OK body\r\n"]}
     ]
   end
@@ -390,7 +436,7 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
            ["* SEARCH 7\r\n", "C OK search\r\n"]},
           {"UID FETCH 7 (UID RFC822.SIZE INTERNALDATE)",
            ["* 1 FETCH (UID 7 RFC822.SIZE #{byte_size(raw)})\r\n", "C OK metadata\r\n"]},
-          {"UID FETCH 7 (UID BODY.PEEK[]<0.2000001>)",
+          {"UID FETCH 7 (UID BODY.PEEK[]<0.23000001>)",
            ["* 1 FETCH (UID 7 BODY[] {#{byte_size(raw)}}\r\n", raw, ")\r\n", "C OK body\r\n"]}
         ]
     )

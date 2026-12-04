@@ -7,6 +7,7 @@ defmodule CozyCheckout.Correspondence.Occurrence do
     belongs_to :message, CozyCheckout.Correspondence.Message
     field :uid_validity, :integer
     field :uid, :integer
+    field :attachments_loaded, :boolean, default: false
     field :error, :string
     field :error_sender, :string
     field :error_subject, :string
