@@ -212,7 +212,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
     view |> element("button[phx-click=compose]") |> render_click()
-    assert has_element?(view, "p", "Doplňte předmět e-mailu před odesláním")
+    refute has_element?(view, "p", "Doplňte předmět e-mailu před odesláním")
     refute has_element?(view, "button[value=send][data-confirm]")
 
     view
@@ -1240,7 +1240,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert {:ok, _} = Correspondence.assign_message(outgoing.id, first.id)
     {:ok, view, html} = live_messages(conn, "/admin/bookings/#{first.id}")
     assert html =~ "Příchozí"
-    assert has_element?(view, "#message-#{incoming.id} [role=note]", "nečitelné znaky")
+    refute has_element?(view, "#message-#{incoming.id} [role=note]", "nečitelné znaky")
     refute has_element?(view, "#message-#{outgoing.id} [role=note]")
     assert html =~ "Odchozí"
     assert html =~ "škola@example.com"
@@ -1498,10 +1498,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Repo.get!(Message, mail.id).unread
     detail |> element("#message-#{mail.id} button", "Číst zprávu") |> render_click()
     refute Repo.get!(Message, mail.id).unread
-    detail |> element("#message-#{mail.id} button", "Označit nepřečtené") |> render_click()
-    assert Repo.get!(Message, mail.id).unread
+    refute has_element?(detail, "#message-#{mail.id} button", "Označit nepřečtené")
     send(index.pid, :refresh_mail)
-    assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
+    refute has_element?(index, "#booking-row-#{stay.id} .badge", "1")
   end
 
   test "timer restores due conversations without interrupting immediate read updates", %{

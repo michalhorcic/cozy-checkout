@@ -230,18 +230,26 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           ><.icon name="hero-envelope" class="size-4" />Nepřečtené:
           <span class="badge badge-sm">{@mail_counts.unread}</span></.link>
         </div>
-        <.link
-          patch={
-            ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
-          }
-          class="btn btn-sm mail-action"
-          title={
-            if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"
-          }
-        ><.icon
-          name={if @thread_view, do: "hero-list-bullet", else: "hero-rectangle-group"}
-          class="size-4"
-        />{if @thread_view, do: "Jednotlivé zprávy", else: "Konverzace"}</.link>
+        <div class="flex flex-wrap items-center gap-2">
+          <.link
+            patch={
+              ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
+            }
+            class="btn btn-sm mail-action"
+            title={
+              if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"
+            }
+          ><.icon
+            name={if @thread_view, do: "hero-list-bullet", else: "hero-rectangle-group"}
+            class="size-4"
+          />{if @thread_view, do: "Jednotlivé zprávy", else: "Konverzace"}</.link>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            phx-click="compose"
+            phx-target={if @thread_view, do: "#mail-conversations", else: "#unassigned-messages"}
+          ><.icon name="hero-pencil-square" class="size-4" />Nový e-mail</button>
+        </div>
       </nav>
       <.live_component
         :if={@thread_view}
