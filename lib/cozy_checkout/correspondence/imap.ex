@@ -1,5 +1,5 @@
 defmodule CozyCheckout.Correspondence.IMAP do
-  @moduledoc "Verified TLS IMAP: read-only import plus an explicit, separate sent-copy APPEND API."
+  @moduledoc "Verified TLS IMAP: read-only import, explicit sent-copy APPEND and verified UID deletion."
   @timeout 15_000
   @months ~w(Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec)
 
@@ -66,6 +66,75 @@ defmodule CozyCheckout.Correspondence.IMAP do
 
       _ ->
         {:error, :imap_connect_failed}
+    end
+  end
+
+  # RFC 4315: never use mailbox-wide EXPUNGE or CLOSE. A retry rechecks
+  # UIDVALIDITY and the exact decoded fingerprint, and accepts an absent UID.
+  def delete_message(opts, target, fingerprint) do
+    with true <-
+           is_integer(target["uid"]) and target["uid"] > 0 and is_integer(target["uid_validity"]) and
+             target["uid_validity"] > 0,
+         {:ok, client} <- open(opts, target["folder"]) do
+      try do
+        delete_selected(client, target, fingerprint)
+      after
+        close(client)
+      end
+    else
+      false -> {:error, :delete_unverified}
+      error -> error
+    end
+  end
+
+  defp delete_selected(client, target, fingerprint) do
+    uid = target["uid"]
+
+    with :ok <- deletion_validity(client.uid_validity, target["uid_validity"]),
+         {:ok, lines} <- command(client, "CAPABILITY"),
+         true <-
+           Enum.any?(
+             lines,
+             &(is_binary(&1) and
+                 Regex.match?(~r/^\* CAPABILITY .*(?:\bUIDPLUS\b|\bIMAP4REV2\b)/i, &1))
+           ),
+         {:ok, selected} <- command(client, ["SELECT ", quoted_string(target["folder"])]),
+         {:ok, validity} <- response_number(selected, "UIDVALIDITY"),
+         :ok <- deletion_validity(validity, target["uid_validity"]) do
+      case command(client, "UID SEARCH UID #{uid}") do
+        {:ok, lines} ->
+          case search_uids(lines, 0, 4_294_967_295) do
+            {:ok, []} -> :ok
+            {:ok, [^uid]} -> delete_verified(client, uid, fingerprint)
+            _ -> {:error, :delete_unverified}
+          end
+
+        _ ->
+          {:error, :delete_unverified}
+      end
+    else
+      false -> {:error, :delete_unsupported}
+      {:error, :delete_uid_validity_changed} = error -> error
+      _ -> {:error, :delete_unverified}
+    end
+  end
+
+  defp deletion_validity(value, expected) do
+    if value == expected, do: :ok, else: {:error, :delete_uid_validity_changed}
+  end
+
+  defp delete_verified(client, uid, fingerprint) do
+    with {:ok, %{raw: raw, internal_date: date}} <- fetch(client, uid, 2_000_000),
+         {:ok, attrs} <- CozyCheckout.Correspondence.MIME.decode(raw, "incoming", date),
+         true <- attrs.content_fingerprint == fingerprint,
+         {:ok, _} <- command(client, "UID STORE #{uid} +FLAGS.SILENT (\\Deleted)"),
+         {:ok, _} <- command(client, "UID EXPUNGE #{uid}"),
+         {:ok, lines} <- command(client, "UID SEARCH UID #{uid}"),
+         {:ok, []} <- search_uids(lines, 0, 4_294_967_295) do
+      :ok
+    else
+      false -> {:error, :delete_content_mismatch}
+      _ -> {:error, :delete_unverified}
     end
   end
 

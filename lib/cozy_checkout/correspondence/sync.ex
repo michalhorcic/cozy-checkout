@@ -132,7 +132,7 @@ defmodule CozyCheckout.Correspondence.Sync do
              opts[:batch_size],
              opts[:max_bytes]
            ) do
-      Enum.each(batch.entries, &persist_entry!(&1, mailbox, client.uid_validity, direction))
+      persist_entries!(batch.entries, mailbox, client.uid_validity, direction)
 
       mailbox
       |> Ecto.Changeset.change(
@@ -153,7 +153,32 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
-  defp persist_entry!(%{uid: uid} = entry, mailbox, validity, direction) do
+  defp persist_entry!(entry, mailbox, validity, direction),
+    do: persist_entries!([entry], mailbox, validity, direction)
+
+  defp persist_entries!(entries, mailbox, validity, direction) do
+    CozyCheckout.Correspondence.Threading.lock!()
+
+    decoded =
+      Enum.map(entries, fn entry ->
+        result =
+          case entry do
+            %{raw: raw, internal_date: date} -> MIME.decode(raw, direction, date)
+            _ -> nil
+          end
+
+        {entry, result}
+      end)
+
+    fingerprints = for {_, {:ok, attrs}} <- decoded, do: attrs.content_fingerprint
+    deleted = CozyCheckout.Correspondence.Deletions.suppressed(fingerprints)
+
+    Enum.each(decoded, fn {entry, result} ->
+      persist_decoded_entry!(entry, result, deleted, mailbox, validity)
+    end)
+  end
+
+  defp persist_decoded_entry!(%{uid: uid} = entry, decoded, deleted, mailbox, validity) do
     previous = Repo.get_by(Occurrence, mailbox_id: mailbox.id, uid_validity: validity, uid: uid)
     occurrence = previous || %Occurrence{mailbox_id: mailbox.id, uid_validity: validity, uid: uid}
 
@@ -166,26 +191,47 @@ defmodule CozyCheckout.Correspondence.Sync do
             |> Map.merge(Map.take(entry, [:error_sender, :error_subject]))
 
           %{raw: raw, internal_date: date} ->
-            case MIME.decode(raw, direction, date) do
+            case decoded do
               {:ok, attrs} ->
-                %{
-                  message_id: persist_message!(Map.put(attrs, :mailbox_received_at, date)),
-                  error: nil,
-                  error_sender: nil,
-                  error_subject: nil
-                }
+                if deletion = deleted[attrs.content_fingerprint] do
+                  CozyCheckout.Correspondence.Deletions.track_import!(
+                    deletion,
+                    mailbox,
+                    validity,
+                    uid
+                  )
+
+                  %{
+                    message_id: nil,
+                    error: "deleted_locally",
+                    error_hidden: true,
+                    error_sender: nil,
+                    error_subject: nil
+                  }
+                else
+                  %{
+                    message_id: persist_message!(Map.put(attrs, :mailbox_received_at, date)),
+                    error: nil,
+                    error_sender: nil,
+                    error_subject: nil
+                  }
+                end
 
               {:error, category} ->
                 %{message_id: nil, error: category} |> Map.merge(MIME.error_headers(raw))
             end
         end
 
-      attrs =
-        if attrs[:error] != occurrence.error or is_nil(attrs[:error]),
-          do: Map.put(attrs, :error_hidden, false),
-          else: attrs
+      if attrs[:error] == "deleted_locally" do
+        if previous, do: Repo.delete!(previous)
+      else
+        attrs =
+          if attrs[:error] != occurrence.error or is_nil(attrs[:error]),
+            do: Map.put(attrs, :error_hidden, false),
+            else: attrs
 
-      occurrence |> Ecto.Changeset.change(attrs) |> Repo.insert_or_update!(log: false)
+        occurrence |> Ecto.Changeset.change(attrs) |> Repo.insert_or_update!(log: false)
+      end
     end
 
     :ok

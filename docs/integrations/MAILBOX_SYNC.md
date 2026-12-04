@@ -525,7 +525,7 @@ původní obsahový otisk. Uložené hodnoty, obsahové otisky a ruční rozhodn
 Šablony pro příjezd, počty, stravování a kontakt nahrazují text až po potvrzení.
 Datum se bere pouze z přiřazeného pobytu zdrojové zprávy. Chybějící fakta zůstávají
 jako `{{proměnné}}` a editor žádá jejich doplnění. Podpis je editovatelný a ukládá
-se spolu s konceptem. Odesílání je dostupné samostatným potvrzením **Odeslat**, pokud je zapnuté SMTP.
+se spolu s konceptem. Odesílání je dostupné samostatným kliknutím na **Odeslat**, pokud je zapnuté SMTP; bez dalšího potvrzovacího dialogu.
 Koncept ani zařazení do fronty nemění stav vyřízení.
 
 Migrace `20261203010000_add_correspondence_drafts.exs` přidává tabulku konceptů,
@@ -592,7 +592,7 @@ jednotlivé řádky. PIN i aktuální rozsah chrání zařazení, opakování a 
 | Ve frontě | Trvalý obsah a úloha; SMTP ještě nezačalo. |
 | Odesílání | Worker zapsal výlučné převzetí před prvním síťovým požadavkem. |
 | Přijato serverem | SMTP potvrdilo přijetí, případně je potvrdila shodná IMAP kopie či výslovně obsluha. Nejde o potvrzení doručení. |
-| Neodesláno | Jednoznačné odmítnutí, konfigurace nebo obsluhou potvrzené neodeslání. **Zkusit znovu** odešle stejnou zmrazenou verzi po novém potvrzení. |
+| Neodesláno | Jednoznačné odmítnutí, konfigurace nebo obsluhou potvrzené neodeslání. **Zkusit znovu** odešle stejnou zmrazenou verzi po výslovném kliknutí, bez dalšího dialogu. |
 | Nejasný výsledek | Timeout, přerušené spojení či worker nebo jiný neověřitelný výsledek. Nikdy se automaticky neopakuje. |
 
 SMTP knihovna má `retries: 0`; worker nikdy znovu neposílá již převzatý pokus.
@@ -741,8 +741,7 @@ nový e-mail, historie předchozích pokusů zůstane zachovaná.
 Nový e-mail podporuje Komu, Kopii, předmět, prostý text a podpis; bez příloh a skryté
 kopie. Nemá zdrojovou zprávu ani odpovědní hlavičky In-Reply-To/References. Používá
 stávající SMTP outbox, kontrolu souběhu, neměnnou MIME verzi, řešení nejasného
-výsledku a IMAP kopii v Odeslané poště. Odeslání vyžaduje stejné výslovné potvrzení
-jako odpověď. PIN ochrana i nastavení SMTP zůstávají stejné.
+výsledku a IMAP kopii v Odeslané poště. Odeslání vyžaduje stejné výslovné kliknutí na **Odeslat** jako odpověď, bez dalšího dialogu. PIN ochrana i nastavení SMTP zůstávají stejné.
 
 Před nasazením aplikovat migraci `20261203040000_add_mail_contacts_and_compose.exs`.
 Přidává vazby adres na hosty, index pro hledání hostů a vazbu samostatného konceptu
@@ -871,3 +870,74 @@ seznamu pošty. Kvůli reprodukci a opravě chyby renderu formuláře byla spuš
 cílená lokální sada: 54 testů prošlo, bez skutečných externích služeb. Projektový
 formatter, kompilace bez varování a build assetů prošly na připnutém toolchainu.
 Kompletní aplikační a browser sada se lokálně nespouštěla; aktuální CI ověří zadavatel.
+
+
+## Odesílání bez dialogu a výslovné mazání zpráv (04.12. 2026)
+
+**Odeslat** nyní odešle jediným kliknutím přes původní neměnný outbox. Totéž platí
+pro **Zkusit znovu** u jednoznačně neodeslaného pokusu. Zůstávají ochrany proti
+dvojkliku, souběhu a automatickému opakování nejasného SMTP výsledku. Potvrzení
+ručního rozhodnutí o nejasném výsledku se nemění: není to běžné odeslání.
+
+Prázdný, pouze mezerový nebo jen prefixový předmět (např. samotné `Re:`) má vlastní upozornění už v editoru a server
+vrátí **Doplňte předmět e-mailu** bez vytvoření outboxu. Koncept přitom může být
+neúplný a lze jej uložit. Při chybě odeslání se uchovají i poslední hodnoty právě
+odeslaného formuláře, nejen dříve automaticky uložená verze.
+
+U jednotlivé zprávy je **Smazat** s potvrzením nevratného odstranění. Maže jednu
+logickou zprávu a její známé kopie, nikoli celé vlákno. V poště je také stránkovaný
+přehled **Dříve označené irelevantní zprávy**, odkud lze jednotlivě odstranit dříve
+skrytý spam. Neprobíhá automatické rozpoznávání ani hromadné mazání spamu.
+
+Po potvrzení se v jedné transakci trvale odstraní obsah, hlavičky, výskyty, ruční
+přiřazení a případný neodeslaný koncept odpovědi. Prázdné vlákno se odstraní;
+ostatní zprávy, jejich stav a rezervace zůstávají beze změny. Historie založení
+rezervace si ponechá technické ID zdroje, ale smazaný obsah už z ní nelze otevřít.
+Zprávu navázanou na neměnný SMTP outbox (jako zdroj nebo odeslanou kopii) aplikace
+odmítne smazat, aby nezničila historii pokusu ani nezpůsobila nové odeslání.
+
+Zůstává jen obsahově prázdný technický záznam: UUID, SHA-256 otisk, známý účet,
+složka, UIDVALIDITY/UID a stav smazání. Neobsahuje předmět, adresy protistran, text
+ani MIME. Tento záznam zabraňuje opětovnému importu stejného obsahu po resetu
+kurzoru, změně historie nebo UIDVALIDITY. Běžný import načítá otisky hromadně pro
+dávku; nepřidává nový lookup pro každý řádek pošty. Nově nalezená přesná kopie
+znovu nevytvoří místní zprávu, ale doplní technický cíl pro stejné výslovné smazání.
+Stará UID z překonané UIDVALIDITY se nikdy nepoužijí k zápisu.
+
+Oban fronta `mailbox_deletions` zpracuje smazání na serveru odděleně od SMTP,
+APPEND a čtecího importu. Použije původní IMAP TLS/credentials, pouze pro odpovídající
+účet a aktuálně povolené složky. Před zápisem ověří UIDVALIDITY, podporu UIDPLUS
+(nebo IMAP4rev2), existenci konkrétního UID a přesný obsahový otisk přes omezený
+BODY.PEEK. Potom provede pouze `UID STORE <uid> +FLAGS.SILENT (\Deleted)` a
+`UID EXPUNGE <uid>` a ověří nepřítomnost. **Nikdy nevolá mailbox-wide EXPUNGE ani
+CLOSE**, které by mohly odstranit i cizí zprávy označené ke smazání jiným klientem.
+Nejde o přesun do Koše; obsah se na serveru odstraňuje trvale.
+
+Chybějící UID je bezpečný dokončený výsledek. Timeout po možném smazání dovoluje
+opakování jen po novém ověření identity; nevede k práci s pořadovým číslem nebo
+jinou zprávou. Změna UIDVALIDITY vyžádá synchronizaci, která může dohledat novou
+identitu přesného obsahu. Server bez bezpečné podpory UID mazání zůstane beze
+zápisu a zobrazí se omezení. Nehledají se neimportované složky ani jiné účty.
+
+V panelu pošty je jedním omezeným souhrnným dotazem vidět počet nedokončených
+smazání a nejvýše deset posledních stavů, bez původního obsahu. Worker má pět
+automatických pokusů a bezpečné ruční **Zkusit smazání znovu**; může ověřovat i po
+přerušení procesu. Dokud smazání na serveru není potvrzené, UI jej nevydává za
+hotové. Místní obsah zůstane smazaný i při výpadku, jiné konfiguraci nebo plné
+nedostupnosti IMAP. Stav po přerušeném workeru může zůstat čekající a lze jej
+ručně zopakovat. Synchronizace opačným směrem se nepřidává: vzdálené smazání samo
+stále nikdy nemaže jinou místní zprávu.
+
+Nasazení vyžaduje migraci `20261204010000_add_mail_deletions.exs` a spuštěnou frontu
+`mailbox_deletions` (je zahrnuta v konfiguraci). Bez nových secrets či závislostí.
+Rollback neobnoví smazaná data; odstraněním tabulky zanikne ochrana před reimportem
+a stav zbývajících serverových cílů. Databázový ani serverový obsah se z tohoto
+technického záznamu nedá obnovit. Ostré schopnosti a oprávnění serveru ověřte po
+nasazení na jedné nepotřebné zprávě. Vývojové testy používají pouze falešný IMAP
+transport a adaptér, nikdy ostrou schránku.
+
+Ověření této změny: 112 cílených testů prošlo včetně ochrany outboxu, reimportu,
+ztraceného potvrzení, prázdného předmětu a zachování rezervací. Formatter,
+kompilace bez varování a build assetů prošly na připnutém toolchainu. Kompletní
+aplikační a browser sady ani ostrá schránka se nepoužily; výsledky CI ověří zadavatel.
+Pravidla cíleného odstranění vycházejí z [RFC 4315 §2.1](https://www.rfc-editor.org/rfc/rfc4315.html#section-2.1).

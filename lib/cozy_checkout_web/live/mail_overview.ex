@@ -21,6 +21,17 @@ defmodule CozyCheckoutWeb.MailOverview do
         socket = assign(socket, :mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
         {:halt, refresh(socket)}
 
+      :mail_deleted, socket ->
+        socket =
+          socket
+          |> assign(:mail_revision, Map.get(socket.assigns, :mail_revision, 0) + 1)
+          |> put_flash(
+            :info,
+            "Zpráva je smazaná místně. Průběh smazání na serveru najdete v poště."
+          )
+
+        {:halt, refresh(socket)}
+
       :mail_changed, socket ->
         {:halt, refresh(socket)}
 
@@ -28,6 +39,15 @@ defmodule CozyCheckoutWeb.MailOverview do
         {:cont, socket}
     end)
     |> attach_hook(:mail_events, :handle_event, fn
+      "retry-mail-deletion", %{"id" => id}, socket ->
+        socket =
+          case CozyCheckout.Correspondence.Deletions.retry(id) do
+            {:ok, _} -> put_flash(socket, :info, "Opakování smazání na serveru je zařazené.")
+            _ -> put_flash(socket, :error, "Smazání už je dokončené nebo není dostupné.")
+          end
+
+        {:halt, refresh(socket)}
+
       "quick-sync", _, socket ->
         result = Sync.enqueue()
 
@@ -45,13 +65,15 @@ defmodule CozyCheckoutWeb.MailOverview do
 
   def refresh(socket) do
     counts = Correspondence.mail_counts()
+    deletions = CozyCheckout.Correspondence.Deletions.outstanding()
     status = Sync.status(socket.assigns[:show_hidden_errors] || false)
 
     socket =
       Phoenix.Component.assign(socket,
+        mail_deletions: deletions,
         mail_counts: counts,
         mail_sync: status,
-        mail_refresh: {status, Map.get(socket.assigns, :mail_revision, 0)}
+        mail_refresh: {status, deletions, Map.get(socket.assigns, :mail_revision, 0)}
       )
 
     if socket.assigns[:bookings] do

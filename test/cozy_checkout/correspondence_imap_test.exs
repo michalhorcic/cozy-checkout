@@ -193,6 +193,131 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     assert Process.get(:script) == []
   end
 
+  defp delete_target, do: %{"folder" => "Sent Items", "uid_validity" => 42, "uid" => 3}
+
+  defp deletion_opening do
+    opening() ++
+      [
+        {"CAPABILITY", ["* CAPABILITY IMAP4rev1 UIDPLUS\r\n", "C OK capabilities\r\n"]},
+        {"SELECT \"Sent Items\"", ["* OK [UIDVALIDITY 42]\r\n", "C OK [READ-WRITE] selected\r\n"]}
+      ]
+  end
+
+  defp deletion_body(raw) do
+    [
+      {"UID SEARCH UID 3", ["* SEARCH 3\r\n", "C OK search\r\n"]},
+      {"UID FETCH 3 (UID RFC822.SIZE INTERNALDATE)",
+       ["* 1 FETCH (UID 3 RFC822.SIZE #{byte_size(raw)})\r\n", "C OK metadata\r\n"]},
+      {"UID FETCH 3 (UID BODY.PEEK[]<0.2000001>)",
+       ["* 1 FETCH (UID 3 BODY[] {#{byte_size(raw)}}\r\n", raw, ")\r\n", "C OK body\r\n"]}
+    ]
+  end
+
+  defp deletion_raw,
+    do:
+      "From: spam@example.org\r\nDate: Thu, 03 Dec 2026 10:00:00 +0000\r\nMessage-ID: <delete-test@spam.org>\r\nSubject: Spam\r\n\r\nDelete only this message\r\n"
+
+  test "deletion verifies fingerprint and expunges only the requested UID" do
+    raw = deletion_raw()
+    {:ok, attrs} = CozyCheckout.Correspondence.MIME.decode(raw, "incoming", nil)
+
+    Process.put(
+      :script,
+      deletion_opening() ++
+        deletion_body(raw) ++
+        [
+          {"UID STORE 3 +FLAGS.SILENT (\\Deleted)", ["C OK flags\r\n"]},
+          {"UID EXPUNGE 3", ["* 1 EXPUNGE\r\n", "C OK deleted\r\n"]},
+          {"UID SEARCH UID 3", ["* SEARCH\r\n", "C OK absent\r\n"]}
+        ]
+    )
+
+    assert :ok = IMAP.delete_message(opts(), delete_target(), attrs.content_fingerprint)
+    assert Process.get(:script) == []
+  end
+
+  test "absent UID is an idempotent success, without STORE or EXPUNGE" do
+    Process.put(
+      :script,
+      deletion_opening() ++ [{"UID SEARCH UID 3", ["* SEARCH\r\n", "C OK absent\r\n"]}]
+    )
+
+    assert :ok = IMAP.delete_message(opts(), delete_target(), "fingerprint")
+    assert Process.get(:script) == []
+  end
+
+  test "unsupported UIDPLUS and changed UIDVALIDITY do not mutate the mailbox" do
+    Process.put(:script, opening())
+
+    assert {:error, :delete_uid_validity_changed} =
+             IMAP.delete_message(
+               opts(),
+               Map.put(delete_target(), "uid_validity", 41),
+               "fingerprint"
+             )
+
+    assert Process.get(:script) == []
+
+    Process.put(
+      :script,
+      opening() ++ [{"CAPABILITY", ["* CAPABILITY IMAP4rev1\r\n", "C OK capabilities\r\n"]}]
+    )
+
+    assert {:error, :delete_unsupported} =
+             IMAP.delete_message(opts(), delete_target(), "fingerprint")
+
+    assert Process.get(:script) == []
+
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"CAPABILITY", ["* CAPABILITY UIDPLUS\r\n", "C OK\r\n"]},
+          {"SELECT \"Sent Items\"", ["* OK [UIDVALIDITY 43]\r\n", "C OK selected\r\n"]}
+        ]
+    )
+
+    assert {:error, :delete_uid_validity_changed} =
+             IMAP.delete_message(opts(), delete_target(), "fingerprint")
+
+    assert Process.get(:script) == []
+  end
+
+  test "same UID and Message-ID with changed content cannot be deleted" do
+    Process.put(:script, deletion_opening() ++ deletion_body(deletion_raw()))
+
+    assert {:error, :delete_content_mismatch} =
+             IMAP.delete_message(opts(), delete_target(), "different-fingerprint")
+
+    assert Process.get(:script) == []
+  end
+
+  test "lost deletion confirmation can be verified without another mutation" do
+    raw = deletion_raw()
+    {:ok, attrs} = CozyCheckout.Correspondence.MIME.decode(raw, "incoming", nil)
+
+    Process.put(
+      :script,
+      deletion_opening() ++
+        deletion_body(raw) ++
+        [
+          {"UID STORE 3 +FLAGS.SILENT (\\Deleted)", ["C OK flags\r\n"]},
+          {"UID EXPUNGE 3", [{:error, :timeout}]}
+        ]
+    )
+
+    assert {:error, :delete_unverified} =
+             IMAP.delete_message(opts(), delete_target(), attrs.content_fingerprint)
+
+    Process.put(
+      :script,
+      deletion_opening() ++ [{"UID SEARCH UID 3", ["* SEARCH\r\n", "C OK absent\r\n"]}]
+    )
+
+    assert :ok = IMAP.delete_message(opts(), delete_target(), attrs.content_fingerprint)
+    assert Process.get(:script) == []
+  end
+
   test "sent APPEND uses a synchronizing byte literal, Seen, INTERNALDATE and APPENDUID" do
     raw = "Subject: Příjezd\r\n\r\nČeský text\r\n"
 

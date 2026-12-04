@@ -47,6 +47,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
        socket
        |> assign(assigns)
        |> assign(
+         delete_error: nil,
          scope_loaded: true,
          reply_message: nil,
          focus_message: nil,
@@ -199,6 +200,41 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   def handle_event("detach", %{"id" => id}, socket), do: correct(socket, id, nil)
+
+  def handle_event("delete-message", %{"id" => id}, socket) do
+    if visible?(socket, id) do
+      case CozyCheckout.Correspondence.Deletions.request(id, socket.assigns.booking_id) do
+        {:ok, _} ->
+          if socket.assigns.browser_id,
+            do:
+              send_update(CozyCheckoutWeb.ConversationBrowser,
+                id: socket.assigns.browser_id,
+                deleted_message: true
+              )
+
+          send(self(), :mail_deleted)
+
+          {:noreply,
+           socket
+           |> assign(bodies: %{}, editing: nil, reply_message: nil, delete_error: nil)
+           |> load()}
+
+        {:error, :delivery_history} ->
+          {:noreply,
+           assign(socket,
+             delete_error: "Zpráva je součástí neměnné historie odesílání a nelze ji smazat."
+           )}
+
+        _ ->
+          {:noreply,
+           assign(socket,
+             delete_error: "Zprávu se nepodařilo smazat. Obnovte poštu a zkuste to znovu."
+           )}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
 
   def handle_event("irrelevant", %{"id" => id}, socket) do
     if socket.assigns.booking_id in [nil, :all] and visible?(socket, id) do
@@ -418,6 +454,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
       data-focus-token={@focus_token}
       class={["space-y-3", if(@conversation_id, do: "mail-messages", else: "my-4")]}
     >
+      <p :if={@delete_error} role="alert" class="text-error text-sm">{@delete_error}</p>
       <.live_component
         :if={@reply_message}
         module={CozyCheckoutWeb.ReplyDraftComponent}
@@ -722,6 +759,16 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             phx-target={@myself}
             class="btn btn-sm mail-action"
           ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
+          <button
+            type="button"
+            class="btn btn-sm mail-action text-error"
+            phx-click="delete-message"
+            phx-value-id={message.id}
+            phx-target={@myself}
+            data-confirm="Trvale smazat tento e-mail z Cozy Checkoutu i všechny jeho známé kopie na serveru? Rozepsaná odpověď se také zahodí."
+          >
+            <.icon name="hero-trash" class="size-4" />Smazat
+          </button>
           <.link
             navigate={
               ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("message", message.id, @booking_id)}"

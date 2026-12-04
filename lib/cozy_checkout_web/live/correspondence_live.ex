@@ -6,7 +6,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(page_title: "Pošta", show_hidden_errors: false)
+     |> assign(
+       page_title: "Pošta",
+       show_hidden_errors: false,
+       irrelevant_page: 1,
+       irrelevant_messages: nil
+     )
      |> CozyCheckoutWeb.MailOverview.mount()}
   end
 
@@ -62,6 +67,53 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
      socket
      |> put_flash(:info, "Opakování doplnění hlaviček zařazeno.")
      |> CozyCheckoutWeb.MailOverview.refresh()}
+  end
+
+  def handle_event("toggle-irrelevant", _, socket) do
+    rows =
+      if socket.assigns.irrelevant_messages,
+        do: nil,
+        else: CozyCheckout.Correspondence.Deletions.irrelevant_page(1)
+
+    {:noreply, assign(socket, irrelevant_messages: rows, irrelevant_page: 1)}
+  end
+
+  def handle_event("irrelevant-page", %{"step" => step}, socket) do
+    page = max(1, socket.assigns.irrelevant_page + if(step == "next", do: 1, else: -1))
+
+    {:noreply,
+     assign(socket,
+       irrelevant_page: page,
+       irrelevant_messages: CozyCheckout.Correspondence.Deletions.irrelevant_page(page)
+     )}
+  end
+
+  def handle_event("delete-irrelevant", %{"id" => id}, socket) do
+    if socket.assigns.irrelevant_messages &&
+         Enum.any?(socket.assigns.irrelevant_messages.entries, &(&1.id == id)) do
+      case CozyCheckout.Correspondence.Deletions.request(id, :all) do
+        {:ok, _} ->
+          send(self(), :mail_deleted)
+
+          {:noreply,
+           assign(socket,
+             irrelevant_messages:
+               CozyCheckout.Correspondence.Deletions.irrelevant_page(
+                 socket.assigns.irrelevant_page
+               )
+           )}
+
+        _ ->
+          {:noreply,
+           put_flash(
+             socket,
+             :error,
+             "Zpráva je chráněná historií odesílání nebo už není dostupná."
+           )}
+      end
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("retry-message", %{"id" => id}, socket) do
@@ -202,6 +254,68 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         unread_only={@unread_only}
         refresh_token={@mail_refresh}
       />
+      <button type="button" class="btn btn-sm mail-action" phx-click="toggle-irrelevant">Dříve označené irelevantní zprávy</button>
+      <section :if={@irrelevant_messages} id="irrelevant-mail" class="mail-service-panel p-3">
+        <p class="text-sm">
+          Tyto zprávy jsou skryté z běžné pošty. Smažte jen ty, které už nechcete uchovávat.
+        </p>
+        <p :if={@irrelevant_messages.entries == []}>Žádné irelevantní zprávy.</p>
+        <div
+          :for={item <- @irrelevant_messages.entries}
+          class="flex flex-wrap gap-2 items-center py-2 text-sm"
+        >
+          <.link
+            href={~p"/admin/correspondence/messages/#{item.id}"}
+            target="_blank"
+            rel="noopener"
+            class="underline break-words"
+          >{item.subject}</.link>
+          <button
+            type="button"
+            class="btn btn-sm mail-action text-error"
+            phx-click="delete-irrelevant"
+            phx-value-id={item.id}
+            data-confirm="Trvale smazat tento e-mail z Cozy Checkoutu i všechny jeho známé kopie na serveru?"
+          >Smazat</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-sm"
+            phx-click="irrelevant-page"
+            phx-value-step="previous"
+            disabled={@irrelevant_page == 1}
+          >Předchozí</button>
+          <span>Strana {@irrelevant_page}</span>
+          <button
+            type="button"
+            class="btn btn-sm"
+            phx-click="irrelevant-page"
+            phx-value-step="next"
+            disabled={!@irrelevant_messages.has_more}
+          >Další</button>
+        </div>
+      </section>
+      <details :if={@mail_deletions != []} id="mail-deletions" class="mail-service-panel" open>
+        <summary class="mail-service-summary">
+          Smazáno místně · na serveru zbývá {hd(@mail_deletions).total}
+        </summary>
+        <p class="text-xs text-primary-400">
+          Zobrazeno nejvýše 10 posledních. Obsah zpráv už v místní databázi není.
+        </p>
+        <div :for={item <- @mail_deletions} class="flex flex-wrap gap-2 items-center p-2 text-sm">
+          <span>Smazání {String.slice(item.id, 0, 8)} · {if item.state == "pending",
+            do: "čeká",
+            else: "vyžaduje kontrolu"}</span>
+          <span :if={item.error}>{CozyCheckout.Correspondence.Deletions.error_label(item.error)}</span>
+          <button
+            type="button"
+            class="btn btn-sm mail-action"
+            phx-click="retry-mail-deletion"
+            phx-value-id={item.id}
+          >Zkusit smazání znovu</button>
+        </div>
+      </details>
       <details id="mailbox-sync-status" phx-hook="ReservationDisclosure" class="mail-service-panel">
         <summary>
           <.icon name="hero-cog-6-tooth" class="size-4" />Schránka a synchronizace

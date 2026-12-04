@@ -134,6 +134,15 @@ defmodule CozyCheckout.CorrespondenceOutboxTest do
         args: %{"outbox_id" => outgoing.id, "attempt" => attempt || outgoing.attempt}
       })
 
+  test "empty and placeholder-only subjects have a dedicated validation error", %{draft: draft} do
+    for subject <- ["", "  ", "Re: ", "RE: Fwd: "] do
+      assert {:error, :missing_subject} =
+               Outbox.enqueue(draft, :all, Map.put(attrs(), "subject", subject))
+    end
+
+    assert Repo.aggregate(Outgoing, :count) == 0
+  end
+
   test "new email uses the durable outbox without reply headers or a fabricated source" do
     {:ok, draft} = Drafts.open("new", :all)
     assert {:ok, queued} = Outbox.enqueue(draft, :all, attrs())

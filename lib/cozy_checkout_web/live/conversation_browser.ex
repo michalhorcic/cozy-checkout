@@ -3,6 +3,9 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   alias CozyCheckout.Correspondence.{Conversations, Threading, Workflow}
 
   @impl true
+  def update(%{deleted_message: true}, socket),
+    do: {:ok, socket |> assign(selected: nil, selected_thread: nil) |> load()}
+
   def update(%{reload: true}, socket), do: {:ok, load(socket)}
 
   def update(%{close_reply: true}, socket),
