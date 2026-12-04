@@ -4,6 +4,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
   alias CozyCheckout.Bookings
   alias CozyCheckout.Guests
   alias CozyCheckout.Rooms
+  alias CozyCheckout.Correspondence.BookingCreations
   import CozyCheckoutWeb.MealComponents
 
   @impl true
@@ -14,6 +15,27 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         {@title}
       </.header>
 
+      <p :if={@mail_error} role="alert" class="text-error my-2">{@mail_error}</p>
+      <div
+        :if={not is_nil(@mail_origin) and @mail_possible_bookings != []}
+        class="my-3 rounded-lg border border-warning p-3 text-sm"
+      >
+        <p class="font-semibold">
+          Tento host už má rezervace. Ověřte, zda pobyt již neexistuje (nejvýše 10 posledních).
+        </p>
+        <p :for={booking <- @mail_possible_bookings}>
+          <.link
+            href={~p"/admin/bookings/#{booking.id}?communication=true"}
+            target="_blank"
+            rel="noopener"
+            class="underline"
+          >
+            {Calendar.strftime(booking.check_in_date, "%d.%m. %Y")} – {if booking.check_out_date,
+              do: Calendar.strftime(booking.check_out_date, "%d.%m. %Y"),
+              else: "odjezd neuveden"} · {booking.status}
+          </.link>
+        </p>
+      </div>
       <.form
         for={@form}
         id="booking-form"
@@ -21,6 +43,13 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         phx-change="validate"
         phx-submit="save"
       >
+        <.live_component
+          :if={@mail_origin}
+          module={CozyCheckoutWeb.MailBookingSourcesComponent}
+          id={"mail-booking-sources-" <> @mail_origin.request_id}
+          origin={@mail_origin}
+          initial_sources={@mail_sources}
+        />
         <div class="mb-4">
           <label class="block text-sm font-semibold leading-6 text-zinc-800 mb-2">
             Hlavní host <span class="text-rose-600">*</span>
@@ -355,6 +384,9 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
           title="Nový host"
           action={:new}
           prefill_name={@guest_search_text}
+          prefill_email={@mail_contact["address"]}
+          prefill_attrs={@mail_guest_attrs || %{}}
+          defer_save={not is_nil(@mail_origin)}
         />
       </.modal>
     </div>
@@ -378,12 +410,25 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         guest = Guests.get_guest!(booking.guest_id)
         {guest.name, guest.id, guest.name}
       else
-        {"", nil, nil}
+        person = assigns[:mail_contact] || %{}
+        {person["name"] || person["address"] || "", nil, nil}
       end
+
+    contact_guests =
+      if assigns[:mail_origin],
+        do: BookingCreations.contact_guests(assigns[:mail_contact] || %{}),
+        else: []
 
     {:ok,
      socket
      |> assign(assigns)
+     |> assign_new(:mail_origin, fn -> nil end)
+     |> assign_new(:mail_sources, fn -> nil end)
+     |> assign_new(:mail_contact, fn -> %{} end)
+     |> assign_new(:mail_selected_ids, fn -> [] end)
+     |> assign_new(:mail_guest_attrs, fn -> nil end)
+     |> assign_new(:mail_possible_bookings, fn -> [] end)
+     |> assign_new(:mail_error, fn -> nil end)
      |> assign(:rooms, rooms)
      |> assign(:selected_room_ids, selected_room_ids)
      |> assign(:room_error, nil)
@@ -393,14 +438,27 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
      )
      |> assign(:range_start, nil)
      |> assign(:guest_search_text, guest_search_text)
-     |> assign(:guest_suggestions, [])
-     |> assign(:show_suggestions, false)
+     |> assign(:guest_suggestions, contact_guests)
+     |> assign(:show_suggestions, not is_nil(assigns[:mail_origin]) and guest_search_text != "")
      |> assign(:selected_guest_id, selected_guest_id)
      |> assign(:selected_guest_name, selected_guest_name)
      |> assign(:show_guest_modal, false)
      |> assign_new(:form, fn ->
        to_form(Bookings.change_booking(booking))
      end)}
+  end
+
+  def update(%{guest_prepared: attrs}, socket) do
+    {:ok,
+     assign(socket,
+       mail_guest_attrs: attrs,
+       selected_guest_id: nil,
+       selected_guest_name: attrs["name"],
+       guest_search_text: attrs["name"],
+       show_guest_modal: false,
+       mail_possible_bookings: [],
+       mail_error: nil
+     )}
   end
 
   @impl true
@@ -445,6 +503,11 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
   def handle_event("select_guest", %{"guest-id" => guest_id, "guest-name" => guest_name}, socket) do
     {:noreply,
      socket
+     |> assign(:mail_guest_attrs, nil)
+     |> assign(
+       :mail_possible_bookings,
+       if(socket.assigns.mail_origin, do: BookingCreations.possible_bookings(guest_id), else: [])
+     )
      |> assign(:selected_guest_id, guest_id)
      |> assign(:selected_guest_name, guest_name)
      |> assign(:guest_search_text, guest_name)
@@ -456,6 +519,8 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
   def handle_event("clear_guest", _params, socket) do
     {:noreply,
      socket
+     |> assign(:mail_guest_attrs, nil)
+     |> assign(:mail_possible_bookings, [])
      |> assign(:selected_guest_id, nil)
      |> assign(:selected_guest_name, nil)
      |> assign(:guest_search_text, "")
@@ -487,7 +552,12 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
     {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
   end
 
-  def handle_event("save", %{"booking" => booking_params}, socket) do
+  def handle_event("save", %{"booking" => booking_params} = params, socket) do
+    socket =
+      if socket.assigns.mail_origin,
+        do: assign(socket, mail_selected_ids: params["mail_message_ids"] || []),
+        else: socket
+
     save_booking(socket, socket.assigns.action, booking_params)
   end
 
@@ -574,11 +644,24 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
   defp save_booking(socket, action, booking_params) do
     booking_params = Map.put(booking_params, "guest_id", socket.assigns.selected_guest_id)
 
-    case Bookings.save_booking_with_rooms(
-           socket.assigns.booking,
-           booking_params,
-           socket.assigns.selected_room_ids
-         ) do
+    result =
+      if socket.assigns.mail_origin do
+        BookingCreations.create(
+          socket.assigns.mail_origin,
+          booking_params,
+          socket.assigns.selected_room_ids,
+          socket.assigns.mail_selected_ids,
+          socket.assigns.mail_guest_attrs
+        )
+      else
+        Bookings.save_booking_with_rooms(
+          socket.assigns.booking,
+          booking_params,
+          socket.assigns.selected_room_ids
+        )
+      end
+
+    case result do
       {:ok, booking} ->
         notify_parent({:saved, booking})
         socket = put_flash(socket, :success, "Rezervace uložena")
@@ -586,14 +669,42 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
         {:noreply,
          if(action == :edit,
            do: push_patch(socket, to: socket.assigns.patch),
-           else: push_navigate(socket, to: ~p"/admin/bookings/#{booking}")
+           else:
+             push_navigate(socket,
+               to:
+                 if(socket.assigns.mail_origin,
+                   do: ~p"/admin/bookings/#{booking}?communication=true",
+                   else: ~p"/admin/bookings/#{booking}"
+                 )
+             )
          )}
 
       {:error, {:rooms_not_available, _}} ->
         {:noreply, assign(socket, :room_error, "Vybrané pokoje nejsou v tomto termínu dostupné")}
 
+      {:error, %Ecto.Changeset{data: %CozyCheckout.Guests.Guest{}}} ->
+        {:noreply, assign(socket, mail_error: "Zkontrolujte údaje připraveného hosta.")}
+
       {:error, %Ecto.Changeset{} = cs} ->
         {:noreply, assign(socket, :form, to_form(cs))}
+
+      {:error, reason} ->
+        message =
+          case reason do
+            :source_conflict ->
+              "Vybraná zpráva se změnila nebo už má přiřazení. Vyřešte ji v poště a otevřete nový formulář."
+
+            :invalid_selection ->
+              "Výslovně vyberte 1 až 200 zdrojových zpráv."
+
+            :guest_exists ->
+              "Host s tímto e-mailem nebo propojeným kontaktem již existuje. Vyberte jej ve vyhledávání."
+
+            _ ->
+              "Vyberte platného hosta a zkontrolujte zdrojové zprávy."
+          end
+
+        {:noreply, assign(socket, mail_error: message)}
     end
   end
 

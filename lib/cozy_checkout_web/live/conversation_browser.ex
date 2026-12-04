@@ -3,6 +3,9 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   alias CozyCheckout.Correspondence.{Conversations, Threading, Workflow}
 
   @impl true
+  def update(%{deleted_message: true}, socket),
+    do: {:ok, socket |> assign(selected: nil, selected_thread: nil) |> load()}
+
   def update(%{reload: true}, socket), do: {:ok, load(socket)}
 
   def update(%{close_reply: true}, socket),
@@ -637,6 +640,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 phx-target={@myself}
                 class="btn btn-sm mail-action"
               ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
+              <.link
+                navigate={
+                  ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("conversation", @selected, @booking_id)}"
+                }
+                class="btn btn-sm mail-action"
+              >Vytvořit rezervaci</.link>
               <button
                 type="button"
                 phx-click="thread-assignment"

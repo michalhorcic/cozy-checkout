@@ -1,17 +1,17 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty, SMTP odpovědi a AI návrhy odpovědí implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
+- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty, SMTP odpovědi, AI návrhy odpovědí a ruční založení rezervace z pošty implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
 - Vytvořeno: 2026-12-02
-- Aktualizováno: 2026-12-03
+- Aktualizováno: 2026-12-04
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
 - Původní ověřený základ: hlavní větev na commitu 72da97498f63b6c0e793b147b05769abb724bfd9
 - Základ navazujícího vývoje: PR #174 sloučené v main (`eda993e`); před implementací znovu načíst aktuální `origin/main`.
 
 ## Porovnání s implementací k 03.12. 2026
 
-Základ etapy 5 je čerstvý `origin/main` na `1aa5773`. PR #183 je sloučené
-(03.12. 2026 16:16 UTC); main zahrnuje také následnou opravu #184 pro kopii
-Odeslané pošty. Etapa 5 tuto hotovou funkcionalitu nemění.
+Základ ruční části etapy 6 je čerstvý `origin/main` na `7c8b405`. PR #185
+je sloučené; základ obsahuje také #186 se zobrazením kontaktů, konceptů a psaním
+samostatných e-mailů. SMTP i ukládání kopie z #183/#184 zůstávají beze změny.
 
 | Etapa | Skutečný stav |
 | --- | --- |
@@ -20,7 +20,8 @@ Odeslané pošty. Etapa 5 tuto hotovou funkcionalitu nemění.
 | 3 — vyřízení a připomenutí | Dokončeno; nezávislé na přečtenosti. |
 | 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Ostré SMTP zadavatel ověřil; chybějící serverovou kopii řeší navazující IMAP APPEND. |
 | 5 — AI návrh odpovědi | Implementováno: omezený kontext, záměr, náhled s upozorněním, výslovné převzetí svázané s verzí konceptu. |
-| 6–8 — založení rezervace, souhrny, změny pobytu | Zbývají. |
+| 6 — založení rezervace | Ruční cesta implementována: stávající formulář, výběr zpráv, atomické přiřazení a idempotence. Volitelná AI extrakce zatím není součástí. |
+| 7–8 — souhrny, změny pobytu | Zbývají. |
 | Provozní pilot | Testovací transporty pokryté; SMTP je ověřené zadavatelem; ostré ověření kopie a kvality AI zůstává na zadavateli, retenční parametry zůstávají otevřené. |
 
 Aktuální pravidla mají přednost před původními návrhy níže: nic se automaticky
@@ -970,3 +971,113 @@ chybějící závislosti a neběžící DB; po instalaci zamčených závislost�
 izolovaného PostgreSQL byly spustitelné. Při mezikontrole sdílená browser fixture
 ovlivnila globální počty ve čtyřech testech; browser byl přesunut do samostatné DB
 a celá výše uvedená sada znovu prošla na čisté testovací databázi.
+
+
+### Dodávka 6a — ruční založení rezervace z pošty (03.12. 2026)
+
+Nová větev `feat/mail-booking-creation` vychází z main `7c8b405`, kde je etapa 5
+sloučená. Podle plánu se nejprve dodává ruční cesta bez nové AI integrace.
+**Vytvořit rezervaci** je u zprávy i otevřeného vlákna a vede do stávajícího
+rezervačního formuláře. Z hlavičky se nabídne upravitelný kontakt; termín, počty,
+stravování a poznámky doplňuje obsluha, nejsou odhadovány z textu e-mailu.
+Přesná adresa nebo ručně propojený kontakt nabídnou existující hosty k výslovnému
+výběru. Doména sama totožnost neurčuje. Po výběru hosta se zobrazí nejvýše deset
+jeho posledních nesmazaných rezervací s odkazy pro kontrolu duplicity.
+
+Zdrojové zprávy se vybírají výslovně, bez výchozího přiřazení: po 20 na stránku,
+nejvýše 200 v jednom uložení. Výběr se zachová přes stránky a konečný seznam
+pochází z odeslaného formuláře, takže poslední změna checkboxu nezávisí na
+asynchronní aktualizaci jiné komponenty. Každý zdroj má datum v Praze, předmět,
+kontakt a escapovaný výřez nejvýše 4000 znaků s odkazem na celou místní zprávu.
+Přiřazené nebo irelevantní zdroje jsou zřetelně označené a nelze je tiše přesunout;
+konflikt se řeší ručně v poště a novým otevřením formuláře.
+
+Podpisovaný odkaz obsahuje samostatné UUID požadavku, zdroj a rozsah viditelnosti,
+platí 30 dní a při reloadu se nezmění. Před uložení není v databázi ani host,
+rezervace, nová vazba, ani záznam požadavku. I formulář nového hosta v tomto
+průchodu pouze připraví editovatelná data. Uložení serializuje korespondenci,
+uzamkne vybrané zprávy ve stabilním pořadí a znovu ověří jejich rozsah, vlákno,
+přiřazení a irelevanci. Použije původní `Bookings.save_booking_with_rooms`,
+validace dostupnosti a unikátnost hosta/termínu. Host, rezervace, ruční přiřazení
+a trvalý záznam původu vzniknou v jedné transakci; chyba v libovolné části vše
+vrací. Opakování stejného požadavku vrátí původní rezervaci bez dalších zápisů.
+Nové otevření akce má nové UUID; možné existující pobyty proto dál vyžadují kontrolu.
+
+Migrace `20261203050000_add_mail_booking_creations.exs` přidává pouze tabulku
+původu a idempotence. V detailu rezervace zůstávají odkazy na podklady i po
+pozdějším ručním odpojení zpráv. Stávající účetní dokumenty, SMTP, outbox, PIN,
+přečtenost, obsah pošty, hranice vláken a vyřízení se nemění. Běžné vytvoření
+rezervace nadále vytvoří svůj výchozí interní účet podle stávajícího kontextu;
+žádný vydaný dokument ani externí účetní požadavek tím nevzniká.
+
+Zadavatel před implementací schválil řešení N+1: jeden stránkovaný dotaz na zdroje
+s přiřazením, hromadné zamčení a načtení vybraných ID a jeden omezený dotaz na
+rezervace zvoleného hosta. Nabídka přesných kontaktů i zobrazení podkladů používají
+vlastní hromadný dotaz, nikoli dotazy pro jednotlivé řádky. Přiřazení je bulk upsert;
+přehledy pošty nedostaly žádné nové databázové dotazy.
+
+Doplněné kontextové a LiveView testy pokrývají idempotenci, připraveného hosta,
+rollback při chybě termínu či obsazenosti, výběr napříč stránkami, konflikty po
+otevření formuláře, cizí vlákna/rozsahy, přesné kontakty bez doménových odhadů,
+trvalé podklady, konstantní počet dotazů, PIN a bezpečné vykreslení.
+Při kontrole byl nalezen striktní boolean operátor nad volitelným kontextem,
+který shazoval render rezervačního formuláře. Kvůli reprodukci a opravě byly podle
+výjimky v AGENTS.md spuštěny cílené lokální testy: **54 prošlo** (seed `173631`),
+včetně nové kontextové/LiveView sady a původních rezervačních a poštovních průchodů.
+Pomocná testovací funkce byla přejmenována kvůli kolizi s Phoenix makrem `path/2`;
+test prázdné volby hosta nyní respektuje vynechaný HTML atribut value. Konečná sada
+nemá pády. Kompletní aplikační ani browser sada nebyla spouštěna a CI se nečeká
+ani nepolluje; jeho výsledky ověří zadavatel.
+Na připnutém Elixir 1.20.4 / OTP 29.1 prošel projektový formatter, kompilace bez
+varování, build assetů a `git diff --check`. Migrace up je použitá v testovací DB;
+rollback nebyl cvičen. Žádné skutečné API ani SMTP volání.
+
+Zbývá volitelná AI extrakce hodnot se zdrojovými citacemi v etapě 6b a etapy 7–8.
+Ruční cesta ji nevyžaduje; pravidla budoucího modelu ani rozsah externího zpracování
+se touto dodávkou nerozšiřují.
+
+
+### Doplňky ve stejném PR #187 — odesílání a mazání (04.12. 2026)
+
+Na výslovný požadavek zadavatele zůstávají změny ve větvi
+`feat/mail-booking-creation` a PR #187. Nejde o etapu 6b ani další AI rozšíření.
+Odeslat i výslovné opakování jednoznačně neodeslaného pokusu fungují bez dalšího
+dialogu. Chybějící předmět je samostatně označený v editoru a odmítnutý na serveru;
+poslední ruční změny zůstávají uchované i po chybném odeslání. Nejasný SMTP výsledek
+se stále automaticky neopakuje.
+
+Jednotlivý e-mail lze po potvrzení trvale odstranit místně i ze známých serverových
+výskytů. Přehled dříve irelevantních zpráv umožní vyčistit i starší skrytý spam.
+Neměnná historie outboxu je chráněná; rezervace, vydané dokumenty a zbytek vláken
+se nemění. Zůstává pouze technický otisk a cíle bez obsahu, aby import smazaný spam
+nevrátil. Výslovné mazání je výjimka z dosavadního lokálního uchovávání; samotné
+vzdálené smazání nadále neodstraňuje místní kopie.
+
+Serverová operace vyžaduje UIDPLUS/IMAP4rev2, ověřenou UIDVALIDITY i obsahový otisk
+a maže výhradně konkrétní UID přes UID STORE + UID EXPUNGE. Nevolá plošný EXPUNGE
+ani CLOSE. Bezpečné opakování přijme i již nepřítomné UID; jiný obsah nebo změněné
+identifikátory se nemažou. Lokální purge a Oban úloha vzniknou atomicky; stav
+serveru a ruční opakování zůstanou dostupné i po výpadku. Nová migrace
+`20261204010000_add_mail_deletions.exs` a fronta `mailbox_deletions` jsou popsané
+v MAILBOX_SYNC.md včetně nevratnosti, rollbacku a omezení známých kopií.
+
+Zadavatel schválil hromadné načtení výskytů při kliknutí, transakční odstranění
+a jeden omezený dotaz na stav mazání, bez dotazů pro jednotlivé řádky přehledu.
+Otisky pro import jsou načítané jedním dotazem pro dávku, jejich nové serverové
+cíle se připojují atomicky. Konkrétní protokol vychází z RFC 4315 (UID EXPUNGE),
+nikoli ze simulace obousměrné synchronizace.
+
+Ověření doplňků: na připnutém Elixir 1.20.4 / OTP 29.1 prošlo **112 cílených
+testů** (seed `998351`): mazání, IMAP protokol, import, outbox, původní etapa 6a
+a LiveView pošty. Kontrola chyby předmětu odhalila možnost vrácení staršího textu
+po rychlém submitu před autosave; chybová větev nyní zachová právě odeslané hodnoty.
+Kvůli reprodukci a opravě této chyby byly podle výjimky AGENTS.md spuštěny lokální
+regrese. Opravené je i testovací porovnání nil přes `is_nil`, nikoli `Repo.get_by`.
+Výsledná sada nemá pády. Protokolové testy odmítají nesprávný obsah, namespace a
+server bez UIDPLUS, pokrývají ztracené potvrzení a opakování bez další mutace.
+Testy importu ověřují neobnovení obsahu, atomické přidání více nových UID a zachování
+původních rezervací i interních účtů. Použity pouze falešné adaptéry a transporty.
+Projektový formatter, kompilace bez varování, asset build a whitespace prošly;
+migrace up se použila v testovací DB. Kompletní aplikační ani browser sada se
+nespouštěla, rollback migrace ani ostrý IMAP se neověřovaly. CI ověří zadavatel;
+jeho stav se nepolluje. Podrobnosti protokolu: RFC 4315 §2.1.

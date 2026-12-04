@@ -7,6 +7,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     Outbox,
     ReplyAI,
     ReplyConfig,
+    ReplyContent,
     ReplySuggestions,
     SentCopies
   }
@@ -163,7 +164,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           {:noreply, socket |> assign(draft: draft, error: nil, saved: true) |> refresh()}
 
         {:error, error} ->
-          {:noreply, assign(socket, error: send_error(error))}
+          {:noreply, socket |> save(attrs) |> assign(error: send_error(error))}
       end
     end
   end
@@ -288,6 +289,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   defp send_error(:sent_copy_destination_changed), do: "Změnil se účet nebo cílová složka kopie."
   defp send_error(:not_configured), do: "SMTP není nakonfigurované."
   defp send_error(:invalid_recipients), do: "Zkontrolujte Komu a Kopii (nejvýše 50 adres)."
+  defp send_error(:missing_subject), do: "Doplňte předmět e-mailu."
   defp send_error(:empty_reply), do: "Doplňte předmět a text odpovědi."
   defp send_error(:missing_values), do: "Doplňte označené údaje v textu, podpisu a předmětu."
   defp send_error(:stale_draft), do: "Koncept se změnil v jiném okně. Znovu jej otevřete."
@@ -430,7 +432,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             phx-click="retry-reply"
             phx-value-id={item.id}
             phx-target={@myself}
-            data-confirm="Znovu odeslat přesně tuto odpověď stejným adresátům?"
           >Zkusit znovu</button>
           <div :if={item.state == "unknown"} class="flex flex-wrap gap-2 mt-2">
             <button
@@ -487,6 +488,13 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             data-confirm="Nahradit adresáty odpovědí všem?"
           >Odpovědět všem</button>
           <.input field={@form[:subject]} label="Předmět" />
+          <p
+            :if={ReplyContent.missing_subject?(Phoenix.HTML.Form.input_value(@form, :subject))}
+            role="status"
+            class="text-warning-dark text-xs mb-2"
+          >
+            Doplňte předmět e-mailu před odesláním.
+          </p>
           <details :if={@message_id != "new"} class="my-2">
             <summary class="text-sm cursor-pointer">Šablony</summary>
             <button
@@ -578,7 +586,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               value="send"
               class="btn btn-sm btn-primary"
               disabled={is_nil(@from_address) or @conflict}
-              data-confirm="Odeslat tento e-mail uvedeným adresátům?"
             >Odeslat</button>
             <button type="submit" name="intent" value="save" class="btn btn-sm mail-action">Uložit koncept</button>
             <span :if={@saved} role="status" class="text-xs text-primary-400">Uloženo</span>

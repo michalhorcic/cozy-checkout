@@ -42,6 +42,10 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
      |> stream(:meal_days, meal_days, reset: true)
      |> assign(:rooms, rooms)
      |> assign(:email_deliveries, email_deliveries)
+     |> assign(
+       :mail_creation_sources,
+       CozyCheckout.Correspondence.BookingCreations.provenance(booking.id)
+     )
      |> assign(:filter_params, filter_params)
      |> assign(:open_communication, params["communication"] == "true")
      |> assign(:thread_view, params["view"] != "messages")}
@@ -326,6 +330,21 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
             <summary class="cursor-pointer font-semibold">
               Komunikace
             </summary>
+            <details
+              :if={@mail_creation_sources != []}
+              id="mail-creation-provenance"
+              class="my-2 text-sm"
+            >
+              <summary class="cursor-pointer">Podklady ze založení rezervace</summary>
+              <p :for={source <- @mail_creation_sources}>
+                <.link
+                  href={~p"/admin/correspondence/messages/#{source.id}"}
+                  target="_blank"
+                  rel="noopener"
+                  class="underline break-words"
+                >{source.subject || "Bez předmětu"}</.link>
+              </p>
+            </details>
             <.link
               patch={build_path_with_params(~p"/admin/bookings/#{@booking.id}", Map.merge(@filter_params, %{"communication" => "true", "view" => if(@thread_view, do: "messages", else: "threads")})) <> "#booking-email-history"}
               class="btn btn-sm mail-action my-3"

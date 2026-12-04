@@ -2,6 +2,9 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
   @moduledoc "Validates the exact user-confirmed text and builds one immutable MIME message."
   alias CozyCheckout.Correspondence.{Draft, MIME, ReplyConfig}
 
+  def missing_subject?(value),
+    do: Regex.match?(~r/\A(?:(?:re|fw|fwd)\s*:\s*)*\z/iu, String.trim(value || ""))
+
   def build(draft, attrs, source, from) do
     cs = Draft.changeset(draft, attrs)
     data = Ecto.Changeset.apply_changes(cs)
@@ -22,7 +25,10 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
       to == [] or length(to ++ cc) > 50 or not Enum.all?(to ++ cc, &ReplyConfig.valid_address?/1) ->
         {:error, :invalid_recipients}
 
-      String.trim(data.subject || "") == "" or String.trim(data.body || "") == "" ->
+      missing_subject?(data.subject) ->
+        {:error, :missing_subject}
+
+      String.trim(data.body || "") == "" ->
         {:error, :empty_reply}
 
       String.contains?(body, <<0>>) ->

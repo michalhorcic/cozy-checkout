@@ -37,6 +37,86 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "send has no confirmation and empty subject is identified before queueing", %{conn: conn} do
+    previous = Application.get_env(:cozy_checkout, :mailbox_smtp)
+
+    Application.put_env(:cozy_checkout, :mailbox_smtp,
+      enabled: true,
+      host: "smtp.invalid",
+      port: 465,
+      username: "house@example.org",
+      password: "test",
+      from: "house@example.org",
+      security: "ssl",
+      account: "primary"
+    )
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:cozy_checkout, :mailbox_smtp, previous),
+        else: Application.delete_env(:cozy_checkout, :mailbox_smtp)
+    end)
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("button[phx-click=compose]") |> render_click()
+    assert has_element?(view, "p", "Doplňte předmět e-mailu před odesláním")
+    refute has_element?(view, "button[value=send][data-confirm]")
+
+    view
+    |> form("#mail-conversations-compose-form",
+      draft: %{to: "guest@example.org", subject: "   ", body: "Manual body"}
+    )
+    |> render_submit(%{"intent" => "send"})
+
+    assert has_element?(view, "[role=alert]", "Doplňte předmět e-mailu")
+    assert Repo.aggregate(CozyCheckout.Correspondence.Outgoing, :count) == 0
+
+    assert has_element?(view, "textarea[name='draft[body]']", "Manual body")
+
+    assert Repo.one!(from d in CozyCheckout.Correspondence.Draft, where: is_nil(d.message_id)).body ==
+             "Manual body"
+
+    view
+    |> form("#mail-conversations-compose-form",
+      draft: %{to: "guest@example.org", subject: "Valid subject", body: "Manual body"}
+    )
+    |> render_submit(%{"intent" => "send"})
+
+    assert Repo.one!(CozyCheckout.Correspondence.Outgoing).subject == "Valid subject"
+  end
+
+  test "explicit single-message delete removes spam and refreshes the thread list", %{conn: conn} do
+    mail = message("incoming", "Advertising to remove", "Private spam")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+
+    assert has_element?(
+             view,
+             "#message-#{mail.id} button[phx-click=delete-message][data-confirm]"
+           )
+
+    view |> element("#message-#{mail.id} button[phx-click=delete-message]") |> render_click()
+    refute Repo.get(Message, mail.id)
+    refute has_element?(view, "#thread-#{mail.conversation_id}")
+    assert Repo.get!(CozyCheckout.Correspondence.Deletion, mail.id).state == "done"
+  end
+
+  test "previously irrelevant spam can be deliberately purged", %{conn: conn} do
+    mail = message("incoming", "Previously hidden advertisement", "Remove")
+    Correspondence.mark_irrelevant(mail.id)
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#thread-#{mail.conversation_id}")
+    view |> element("button[phx-click=toggle-irrelevant]") |> render_click()
+    assert has_element?(view, "#irrelevant-mail", mail.subject)
+
+    view
+    |> element("button[phx-click=delete-irrelevant][phx-value-id='#{mail.id}']")
+    |> render_click()
+
+    refute Repo.get(Message, mail.id)
+    assert has_element?(view, "#irrelevant-mail", "Žádné irelevantní zprávy")
+  end
+
   test "thread emphasizes subject and guest sender, hiding the inbox recipient", %{conn: conn} do
     Repo.insert!(%Guest{name: "Jana Nováková", email: "guest@example.org"})
 
