@@ -82,7 +82,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       end
 
     assign(socket,
-      history: history,
+      history:
+        if(socket.assigns.message_id == "new",
+          do: Enum.filter(history, &(&1 == current and &1.state != "accepted")),
+          else: history
+        ),
       frozen: not is_nil(current),
       from_address: from,
       can_start_new: current && current.state in ["accepted", "failed"]
