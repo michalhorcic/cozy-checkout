@@ -126,7 +126,8 @@ defmodule CozyCheckout.CorrespondenceAttachmentsTest do
     assert {:ok, _, ^bytes} = Attachments.download(attachment.id, :all)
     assert {:error, _} = Attachments.download(attachment.id, Ecto.UUID.generate())
     assert {:error, :stale_draft} = Attachments.remove(draft, :all, attachment.id)
-    assert {:ok, _} = Attachments.remove(reloaded, :all, attachment.id)
+    assert {:ok, removed} = Attachments.remove(reloaded, :all, attachment.id)
+    assert removed.lock_version == reloaded.lock_version + 1
     assert {:error, _} = Attachments.download(attachment.id, :all)
     assert Repo.get!(IMAPObject, attachment.imap_object_id).retired_at
     refute_receive {:delete, _}

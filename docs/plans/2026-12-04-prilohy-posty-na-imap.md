@@ -300,10 +300,12 @@ serverové soubory i metadata. Do DB je kvůli rollbacku nepřevádět.
   zákazu raw, nepřítomnosti raw/base64 obsahu v tabulkách, IMAP výpadků a identity,
   nejistého APPEND, stejných bajtů SMTP/Sent, převázání zdrojů, bezpečného úklidu,
   konstantních SQL dotazů, PINu, scope, hlaviček downloadu a LiveView uploadu.
-  Lokální testy se podle AGENTS.md nespouštěly; výsledek CI ověří zadavatel.
+  Při prvním předání se lokální testy nespouštěly; následná oprava CI a její
+  lokální ověření jsou zaznamenané níže. Výsledek nového CI ověří zadavatel.
 - Ověřen formatter, kompilace bez aplikačních varování a build assetů na
   Elixir 1.20.4 / OTP 29.1. npm používá dočasnou cache v /tmp;
-  závislosti ani lockfile se nemění. Migrace se lokálně nespouštěla.
+  závislosti ani lockfile se nemění. Při prvním předání se migrace lokálně
+  nespouštěla; následná oprava používá projektový alias mix test včetně migrací.
 - API uploadu porovnáno s dokumentací LiveView přes Context7 a připnutou verzí
   v deps; MIME parametry/dekódování s připnutými zdroji mail 0.5.2 / gen_smtp 1.3.0.
   Nejsou přidané nové knihovny ani JavaScript.
@@ -318,3 +320,37 @@ serverové soubory i metadata. Do DB je kvůli rollbacku nepřevádět.
 - Zbývá: zadavatel ověří CI, následně izolovaný pilot podle scénářů výše.
   Rollback na raw-only aplikaci je se snapshoty nepodporovaný; nejprve vyřešit
   pending/unknown a zachovat IMAP data i metadata. Bajty se do DB nepřevádějí.
+
+
+### Následná oprava CI (04.12. 2026)
+
+Job `145205432828` v běhu `47380061555` ověřoval head `3a29e65` přes merge
+commit `b5294fe` s main `61c6718`. Formátování a kompilace prošly, 17 Elixir
+scénářů selhalo; navazující browserové kroky byly přeskočené. Stejných 17 selhání
+bylo reprodukováno lokálně na připnutém toolchainu.
+
+Opravy:
+
+- Datum MIME má sekundovou přesnost. Před zápisem do `mime_date` se normalizuje
+  na mikrosekundovou přesnost požadovanou Ecto; hodnota data ani MIME se nemění.
+  Původní chyba dumpu zastavila všechny uploady před vytvořením IMAP rezervace.
+- `mail` 0.5.2 ponechává samostatný RFC 2231 parametr `filename*` pod složeným
+  klíčem. Manifest jej nyní dekóduje včetně charsetu, preferuje rozšířený název
+  před fallbackem a zachovává doslovné plus. Číslované continuations fungují dál.
+- Neplatné base64 má jednotný výsledek `{:error, :invalid_encoding}`.
+- Přidání/odebrání přílohy musí změnit verzi konceptu i bez úpravy jeho textových
+  polí. `Repo.update(force: true)` zajistí spuštění optimistic_lock callbacku.
+- Textové části označené rozšířeným `filename*` nebo `name*` se nepovažují za tělo
+  zprávy. Regrese ověřuje, že jejich bajty zůstanou jen v downloadu, nikoli v DB
+  metadatech těla. Kanonický fingerprint se nepřepočítává jiným algoritmem.
+
+Lokálně prošlo **255 testů** příkazem:
+
+```sh
+MIX_ENV=test PGUSER=elixir PGPASSWORD='' mix test test/cozy_checkout/correspondence*_test.exs test/cozy_checkout_web/mail_attachment_test.exs test/cozy_checkout_web/correspondence_live_test.exs test/cozy_checkout_web/conversation_live_test.exs
+```
+
+Jde o cílenou reprodukci a regresi selhané funkce podle výjimky v AGENTS.md,
+ne o celou aplikační sadu. Finální formátování a kompilace se kontrolují před
+commitem. Celý CI job, browserové kroky a izolovaný IMAP/SMTP pilot se lokálně
+nespouštěly; nový výsledek CI ověří zadavatel. Bez nové migrace či konfigurace.

@@ -296,7 +296,7 @@ defmodule CozyCheckout.Correspondence.Attachments do
             draft
             |> Ecto.Changeset.change()
             |> Ecto.Changeset.optimistic_lock(:lock_version)
-            |> Repo.update()
+            |> Repo.update(force: true)
         end
       end)
     else
@@ -336,7 +336,7 @@ defmodule CozyCheckout.Correspondence.Attachments do
         draft
         |> Ecto.Changeset.change()
         |> Ecto.Changeset.optimistic_lock(:lock_version)
-        |> Repo.update()
+        |> Repo.update(force: true)
       else
         {:error, :stale_draft}
       end

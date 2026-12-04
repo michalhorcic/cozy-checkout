@@ -43,6 +43,43 @@ defmodule CozyCheckout.CorrespondenceAttachmentMIMETest do
     assert decoded.has_attachments
   end
 
+  test "RFC 2231 single and continued names preserve charset and literal plus" do
+    for disposition <- [
+          "attachment; filename=backup.txt; filename*=UTF-8'cs'%C5%BD%C3%A1dost%2B1.pdf",
+          "attachment; filename*0*=UTF-8''%C5%BD%C3%A1; filename*1*=dost%2B1.pdf"
+        ] do
+      raw =
+        message(
+          "Content-Type: application/octet-stream\r\nContent-Disposition: " <>
+            disposition <>
+            "\r\nContent-Transfer-Encoding: base64\r\n\r\nYQ=="
+        )
+
+      assert {:ok, [%{filename: "Žádost+1.pdf"}]} = AttachmentMIME.manifest(raw)
+    end
+  end
+
+  test "text files with extended filename or name parameters never become message text" do
+    bytes = "PRIVATE TEXT ATTACHMENT"
+
+    for headers <- [
+          "Content-Type: text/plain; charset=UTF-8\r\nContent-Disposition: inline; filename*=UTF-8''%C5%BD%C3%A1dost.txt",
+          "Content-Type: text/plain; charset=UTF-8; name*=UTF-8''%C5%BD%C3%A1dost.txt"
+        ] do
+      raw =
+        message(
+          headers <> "\r\nContent-Transfer-Encoding: base64\r\n\r\n" <> Base.encode64(bytes)
+        )
+
+      assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+      assert attrs.text_body == ""
+      assert attrs.has_attachments
+      assert [%{filename: "Žádost.txt"}] = attrs.attachments
+      refute inspect(ReplyContent.metadata(attrs)) =~ bytes
+      assert {:ok, ^bytes} = AttachmentMIME.extract(raw, "1")
+    end
+  end
+
   test "inline and attached messages are files, never imported as message body" do
     nested = message("Content-Type: text/plain\r\n\r\nPRIVATE ATTACHED TEXT")
 

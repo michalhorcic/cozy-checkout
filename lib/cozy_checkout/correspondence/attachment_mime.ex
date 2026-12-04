@@ -163,15 +163,38 @@ defmodule CozyCheckout.Correspondence.AttachmentMIME do
 
   defp closing_boundary?(match), do: match?({_, 2}, Enum.at(match, 1))
 
-  defp param(list, key),
-    do:
+  defp param(list, key) do
+    # mail 0.5.2 joins numbered RFC 2231 continuations but leaves a single
+    # extended parameter as {{name, ""}, encoded_value}.
+    Enum.find_value(list, fn
+      {{^key, ""}, value} -> extended_param(value)
+      _ -> nil
+    end) ||
       Enum.find_value(list, fn
         {^key, value} -> value
         _ -> nil
       end)
+  end
+
+  defp extended_param(value) do
+    case String.split(value, "'", parts: 3) do
+      [charset, _language, encoded] ->
+        decoded = URI.decode(encoded)
+
+        if charset == "",
+          do: decoded,
+          else: CozyCheckout.Correspondence.MIME.header_charset(charset, decoded)
+
+      _ ->
+        nil
+    end
+  end
 
   def decode(body, "base64") do
-    Base.decode64(body |> String.replace(~r/[\r\n\t ]/, ""))
+    case Base.decode64(body |> String.replace(~r/[\r\n\t ]/, "")) do
+      {:ok, bytes} -> {:ok, bytes}
+      :error -> {:error, :invalid_encoding}
+    end
   end
 
   def decode(body, "quoted-printable") do

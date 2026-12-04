@@ -57,7 +57,11 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
                message_id_header: decoded.message_id_header,
                content_fingerprint: decoded.content_fingerprint,
                manifest: decoded.attachments,
-               mime_date: decoded.sent_at,
+               mime_date:
+                 DateTime.from_unix!(
+                   DateTime.to_unix(decoded.sent_at, :microsecond),
+                   :microsecond
+                 ),
                sha256: AttachmentMIME.hash(raw),
                retired_at: DateTime.utc_now()
              },

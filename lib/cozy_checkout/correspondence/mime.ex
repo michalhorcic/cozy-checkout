@@ -221,8 +221,18 @@ defmodule CozyCheckout.Correspondence.MIME do
 
     String.downcase(List.first(disposition) || "") == "attachment" or
       not String.starts_with?(content_type(mail), ["text/", "multipart/"]) or
-      Enum.any?(disposition, &match?({"filename", _}, &1)) or
-      Enum.any?(List.wrap(mail.headers["content-type"]), &match?({"name", _}, &1))
+      named_parameter?(disposition, "filename") or
+      named_parameter?(List.wrap(mail.headers["content-type"]), "name")
+  end
+
+  # mail keeps a single RFC 2231 extended parameter under a composite key.
+  # Such text parts are files too, and must never become persisted message text.
+  defp named_parameter?(params, name) do
+    Enum.any?(params, fn
+      {^name, _} -> true
+      {{^name, _}, _} -> true
+      _ -> false
+    end)
   end
 
   defp canonical(mail),

@@ -1108,7 +1108,8 @@ zachované. Pro jednotlivou chybu nadále funguje **Zkusit znovu**.
 4. Teprve na izolovaném účtu nastavit `MAILBOX_ATTACHMENTS_ENABLED=true` (výchozí
    `false`) a provést pilot: součet u 15 MB, reload/restart, dvě okna, odebrání,
    přerušení APPEND, kvóta, SMTP/Sent a úklid. V této implementaci pilot neproběhl.
-   Lokální automatické testy se podle AGENTS.md nespouštěly; výsledek CI ověří zadavatel.
+   Rozsah automatického ověření zaznamenává [implementační plán](../plans/2026-12-04-prilohy-posty-na-imap.md);
+   výsledek nového CI ověří zadavatel.
 
 Editor soubory automaticky nahraje. Dočasný soubor LiveView existuje pouze při
 uploadu; po spotřebování při úspěchu/chybě nebo odpojení jej framework odstraní.
