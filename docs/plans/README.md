@@ -5,6 +5,11 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Přílohy pošty výhradně na IMAPu](2026-12-04-prilohy-posty-na-imap.md)
+  — **implementováno ve větvi; čeká na CI a izolovaný pilot**; příjem i odesílání,
+  pouze stažení, součet do 15 MB a v DB jen metadata. Nové uploady výchozím
+  nastavením vypnuté.
+
 - [Jednoduchý editor pošty a společný podpis](2026-12-04-editor-posty-a-spolecny-podpis.md)
   — **návrh**; formátování nových zpráv a odpovědí v poštovní schránce,
   jeden společný podpis, HTML i textová varianta a zachování historie.

@@ -69,6 +69,67 @@ defmodule CozyCheckout.Correspondence.IMAP do
     end
   end
 
+  # Managed objects require a writable, explicitly named folder and targeted expunge.
+  def open_managed(opts, folder) do
+    with {:ok, client} <- open(opts, folder) do
+      result =
+        with {:ok, lines} <- command(client, "CAPABILITY"),
+             true <-
+               Enum.any?(
+                 lines,
+                 &(is_binary(&1) and
+                     Regex.match?(~r/^\* CAPABILITY .*(?:\bUIDPLUS\b|\bIMAP4REV2\b)/i, &1))
+               ),
+             {:ok, selected} <- command(client, ["SELECT ", quoted_string(folder)]),
+             {:ok, validity} <- response_number(selected, "UIDVALIDITY"),
+             true <- validity == client.uid_validity,
+             true <-
+               Enum.any?(
+                 selected,
+                 &(is_binary(&1) and String.contains?(String.upcase(&1), "[READ-WRITE]"))
+               ) do
+          {:ok, client}
+        else
+          _ -> {:error, :managed_folder_unsupported}
+        end
+
+      case result do
+        {:ok, _} ->
+          result
+
+        error ->
+          close(client)
+          error
+      end
+    end
+  end
+
+  def fetch_part(client, uid, part, max_bytes)
+      when is_integer(uid) and uid > 0 and is_binary(part) and is_integer(max_bytes) and
+             max_bytes > 0 do
+    if Regex.match?(~r/\A[1-9]\d*(?:\.[1-9]\d*)*\z/, part) do
+      with {:ok, lines} <-
+             command(
+               client,
+               "UID FETCH #{uid} (UID BODY.PEEK[#{part}]<0.#{max_bytes + 1}>)",
+               max_bytes + 1
+             ),
+           true <-
+             Enum.any?(
+               lines,
+               &(is_binary(&1) and Regex.match?(Regex.compile!("\\bUID #{uid}\\b", "i"), &1))
+             ),
+           [bytes] <- for({:literal, bytes} <- lines, do: bytes),
+           true <- byte_size(bytes) <= max_bytes do
+        {:ok, bytes}
+      else
+        _ -> {:error, :attachment_unavailable}
+      end
+    else
+      {:error, :attachment_unavailable}
+    end
+  end
+
   # RFC 4315: never use mailbox-wide EXPUNGE or CLOSE. A retry rechecks
   # UIDVALIDITY and the exact decoded fingerprint, and accepts an absent UID.
   def delete_message(opts, target, fingerprint) do
@@ -124,7 +185,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
   end
 
   defp delete_verified(client, uid, fingerprint) do
-    with {:ok, %{raw: raw, internal_date: date}} <- fetch(client, uid, 2_000_000),
+    with {:ok, %{raw: raw, internal_date: date}} <- fetch(client, uid, 23_000_000),
          {:ok, attrs} <- CozyCheckout.Correspondence.MIME.decode(raw, "incoming", date),
          true <- attrs.content_fingerprint == fingerprint,
          {:ok, _} <- command(client, "UID STORE #{uid} +FLAGS.SILENT (\\Deleted)"),
@@ -254,7 +315,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
          {:ok, uids} <- search_uids(lines, 0, 4_294_967_295),
          true <- length(uids) <= 20 do
       Enum.reduce_while(uids, :absent, fn uid, status ->
-        case fetch(client, uid, 2_000_000) do
+        case fetch(client, uid, 23_000_000) do
           {:ok, %{raw: raw} = entry} ->
             case CozyCheckout.Correspondence.MIME.decode(raw, "outgoing", entry.internal_date) do
               {:ok, attrs} ->
@@ -290,7 +351,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
   # RFC 9051 §6.3.12: a synchronizing literal; only transmit bytes after '+'.
   # The exact frozen MIME is filed with Seen and a stable INTERNALDATE. No CREATE,
   # STORE, EXPUNGE, sender/recipient change or SMTP operation is involved.
-  def append_sent(client, folder, raw, date) when byte_size(raw) <= 2_000_000 do
+  def append_sent(client, folder, raw, date) when byte_size(raw) <= 23_000_000 do
     if folder != client.folder, do: raise(ArgumentError, "unexpected sent folder")
 
     date =
@@ -422,7 +483,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
       {:ok, line} ->
         cond do
           String.starts_with?(line, "C OK") ->
-            {:ok, Enum.reverse(acc)}
+            {:ok, Enum.reverse([line | acc])}
 
           String.starts_with?(line, "C ") or String.starts_with?(line, "* BYE") ->
             {:error, :imap_command_failed}

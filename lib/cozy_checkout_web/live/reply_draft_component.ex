@@ -24,6 +24,30 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
     socket = assign(socket, assigns)
 
+    socket =
+      if get_in(socket.assigns, [:uploads, :mail_attachments]) do
+        socket
+      else
+        allow_upload(socket, :mail_attachments,
+          accept: :any,
+          max_entries: 20,
+          max_file_size: 15_000_000,
+          auto_upload: true,
+          progress: &upload_progress/3
+        )
+      end
+
+    socket =
+      if reset? do
+        Enum.reduce(
+          socket.assigns.uploads.mail_attachments.entries,
+          socket,
+          &cancel_upload(&2, :mail_attachments, &1.ref)
+        )
+      else
+        socket
+      end
+
     if reset? do
       case Drafts.open(assigns.message_id, assigns.booking_id) do
         {:ok, draft} ->
@@ -89,7 +113,13 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
         ),
       frozen: not is_nil(current),
       from_address: from,
-      can_start_new: current && current.state in ["accepted", "failed"]
+      can_start_new: current && current.state in ["accepted", "failed"],
+      attachments_enabled: CozyCheckout.Correspondence.ManagedObjects.enabled?(),
+      attachments:
+        if(socket.assigns.draft,
+          do: CozyCheckout.Correspondence.Attachments.list_draft(socket.assigns.draft.id),
+          else: []
+        )
     )
   end
 
@@ -159,17 +189,42 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     do: {:noreply, assign(socket, ai_suggestion: nil, ai_error: nil)}
 
   def handle_event("save-draft", %{"intent" => "send", "draft" => attrs}, socket) do
-    if socket.assigns.conflict do
-      {:noreply, socket}
+    if socket.assigns.conflict or socket.assigns.uploads.mail_attachments.entries != [] do
+      {:noreply,
+       assign(socket, error: "Počkejte na dokončení příloh nebo je odeberte z uploadu.")}
     else
       case Outbox.enqueue(socket.assigns.draft, socket.assigns.booking_id, attrs) do
         {:ok, _} ->
           {:ok, draft} = Drafts.open(socket.assigns.message_id, socket.assigns.booking_id)
           {:noreply, socket |> assign(draft: draft, error: nil, saved: true) |> refresh()}
 
+        {:error, :stale_draft} ->
+          {:noreply,
+           assign(socket, conflict: true, saved: false, error: send_error(:stale_draft))}
+
         {:error, error} ->
-          {:noreply, socket |> save(attrs) |> assign(error: send_error(error))}
+          {:noreply, socket |> save_if_changed(attrs) |> assign(error: send_error(error))}
       end
+    end
+  end
+
+  def handle_event("cancel-attachment-upload", %{"ref" => ref}, socket),
+    do: {:noreply, cancel_upload(socket, :mail_attachments, ref)}
+
+  def handle_event("remove-attachment", %{"id" => id}, socket) do
+    case CozyCheckout.Correspondence.Attachments.remove(
+           socket.assigns.draft,
+           socket.assigns.booking_id,
+           id
+         ) do
+      {:ok, draft} ->
+        {:noreply,
+         socket
+         |> assign(draft: draft, form: to_form(Draft.changeset(draft, %{})), error: nil)
+         |> refresh()}
+
+      _ ->
+        {:noreply, assign(socket, error: "Přílohu nelze odebrat. Znovu otevřete koncept.")}
     end
   end
 
@@ -294,6 +349,46 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
+  defp upload_progress(:mail_attachments, entry, socket) do
+    if entry.done? do
+      result =
+        consume_uploaded_entry(socket, entry, fn %{path: path} ->
+          result =
+            with {:ok, bytes} <- File.read(path) do
+              CozyCheckout.Correspondence.Attachments.upload(
+                socket.assigns.draft,
+                socket.assigns.booking_id,
+                entry.client_name,
+                bytes
+              )
+            end
+
+          {:ok, result}
+        end)
+
+      case result do
+        {:ok, draft} ->
+          {:noreply,
+           socket
+           |> assign(draft: draft, form: to_form(Draft.changeset(draft, %{})), error: nil)
+           |> refresh()}
+
+        {:error, :stale_draft} ->
+          {:noreply,
+           assign(socket, conflict: true, saved: false, error: send_error(:stale_draft))}
+
+        _ ->
+          {:noreply,
+           assign(socket,
+             error:
+               "Příloha nebyla uložena. Ověřte IMAP a součet příloh do 15 MB, potom upload zopakujte."
+           )}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
   @impl true
   def handle_async(request, result, socket) do
     if socket.assigns.ai_request == request do
@@ -330,6 +425,17 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
   defp send_error(:message_deleted),
     do: "Zpráva byla smazaná. Pro nové odeslání vytvořte nový e-mail."
+
+  defp send_error(error)
+       when error in [
+              :attachment_unavailable,
+              :attachment_store_failed,
+              :attachments_not_configured
+            ],
+       do: "Přílohy nejsou dostupné na IMAPu. Zpráva nebyla odeslána; zkuste to později."
+
+  defp send_error(:attachment_limit),
+    do: "Přílohy mohou mít dohromady nejvýše 15 MB a 20 souborů."
 
   defp send_error(:not_configured), do: "SMTP není nakonfigurované."
   defp send_error(:invalid_recipients), do: "Zkontrolujte Komu a Kopii (nejvýše 50 adres)."
@@ -436,6 +542,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       </div>
       <p :if={@error} role="alert" class="text-error text-sm">{@error}</p>
       <div :if={@draft}>
+        <CozyCheckoutWeb.MailAttachments.files :if={@frozen} items={@attachments} scope={@booking_id} />
         <article
           :for={item <- @history}
           id={"reply-outbox-" <> item.id}
@@ -684,6 +791,45 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             disabled={@conflict}
             data-confirm="Nahradit podpis aktuálním společným podpisem?"
           >Použít společný podpis</button>
+          <div class="my-3">
+            <CozyCheckoutWeb.MailAttachments.files items={@attachments} scope={@booking_id} />
+            <button
+              :for={file <- @attachments}
+              type="button"
+              class="btn btn-sm btn-ghost"
+              phx-click="remove-attachment"
+              phx-value-id={file.id}
+              phx-target={@myself}
+              disabled={@conflict}
+            >
+              Odebrat {file.filename}
+            </button>
+            <p :if={@attachments != []} class="text-xs">Přílohy uloženy na IMAPu.</p>
+            <label :if={@attachments_enabled && !@conflict} class="block text-sm my-2">
+              Přiložit soubory (celkem nejvýše 15 MB, 20 souborů)
+              <.live_file_input upload={@uploads.mail_attachments} />
+            </label>
+            <p :if={!@attachments_enabled} class="text-xs">
+              Přikládání souborů vyžaduje nastavenou spravovanou IMAP složku.
+            </p>
+            <div :for={entry <- @uploads.mail_attachments.entries} class="text-sm my-1">
+              {entry.client_name} · {entry.progress} %
+              <span
+                :for={_error <- upload_errors(@uploads.mail_attachments, entry)}
+                class="text-error"
+              >Soubor nelze nahrát (limit 15 MB).</span>
+              <button
+                type="button"
+                phx-click="cancel-attachment-upload"
+                phx-target={@myself}
+                phx-value-ref={entry.ref}
+                class="btn btn-sm btn-ghost"
+              >Zrušit upload</button>
+            </div>
+            <p :for={_error <- upload_errors(@uploads.mail_attachments)} class="text-error text-sm">
+              Vyberte nejvýše 20 souborů do 15 MB.
+            </p>
+          </div>
           <details class="my-3">
             <summary class="text-sm cursor-pointer">Náhled zprávy</summary>
             <CozyCheckoutWeb.MailRichText.content
@@ -704,7 +850,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               name="intent"
               value="send"
               class="btn btn-sm btn-primary"
-              disabled={is_nil(@from_address) or @conflict}
+              disabled={is_nil(@from_address) or @conflict or @uploads.mail_attachments.entries != []}
             >Odeslat</button>
             <button type="submit" name="intent" value="save" class="btn btn-sm mail-action">Uložit koncept</button>
             <span :if={@saved} data-draft-saved role="status" class="text-xs text-primary-400">Uloženo</span>

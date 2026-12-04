@@ -55,6 +55,7 @@ defmodule CozyCheckoutWeb.Router do
     get "/incoming-documents/:id/original", IncomingDocumentController, :show
     get "/incoming-documents/:id/draft.xml", IncomingDocumentController, :xml
     get "/billing/documents/:id/pdf", BillingDocumentController, :show
+    get "/correspondence/attachments/:id", MailAttachmentController, :show
     get "/kitchen-costs/imports/:id/original", KitchenPriceImportController, :show
 
     import Phoenix.LiveDashboard.Router

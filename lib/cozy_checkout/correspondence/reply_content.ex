@@ -5,7 +5,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
   def missing_subject?(value),
     do: Regex.match?(~r/\A(?:(?:re|fw|fwd)\s*:\s*)*\z/iu, String.trim(value || ""))
 
-  def build(draft, attrs, source, from) do
+  def build(draft, attrs, source, from, files \\ [], now \\ DateTime.utc_now()) do
     cs = Draft.changeset(draft, attrs)
     data = Ecto.Changeset.apply_changes(cs)
     to = addresses(data.to)
@@ -46,8 +46,25 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
         {:error, :missing_values}
 
       true ->
-        now = DateTime.utc_now()
-        id = Ecto.UUID.generate()
+        id =
+          if files == [] do
+            Ecto.UUID.generate()
+          else
+            digest =
+              :crypto.hash(
+                :sha256,
+                :erlang.term_to_binary(
+                  {draft.id, draft.lock_version, from, to, cc, data.subject, body, html_body,
+                   Enum.map(files, &{&1.filename, &1.sha256}),
+                   source && {source.id, source.normalized_message_id, source.reference_ids}}
+                )
+              )
+
+            <<uuid::binary-size(16), _::binary>> = digest
+            {:ok, id} = Ecto.UUID.load(uuid)
+            id
+          end
+
         domain = String.split(from, "@") |> List.last()
         message_id = "<#{id}@#{domain}>"
         parent = valid_id(source && source.normalized_message_id)
@@ -80,7 +97,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
             do: headers,
             else: headers ++ [{"References", Enum.map_join(references, " ", &"<#{&1}>")}]
 
-        with {:ok, raw} <- encode(headers, body, html_body),
+        with {:ok, raw} <- encode(headers, body, html_body, files, id),
              {:ok, decoded} <- MIME.decode(raw, "outgoing", now) do
           {:ok,
            %{
@@ -92,6 +109,8 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
              body: body,
              html_body: html_body,
              raw: raw,
+             has_attachments: files != [],
+             decoded_metadata: metadata(decoded),
              message_id_header: message_id,
              content_fingerprint: decoded.content_fingerprint,
              inserted_at: now,
@@ -103,7 +122,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
     end
   end
 
-  defp encode(headers, body, html_body) do
+  defp encode(headers, body, html_body, files, id) do
     html =
       "<!doctype html><html><body style='font-family: sans-serif; line-height: 1.5'>" <>
         html_body <> "</body></html>"
@@ -117,9 +136,78 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
        %{}, html}
     ]
 
-    {:ok, :mimemail.encode({"multipart", "alternative", headers, %{}, parts})}
+    alternative =
+      {"multipart", "alternative", if(files == [], do: headers, else: []),
+       %{content_type_params: [{"boundary", "cozy-alt-" <> id}]}, parts}
+
+    tree =
+      if files == [] do
+        alternative
+      else
+        attachments =
+          Enum.map(files, fn file ->
+            name = CozyCheckout.Correspondence.AttachmentMIME.filename(file.filename)
+
+            {"application", "octet-stream",
+             [
+               {"Content-Type", "application/octet-stream"},
+               {"Content-Transfer-Encoding", "base64"},
+               {"Content-Disposition",
+                "attachment; filename*=UTF-8''" <> URI.encode(name, &URI.char_unreserved?/1)}
+             ], %{}, file.bytes}
+          end)
+
+        {"multipart", "mixed", headers,
+         %{content_type_params: [{"boundary", "cozy-mixed-" <> id}]}, [alternative | attachments]}
+      end
+
+    {:ok, :mimemail.encode(tree)}
   rescue
     _ -> {:error, :invalid_recipients}
+  end
+
+  # Only validated inert fields cross the persistence boundary. No raw or part bytes.
+  def metadata(decoded) do
+    Map.take(decoded, [
+      :direction,
+      :sent_at,
+      :sender,
+      :recipients,
+      :reply_to,
+      :to_recipients,
+      :cc_recipients,
+      :subject,
+      :text_body,
+      :encoding_repaired,
+      :has_attachments,
+      :message_id_header,
+      :content_fingerprint,
+      :normalized_message_id,
+      :in_reply_to,
+      :reference_ids,
+      :thread_headers_loaded
+    ])
+  end
+
+  def restore_metadata(metadata) do
+    # Use a fixed allowlist; never create atoms from stored JSON.
+    fields =
+      ~w(direction sent_at sender recipients reply_to to_recipients cc_recipients subject text_body encoding_repaired has_attachments message_id_header content_fingerprint normalized_message_id in_reply_to reference_ids thread_headers_loaded)a
+
+    attrs =
+      Map.new(fields, fn key -> {key, Map.get(metadata, Atom.to_string(key), metadata[key])} end)
+
+    date =
+      case attrs.sent_at do
+        %DateTime{} = value ->
+          value
+
+        value ->
+          {:ok, date, _} = DateTime.from_iso8601(value)
+          date
+      end
+
+    Map.put(attrs, :sent_at, date)
   end
 
   defp addresses(value),

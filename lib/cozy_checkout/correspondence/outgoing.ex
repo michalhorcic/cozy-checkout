@@ -17,6 +17,9 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     field :subject, :string
     field :html_body, :string
     field :body, :string
+    belongs_to :imap_object, CozyCheckout.Correspondence.IMAPObject
+    field :has_attachments, :boolean, default: false
+    field :decoded_metadata, :map
     field :raw, :string
     field :message_id_header, :string
     field :content_fingerprint, :string
@@ -41,5 +44,25 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     field :sent_copy_uid, :integer
     field :copy_seen_at, :utc_datetime_usec
     timestamps(type: :utc_datetime_usec)
+  end
+
+  # The single application persistence boundary: raw is restricted to attachment-free MIME.
+  def persistence_changeset(outgoing) do
+    cs = Ecto.Changeset.change(outgoing)
+
+    cs =
+      if is_binary(outgoing.raw) do
+        case CozyCheckout.Correspondence.AttachmentMIME.manifest(outgoing.raw) do
+          {:ok, []} -> cs
+          _ -> Ecto.Changeset.add_error(cs, :raw, "attachment payload cannot be persisted")
+        end
+      else
+        cs
+      end
+
+    cs
+    |> Ecto.Changeset.check_constraint(:raw, name: :attachment_raw_forbidden)
+    |> Ecto.Changeset.check_constraint(:raw, name: :outbox_source_required)
+    |> Ecto.Changeset.check_constraint(:raw, name: :outbox_raw_text_only)
   end
 end

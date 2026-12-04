@@ -7,6 +7,15 @@ defmodule CozyCheckout.Workers.ReplySendWorker do
 
   @impl Oban.Worker
   def perform(%Oban.Job{args: %{"outbox_id" => id, "attempt" => attempt}}) do
+    with {:ok, raw} when is_binary(raw) <- Outbox.prepare_delivery(id, attempt) do
+      deliver(id, attempt, raw)
+    else
+      {:ok, :skip} -> :ok
+      _ -> {:error, :reply_source_unavailable}
+    end
+  end
+
+  defp deliver(id, attempt, raw) do
     case Outbox.claim(id, attempt) do
       {:ok, :skip} ->
         :ok
@@ -14,7 +23,7 @@ defmodule CozyCheckout.Workers.ReplySendWorker do
       {:ok, {outgoing, config}} ->
         result =
           try do
-            ReplyConfig.adapter().deliver(outgoing, config)
+            ReplyConfig.adapter().deliver(%{outgoing | raw: raw}, config)
           rescue
             _ -> {:unknown, "transport_exception"}
           catch

@@ -303,7 +303,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     assert Repo.aggregate(Message, :count) == 1
     assert Repo.aggregate(Occurrence, :count) == 3
-    assert_received {:batch, 0, ~D[2026-01-01], 20, 2_000_000}
+    assert_received {:batch, 0, ~D[2026-01-01], 1, 23_000_000}
     batch([entry(2, "Jiný obsah stejného Message-ID")], 2)
     assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
     assert Repo.aggregate(Message, :count) == 2
@@ -449,7 +449,7 @@ defmodule CozyCheckout.CorrespondenceSyncTest do
 
     batch([], 1)
     assert {:ok, :done} = Sync.run(Keyword.put(opts, :since, ~D[2025-01-01]), "INBOX", "incoming")
-    assert_received {:batch, 0, ~D[2025-01-01], 20, 2_000_000}
+    assert_received {:batch, 0, ~D[2025-01-01], 1, 23_000_000}
   end
 
   test "progress combines job activity, counts and failures with a fixed query budget", %{

@@ -20,6 +20,44 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
+  # Explicit, keyset-paginated backfill. Scheduling is batched, not one SQL read per error.
+  def enqueue_large_message_backfill(after_id \\ nil) do
+    with {:ok, opts} <- Config.get() do
+      folders = Enum.map(Config.folders(opts), &elem(&1, 0))
+
+      query =
+        from o in Occurrence,
+          join: box in Mailbox,
+          on: box.id == o.mailbox_id,
+          where:
+            o.error == "message_too_large" and not o.error_hidden and
+              box.account == ^opts[:account] and box.folder in ^folders,
+          order_by: o.id,
+          limit: 100,
+          select: %{id: o.id, folder: box.folder}
+
+      query = if after_id, do: where(query, [o], o.id > ^after_id), else: query
+      candidates = Repo.all(query)
+
+      jobs =
+        Enum.map(candidates, fn candidate ->
+          CozyCheckout.Workers.MailboxSyncWorker.new(%{
+            account: opts[:account],
+            folder: candidate.folder,
+            retry_id: candidate.id
+          })
+        end)
+
+      Oban.insert_all(jobs)
+
+      {:ok,
+       %{
+         scheduled: length(candidates),
+         next_after_id: if(length(candidates) == 100, do: List.last(candidates).id)
+       }}
+    end
+  end
+
   def enqueue_header_backfill do
     case Config.get() do
       {:ok, opts} ->
@@ -132,7 +170,7 @@ defmodule CozyCheckout.Correspondence.Sync do
              opts[:batch_size],
              opts[:max_bytes]
            ) do
-      persist_entries!(batch.entries, mailbox, client.uid_validity, direction)
+      persist_entries!(batch.entries, mailbox, client.uid_validity, direction, opts)
 
       mailbox
       |> Ecto.Changeset.change(
@@ -153,10 +191,10 @@ defmodule CozyCheckout.Correspondence.Sync do
     end
   end
 
-  defp persist_entry!(entry, mailbox, validity, direction),
-    do: persist_entries!([entry], mailbox, validity, direction)
+  defp persist_entry!(entry, mailbox, validity, direction, opts),
+    do: persist_entries!([entry], mailbox, validity, direction, opts)
 
-  defp persist_entries!(entries, mailbox, validity, direction) do
+  defp persist_entries!(entries, mailbox, validity, direction, opts) do
     CozyCheckout.Correspondence.Threading.lock!()
 
     decoded =
@@ -174,11 +212,11 @@ defmodule CozyCheckout.Correspondence.Sync do
     deleted = CozyCheckout.Correspondence.Deletions.suppressed(fingerprints)
 
     Enum.each(decoded, fn {entry, result} ->
-      persist_decoded_entry!(entry, result, deleted, mailbox, validity)
+      persist_decoded_entry!(entry, result, deleted, mailbox, validity, opts)
     end)
   end
 
-  defp persist_decoded_entry!(%{uid: uid} = entry, decoded, deleted, mailbox, validity) do
+  defp persist_decoded_entry!(%{uid: uid} = entry, decoded, deleted, mailbox, validity, opts) do
     previous = Repo.get_by(Occurrence, mailbox_id: mailbox.id, uid_validity: validity, uid: uid)
     occurrence = previous || %Occurrence{mailbox_id: mailbox.id, uid_validity: validity, uid: uid}
 
@@ -230,7 +268,19 @@ defmodule CozyCheckout.Correspondence.Sync do
             do: Map.put(attrs, :error_hidden, false),
             else: attrs
 
-        occurrence |> Ecto.Changeset.change(attrs) |> Repo.insert_or_update!(log: false)
+        saved = occurrence |> Ecto.Changeset.change(attrs) |> Repo.insert_or_update!(log: false)
+
+        case decoded do
+          {:ok, manifest_attrs} when not is_nil(saved.message_id) ->
+            CozyCheckout.Correspondence.Attachments.persist_manifest!(
+              saved,
+              manifest_attrs.attachments,
+              CozyCheckout.Correspondence.ManagedObjects.identity(opts)
+            )
+
+          _ ->
+            :ok
+        end
       end
     end
 
@@ -373,7 +423,7 @@ defmodule CozyCheckout.Correspondence.Sync do
       {:error, :uid_validity_changed}
     else
       with {:ok, entry} <- Config.adapter().fetch(client, occurrence.uid, opts[:max_bytes]) do
-        persist_entry!(entry, mailbox, client.uid_validity, direction)
+        persist_entry!(entry, mailbox, client.uid_validity, direction, opts)
         {:ok, :done}
       end
     end

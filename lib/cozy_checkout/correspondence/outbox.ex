@@ -19,6 +19,118 @@ defmodule CozyCheckout.Correspondence.Outbox do
   alias CozyCheckout.Workers.ReplySendWorker
 
   def enqueue(%Draft{} = expected, scope, attrs) do
+    current = Repo.get(Draft, expected.id)
+    existing = Repo.get_by(Outgoing, draft_id: expected.id)
+
+    cond do
+      is_nil(current) or not Drafts.accessible?(current, scope) ->
+        {:error, :unavailable}
+
+      existing ->
+        {:ok, existing}
+
+      current.lock_version != expected.lock_version ->
+        {:error, :stale_draft}
+
+      CozyCheckout.Correspondence.Attachments.list_draft(expected.id) == [] ->
+        enqueue_text(expected, scope, attrs)
+
+      true ->
+        enqueue_attachments(expected, scope, attrs)
+    end
+  end
+
+  defp enqueue_attachments(expected, scope, attrs) do
+    alias CozyCheckout.Correspondence.{Attachments, AttachmentMIME, ManagedObjects, IMAPObject}
+    # All IMAP work happens before acquiring any database transaction/graph lock.
+    source = if expected.message_id, do: Repo.one(Drafts.source_query(expected.message_id, scope))
+
+    with true <- Drafts.accessible?(expected, scope),
+         {:ok, config} <- configured(),
+         {:ok, opts} <- ManagedObjects.config(),
+         true <- config[:account] == opts[:account],
+         attachments <- Attachments.list_draft(expected.id),
+         true <-
+           length(attachments) <= AttachmentMIME.max_count() and
+             Enum.sum(Enum.map(attachments, & &1.size)) <= AttachmentMIME.max_bytes(),
+         {:ok, files} <- read_files(attachments),
+         {:ok, content} <- build_snapshot(expected, attrs, source, config[:from], files),
+         {:ok, object} <- ManagedObjects.store(content.raw, "outgoing") do
+      Repo.transact(fn ->
+        Threading.lock!()
+        lock_source(expected.message_id)
+        draft = Repo.one(from d in Draft, where: d.id == ^expected.id, lock: "FOR UPDATE")
+        object = Repo.one!(from o in IMAPObject, where: o.id == ^object.id, lock: "FOR UPDATE")
+        existing = Repo.get_by(Outgoing, draft_id: expected.id)
+
+        cond do
+          is_nil(draft) or not Drafts.accessible?(draft, scope) ->
+            {:error, :unavailable}
+
+          existing ->
+            {:ok, existing}
+
+          object.state != "ready" ->
+            {:error, :attachment_unavailable}
+
+          draft.lock_version != expected.lock_version ->
+            {:error, :stale_draft}
+
+          true ->
+            with {:ok, _} <-
+                   draft
+                   |> Draft.changeset(attrs)
+                   |> Ecto.Changeset.optimistic_lock(:lock_version)
+                   |> Repo.update() do
+              ManagedObjects.retain!(object)
+
+              insert_outgoing!(
+                draft,
+                source,
+                config,
+                Map.merge(content, %{raw: nil, imap_object_id: object.id})
+              )
+            end
+        end
+      end)
+    else
+      false -> {:error, :attachment_limit}
+      error -> error
+    end
+  end
+
+  defp build_snapshot(draft, attrs, source, from, files) do
+    with {:ok, content} <- ReplyContent.build(draft, attrs, source, from, files) do
+      # An interrupted preparation keeps its original Date and deterministic boundaries.
+      case Repo.get_by(CozyCheckout.Correspondence.IMAPObject,
+             message_id_header: content.message_id_header
+           ) do
+        nil -> {:ok, content}
+        object -> ReplyContent.build(draft, attrs, source, from, files, object.mime_date)
+      end
+    end
+  end
+
+  defp read_files(attachments) do
+    Enum.reduce_while(attachments, {:ok, []}, fn attachment, {:ok, acc} ->
+      case CozyCheckout.Correspondence.Attachments.read(attachment) do
+        {:ok, bytes} ->
+          if byte_size(bytes) == attachment.size and
+               CozyCheckout.Correspondence.AttachmentMIME.hash(bytes) == attachment.sha256,
+             do:
+               {:cont,
+                {:ok,
+                 acc ++
+                   [%{filename: attachment.filename, sha256: attachment.sha256, bytes: bytes}]}},
+             else: {:halt, {:error, :attachment_unavailable}}
+
+        _ ->
+          {:halt, {:error, :attachment_unavailable}}
+      end
+    end)
+  end
+
+  defp enqueue_text(%Draft{} = expected, scope, attrs) do
     Repo.transact(fn ->
       Threading.lock!()
       lock_source(expected.message_id)
@@ -46,35 +158,38 @@ defmodule CozyCheckout.Correspondence.Outbox do
            |> Draft.changeset(attrs)
            |> Ecto.Changeset.optimistic_lock(:lock_version)
            |> Repo.update() do
-      booking_id =
-        if source,
-          do:
-            Repo.one(
-              from a in Assignment, where: a.message_id == ^source.id, select: a.booking_id
-            ),
-          else: draft.booking_id
-
-      outgoing =
-        struct!(
-          Outgoing,
-          Map.merge(Map.merge(content, SentCopies.attributes()), %{
-            draft_id: draft.id,
-            source_message_id: source && source.id,
-            booking_id: booking_id,
-            account: config[:account]
-          })
-        )
-        |> Repo.insert!(log: false)
-
-      %{outbox_id: outgoing.id, attempt: outgoing.attempt}
-      |> ReplySendWorker.new()
-      |> Oban.insert!()
-
-      {:ok, outgoing}
+      insert_outgoing!(draft, source, config, content)
     else
       :disabled -> {:error, :not_configured}
       error -> error
     end
+  end
+
+  defp insert_outgoing!(draft, source, config, content) do
+    booking_id =
+      if source,
+        do:
+          Repo.one(from a in Assignment, where: a.message_id == ^source.id, select: a.booking_id),
+        else: draft.booking_id
+
+    outgoing =
+      struct!(
+        Outgoing,
+        Map.merge(Map.merge(content, SentCopies.attributes()), %{
+          draft_id: draft.id,
+          source_message_id: source && source.id,
+          booking_id: booking_id,
+          account: config[:account]
+        })
+      )
+      |> Outgoing.persistence_changeset()
+      |> Repo.insert!(log: false)
+
+    %{outbox_id: outgoing.id, attempt: outgoing.attempt}
+    |> ReplySendWorker.new()
+    |> Oban.insert!()
+
+    {:ok, outgoing}
   end
 
   defp configured do
@@ -257,6 +372,37 @@ defmodule CozyCheckout.Correspondence.Outbox do
     |> SentCopies.schedule_after_accept()
   end
 
+  def load_raw(%Outgoing{imap_object_id: nil, raw: raw}) when is_binary(raw), do: {:ok, raw}
+
+  def load_raw(%Outgoing{imap_object_id: id}),
+    do:
+      CozyCheckout.Correspondence.ManagedObjects.read(
+        Repo.get(CozyCheckout.Correspondence.IMAPObject, id)
+      )
+
+  def prepare_delivery(id, attempt) do
+    case Repo.get(Outgoing, id) do
+      %Outgoing{state: "queued", attempt: ^attempt} = outgoing ->
+        case load_raw(outgoing) do
+          {:ok, raw} ->
+            {:ok, raw}
+
+          _ ->
+            Repo.update_all(
+              from(o in Outgoing,
+                where: o.id == ^id and o.state == "queued" and o.attempt == ^attempt
+              ),
+              set: [error_category: "attachment_unavailable", updated_at: DateTime.utc_now()]
+            )
+
+            {:error, :attachment_unavailable}
+        end
+
+      _ ->
+        {:ok, :skip}
+    end
+  end
+
   # Claim is committed before SMTP. A second worker, a rescued job or a restart
   # can never take the network path while this row is already sending/terminal.
   def claim(id, attempt) do
@@ -269,7 +415,11 @@ defmodule CozyCheckout.Correspondence.Outbox do
             if same_identity?(outgoing, config) do
               outgoing =
                 outgoing
-                |> Ecto.Changeset.change(state: "sending", started_at: DateTime.utc_now())
+                |> Ecto.Changeset.change(
+                  state: "sending",
+                  started_at: DateTime.utc_now(),
+                  error_category: nil
+                )
                 |> Repo.update!()
 
               {:ok, {outgoing, config}}
@@ -334,8 +484,20 @@ defmodule CozyCheckout.Correspondence.Outbox do
   end
 
   defp materialize!(outgoing) do
-    {:ok, attrs} = MIME.decode(outgoing.raw, "outgoing", outgoing.inserted_at)
-    CozyCheckout.Correspondence.Sync.persist_message!(attrs, :local_reply)
+    attrs =
+      if outgoing.imap_object_id do
+        ReplyContent.restore_metadata(outgoing.decoded_metadata)
+      else
+        {:ok, attrs} = MIME.decode(outgoing.raw, "outgoing", outgoing.inserted_at)
+        attrs
+      end
+
+    message_id = CozyCheckout.Correspondence.Sync.persist_message!(attrs, :local_reply)
+
+    if outgoing.imap_object_id,
+      do:
+        CozyCheckout.Correspondence.Attachments.materialize!(message_id, outgoing.imap_object_id)
+
     Repo.get!(Outgoing, outgoing.id)
   end
 
@@ -442,6 +604,9 @@ defmodule CozyCheckout.Correspondence.Outbox do
   def label("failed"), do: "Neodesláno"
   def label("unknown"), do: "Nejasný výsledek"
   def label(_), do: "Koncept"
+
+  def error_label("attachment_unavailable"),
+    do: "IMAP zdroj příloh není dostupný. Zpráva čeká; SMTP dosud nebylo spuštěno."
 
   def error_label("not_configured"), do: "SMTP není nakonfigurované."
   def error_label("identity_changed"), do: "Změnila se identita odesílatele."

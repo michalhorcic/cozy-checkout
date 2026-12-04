@@ -156,6 +156,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
   defp activity_label(:not_started), do: "Čeká na první import"
   defp activity_label(_), do: "Čeká na další běh"
 
+  defp error_label("attachment_limit"),
+    do: "Přílohy překračují součet 15 MB nebo počet 20 souborů"
+
+  defp error_label("text_limit"), do: "Text zprávy přesahuje 500 000 bajtů"
+  defp error_label("mime_structure_limit"), do: "Zpráva má příliš složitou MIME strukturu"
+  defp error_label("mime_headers_limit"), do: "MIME hlavičky přesahují povolenou velikost"
   defp error_label("message_too_large"), do: "Zpráva přesahuje limit velikosti"
   defp error_label("message_unavailable"), do: "Zpráva už není dostupná ve složce"
   defp error_label("unsupported_charset"), do: "Nepodporovaná znaková sada"

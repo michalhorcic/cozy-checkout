@@ -55,7 +55,7 @@ samostatné nastavení v další etapě a bude se vyhodnocovat vůči datu zprá
 5. Otevřete příchozí zprávu i odpověď, přiřaďte je k testovací rezervaci a zkuste
    zprávu přesunout i odpojit. Další import nesmí ruční rozhodnutí přepsat.
 
-Každá dávka načte nejvýše 20 zpráv do 2 MB za zprávu a prohledá nejvýše 20 oken po 500 UID.
+Každá dávka načte nejvýše jednu zprávu do 23 MB raw MIME a prohledá nejvýše 20 oken po 500 UID.
 Nejde o počet po sobě jdoucích zpráv: UID mohou mít mezery. Po úspěšném uložení
 se pokračuje další dávkou; celá úloha má limit 2 minuty a nejvýše 5 pokusů, další
 pravidelný běh může navázat i po vyčerpání pokusů. Počáteční import se tedy může
@@ -86,7 +86,7 @@ výskyt; u kopie ve druhé složce se existující směr nepřepisuje.
 Preferuje se text/plain, HTML se převádí na escapovaný prostý text bez stahování
 obrázků nebo odkazů. Podporované znakové sady: UTF-8/ASCII, ISO-8859-1/2 a
 Windows-1250/1252 (také aliasy CP1250/1252, x-cp1250/1252 a latin1/latin2). Přílohy se zpracují pro identitu zprávy, ale jejich obsah ani
-originál RFC822 se do databáze neukládá. V UI je pouze informace o existenci příloh.
+originál RFC822 se do databáze neukládá. V otevřené zprávě lze přílohy stáhnout; limity a provozní podmínky jsou níže.
 Nepodporovaná znaková sada se eviduje jako `unsupported_charset`, neplatný text
 s chybnými UTF-8 bajty se po striktním pokusu načte náhradním postupem,
 chybějící/poškozené základní údaje se evidují jako `invalid_headers`
@@ -137,8 +137,7 @@ rozběhnutou úlohu lze zrušit v existujícím Oban dashboardu. Uložená kores
 zůstane dostupná jen za admin PINem. Mazání a retenční politiku lokálních kopií
 stanovte před produkčním pilotem, včetně přístupu k zálohám.
 
-Zatím není automatické párování, OpenAI, stahování příloh, odesílání odpovědí,
-OAuth ani podpora více účtů v jednom běhu. Produkční schránka nebyla při vývoji
+OAuth ani podpora více účtů v jednom běhu nejsou implementované. Produkční schránka nebyla při vývoji
 použita. Testy používají izolovaný adaptér a skriptovaný TLS transport; ověřují
 čtecí příkazy a nastavení ověření TLS, nikoli skutečné spojení s poskytovatelem.
 Před produkčním zapnutím je nutný pilot na izolované skutečné IMAP schránce.
@@ -146,7 +145,7 @@ Před produkčním zapnutím je nutný pilot na izolované skutečné IMAP schr�
 
 Při nulovém počtu bez chyb může import zatím procházet staré či prázdné rozsahy
 UID před první zprávou vyhovující datu. Prázdné rozsahy přeskakuje až po 20 oknech
-za běh; po nalezení shod načítá maximálně 20 zpráv jako dříve. Podrobnosti průchodu
+za běh; po nalezení shod načítá jednu zprávu v dávce. Podrobnosti průchodu
 ukazují poslední prohledané UID a log úspěšné dávky obsahuje `found`, `cursor` a
 `more` přímo v textu. Pokud se kurzor a čas dávky mění, import postupuje, i když
 zatím nebyla uložena žádná zpráva. Pokud rostou chyby, je nutné řešit jejich
@@ -686,7 +685,7 @@ odeslaného místního záznamu. Zůstává součástí jednoho dotazu na histor
 
 APPEND nemá standardní idempotency key ani společnou transakci s místní DB.
 Před každým zápisem proto proběhne UID SEARCH podle Message-ID a BODY.PEEK
-nejvýše 20 kandidátů, s limitem 2 MB. Přesná kopie se použije bez zápisu; konfliktní,
+nejvýše 20 kandidátů jednotlivě, s limitem 23 MB raw MIME. Přesná kopie se použije bez zápisu; konfliktní,
 nečitelný nebo příliš početný výsledek zápis zablokuje. Hledání nepovažuje substring
 hlavičky ani shodné ID s jiným obsahem za ověřenou shodu. Dva workery nemohou
 současně převzít stejný pokus. Před APPEND se uloží možnost vzdáleného zápisu;
@@ -738,7 +737,7 @@ jeden společný samostatný koncept; každá rezervace má svůj vlastní. Zav�
 koncept zachovají, **Zahodit** jej odstraní. Po ukončeném pokusu lze otevřít další
 nový e-mail, historie předchozích pokusů zůstane zachovaná.
 
-Nový e-mail podporuje Komu, Kopii, předmět, prostý text a podpis; bez příloh a skryté
+Nový e-mail podporuje Komu, Kopii, předmět, prostý text, podpis a přílohy (viz níže); bez skryté
 kopie. Nemá zdrojovou zprávu ani odpovědní hlavičky In-Reply-To/References. Používá
 stávající SMTP outbox, kontrolu souběhu, neměnnou MIME verzi, řešení nejasného
 výsledku a IMAP kopii v Odeslané poště. Odeslání vyžaduje stejné výslovné kliknutí na **Odeslat** jako odpověď, bez dalšího dialogu. PIN ochrana i nastavení SMTP zůstávají stejné.
@@ -1024,7 +1023,7 @@ před parsováním se navíc kontroluje 400 000 / 32 000 bytů HTML, poté hloub
 
 Fronta zmrazí text, HTML a celé `multipart/alternative` MIME (nejprve UTF-8
 `text/plain`, potom `text/html`). SMTP, retry a IMAP APPEND nadále používají
-přesně stejné uložené `raw`. HTML historie a čtečky pochází jen z tohoto snapshotu,
+přesně stejné MIME: textové zprávy z uloženého `raw`, zprávy s přílohami z ověřeného IMAP snapshotu. HTML historie a čtečky pochází jen z tohoto snapshotu,
 lokálně nebo při importu ověřeném zároveň Message-ID a obsahovým otiskem.
 Samotná shoda textu ani Message-ID nestačí. Importní algoritmus otisků se nemění.
 Příchozí a externě odeslané zprávy se dál zobrazují jako escapovaný prostý text.
@@ -1057,3 +1056,118 @@ se obnoví i dosud neuložené offline úpravy. Identita není zdrojem oprávně
 UUID a scope se kontrolují a koncept znovu ověřuje dostupnost zdroje. Při změně
 konceptu v jiném okně dál platí kontrola verze a zákaz odeslání při konfliktu.
 Obsah zprávy se neukládá do URL ani browser storage.
+
+
+## Přílohy pouze na IMAPu (04.12. 2026)
+
+Příchozí zprávy i importované odeslané zprávy mají v otevřené čtečce seznam příloh
+s názvy a velikostmi. **Stáhnout** stáhne soubor, nikdy neotevírá náhled. Inline
+obrázky a přiložené `.eml` se nabízejí stejně. Endpoint je pouze za admin PINem,
+kontroluje scope zprávy/konceptu a vrací `attachment`, `application/octet-stream`,
+`no-store`, `nosniff` a bezpečný název. Obsah HTML/SVG ani vzdálené odkazy nenačítá.
+
+Databáze uchovává jen metadata (včetně velikosti, SHA-256 a MIME cesty konkrétního
+výskytu). Obsah příloh není v `raw`, JSON, jobs ani trvalé lokální cache. Původní
+textová a HTML těla zpráv/konceptů zůstávají v DB. Import krátce používá omezenou
+RAM pro původní přesný kanonický fingerprint; různé přílohy se stejným Message-ID
+se neslučují. Samotné Message-ID není ověření downloadu ani odeslané kopie.
+
+Limity: **15 000 000 dekódovaných bajtů celkem**, nejvýše 20 souborů, raw MIME
+23 000 000 B, text 500 000 B, MIME nejvýše 100 částí a 12 úrovní. Import načítá
+jednu zprávu v dávce. Jiné přílohy nelze kvůli limitu potichu vynechat; odmítne se
+celá zpráva/příprava. Server poskytovatele může mít nižší limit. Paměťový a časový
+profil je potřeba ověřit v izolovaném pilotu; parser má současně v RAM raw a
+pracovní dekódované reprezentace.
+
+Staré zprávy dostanou manifest při výslovném otevření (nikoli pro každý řádek
+seznamu). Před uložením se ověřuje původní fingerprint. Změna UIDVALIDITY ani
+změna účtu/endpointu neumožňuje použít původní UID. Pokud zdroj zmizí, download
+zkusí jiný už evidovaný ověřený výskyt; jinak oznámí nedostupnost. Smazání na
+mailserveru tedy může způsobit ztrátu přílohy. Funkce není archiv.
+
+Staré chyby `message_too_large` lze v release konzoli znovu zařadit:
+
+```elixir
+{:ok, page} = CozyCheckout.Correspondence.Sync.enqueue_large_message_backfill()
+# Pokud page.next_after_id není nil, pokračovat dalším explicitním během:
+CozyCheckout.Correspondence.Sync.enqueue_large_message_backfill(page.next_after_id)
+```
+
+Jde o keyset dávky nejvýše 100 výskytů; každý job zpracuje jednu zprávu. Pevné
+počáteční datum, potlačení smazaných zpráv a skryté/odmítnuté chyby zůstávají
+zachované. Pro jednotlivou chybu nadále funguje **Zkusit znovu**.
+
+### Zapnutí přikládání souborů
+
+1. Aplikovat migraci `20261204170000_add_mail_attachments.exs` před novým kódem.
+2. Vytvořit samostatnou složku na IMAP serveru a zadat její přesný serverový název
+   do `MAILBOX_ATTACHMENTS_FOLDER`. Musí být jiný než Inbox a Sent; aplikace ji
+   neimportuje, automaticky nevytváří a neprohledává jiné složky.
+3. Ověřit kvótu, limit velikosti na IMAP i SMTP, TLS a **UIDPLUS nebo IMAP4rev2**.
+   Zápis vyžaduje také read-write SELECT. Bez cíleného UID EXPUNGE se upload nepotvrdí.
+4. Teprve na izolovaném účtu nastavit `MAILBOX_ATTACHMENTS_ENABLED=true` (výchozí
+   `false`) a provést pilot: součet u 15 MB, reload/restart, dvě okna, odebrání,
+   přerušení APPEND, kvóta, SMTP/Sent a úklid. V této implementaci pilot neproběhl.
+   Rozsah automatického ověření zaznamenává [implementační plán](../plans/2026-12-04-prilohy-posty-na-imap.md);
+   výsledek nového CI ověří zadavatel.
+
+Editor soubory automaticky nahraje. Dočasný soubor LiveView existuje pouze při
+uploadu; po spotřebování při úspěchu/chybě nebo odpojení jej framework odstraní.
+**Přílohy uloženy na IMAPu** znamená ověřený zápis a připojení k verzi konceptu,
+nikoli jen dokončený přenos z prohlížeče. Reload obnoví DB odkazy. Při výpadku
+IMAPu se nový soubor nepotvrdí a musí se nahrát znovu; text konceptu zůstává.
+Po dobu uploadu nelze odeslat neúplnou sadu. Počet i součet kontroluje server
+před uploadem a znovu pod zámkem při připojení a potvrzení odeslání.
+
+### Outbox a zotavení
+
+Při **Odeslat** se před DB transakcí načtou a ověří přílohy a zapíše přesné,
+neměnné MIME do spravované složky. Rezervace má stabilní Message-ID, otisk,
+SHA-256, původní Date a manifest. Opakování stejné verze a obsahu použije tutéž
+identitu a MIME hranice. Po ověření snapshotu krátká transakce znovu zkontroluje
+verzi konceptu a atomicky vytvoří jediný outbox/job. Zastaralá příprava se neodešle.
+Nevyužitý IMAP objekt zůstane kandidátem úklidu po ochranné lhůtě.
+
+Outbox s přílohami má **raw = NULL** a odkaz na IMAP objekt. Textová/HTML metadata
+pro historii/materializaci pocházejí z allowlistu dekódovaného snapshotu. DB CHECK
+vyžaduje zdroj a blokuje přílohové MIME v legacy raw i při chybně uvedeném příznaku.
+Starší textové raw zůstává použitelné; není žádná migrace příloh do DB.
+
+Worker nejprve načte snapshot a ověří jeho SHA-256, účet, složku a UIDVALIDITY.
+Až potom provede dosavadní trvalý SMTP claim. Výpadek zdroje ponechá queued,
+zobrazí příčinu a umožní obnovení; nepovažuje se za nejasný výsledek SMTP.
+Po claimu zůstává ochrana proti dvojímu odeslání a stav unknown po přerušení.
+SMTP i pozdější kopie do Sent používají stejné bajty, bez skládání z konceptu.
+Chybějící příloha se nikdy nenahradí zprávou bez přílohy.
+
+Před APPEND se trvale zaznamená možnost vzdáleného zápisu. Nejasný výsledek
+nevede k automatickému opakování APPEND: reconciler nejprve hledá a ověřuje
+původní objekt. Nenalezené nejisté objekty se konzervativně ponechají. Pokud se
+objekt později najde, opakování stejného odeslání jej využije bez dalšího APPEND.
+Jednoznačné odmítnutí zápisu lze zopakovat. Změna konceptu znamená novou přípravu;
+původní nevyužitý objekt nikdy sám nevytvoří odesílací úlohu.
+
+### Bezpečný úklid a rollback
+
+Stávající minutový reconciler prověří nejvýše 5 nejistých objektů a 5 kandidátů
+úklidu na běh. Odebrané soubory, zahozené koncepty a ověřené orphan objekty čekají
+**7 dnů**. Živé koncepty neexpirují; queued/sending/unknown/failed a neověřená
+Sent kopie zdroj pinují. Snapshot accepted lze uvolnit až po importu přesné
+ověřené Sent kopie a převázání metadat downloadu na její výskyt.
+
+Úklid nejprve krátce zamkne DB objekt a označí jej deleting, přičemž znovu
+zkontroluje reference; takový objekt už nelze připojit ke konceptu/outboxu.
+Síťové mazání je mimo DB transakci. Kontroluje se nakonfigurovaný účet a složka,
+UIDVALIDITY a obsahový fingerprint; mazání používá pouze UID STORE + UID EXPUNGE.
+Opakování akceptuje již chybějící UID. Neexistuje globální EXPUNGE/CLOSE ani úklid
+Inbox/Sent. Nejasné objekty a chyby identity se automaticky nemažou.
+
+Sledujte kvótu mailserveru: živé a nevyřešené objekty zabírají místo bez časového
+omezení. Změna hesla stejného účtu je podporovaná, změna hostitele/portu/loginu
+nepřesměruje staré objekty na jinou schránku. Pokud se mění účet, nejprve vyřešte
+frontu a původní soubory zachovejte. Vypnutí `MAILBOX_ATTACHMENTS_ENABLED` zakáže
+nové uploady; zachová čtení existujících zdrojů a rozpracovanou frontu.
+
+Rollback na raw-only aplikaci není bezpečný s novými outbox záznamy. Vypnout
+nové uploady, vyřešit pending/unknown a ověřit Sent kopie, ponechat metadata
+migrace i serverové soubory. Obsah příloh se kvůli rollbacku do DB nepřevádí.
