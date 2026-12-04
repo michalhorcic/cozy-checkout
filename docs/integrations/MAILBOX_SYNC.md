@@ -1171,3 +1171,28 @@ nové uploady; zachová čtení existujících zdrojů a rozpracovanou frontu.
 Rollback na raw-only aplikaci není bezpečný s novými outbox záznamy. Vypnout
 nové uploady, vyřešit pending/unknown a ověřit Sent kopie, ponechat metadata
 migrace i serverové soubory. Obsah příloh se kvůli rollbacku do DB nepřevádí.
+
+
+### Když upload hlásí chybu i u malého souboru
+
+`MAILBOX_ATTACHMENTS_FOLDER=prilohy` může ukazovat na složku v kořeni účtu.
+Rozhoduje přesný serverový IMAP název, nikoli poloha nebo jen zobrazovaný název
+v eM Clientu. Po změně env musí aplikace běžet s novou konfigurací. Pro nové
+uploady musí být současně `MAILBOX_ATTACHMENTS_ENABLED=true`.
+
+Vznik zprávy od `attachment@cozy.invalid` v této složce potvrzuje, že proběhl zápis;
+sám ještě nepotvrzuje jeho ověření ani připojení ke konceptu. Chyba pak může být
+v následném vyhledání, kontrole přesných bajtů nebo místním potvrzení. Obecná
+hláška před touto opravou nerozlišovala tyto chyby od limitu velikosti.
+
+Nový upload skládá base64 do RFC 2045 řádků nejvýše 76 znaků a zakončí MIME pomocí
+CRLF ještě před výpočtem hashe a APPEND. Tím server nemusí dokončovat neukončený
+poslední řádek, což by změnilo přesné bajty a způsobilo odmítnutí ověření i u malého
+souboru. Existující neměnné objekty se zpětně nepřepisují; ověřování hashů,
+UIDVALIDITY a bezpečného úklidu zůstává stejné.
+
+UI rozlišuje chybějící složku, přihlášení/spojení, právo zápisu, UIDPLUS,
+odmítnutý APPEND, neověřený zápis a limit velikosti. V logu je pouze pevně
+vymezená kategorie, například `Attachment IMAP operation failed stage=store
+category=attachment_identity_changed`. Serverové odpovědi, hesla, názvy souborů,
+obsah MIME ani text výjimek se do této diagnostiky nedávají.

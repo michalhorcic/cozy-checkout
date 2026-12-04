@@ -354,3 +354,29 @@ Jde o cílenou reprodukci a regresi selhané funkce podle výjimky v AGENTS.md,
 ne o celou aplikační sadu. Finální formátování a kompilace se kontrolují před
 commitem. Celý CI job, browserové kroky a izolovaný IMAP/SMTP pilot se lokálně
 nespouštěly; nový výsledek CI ověří zadavatel. Bez nové migrace či konfigurace.
+
+
+### Oprava ověření uploadu a diagnostiky (04.12. 2026)
+
+Po nasazení uživatel potvrdil složku `prilohy` v kořeni účtu a vznik IMAP objektu
+po neúspěšném uploadu. To zužuje problém na ověření po APPEND nebo místní
+potvrzení; skutečné odpovědi jeho serveru nejsou z vývojového prostředí dostupné.
+
+Ve zdroji byl nalezen neukončený poslední řádek MIME a nezalomené base64 uploadu.
+Test s adaptérem doplňujícím chybějící CRLF reprodukoval selhání přesného hashe
+`attachment_identity_changed`. Nové uploady předem vytvářejí RFC 2045 řádky
+nejvýše 76 znaků a závěrečné CRLF přes existující encoder mail 0.5.2.
+Nesnižuje se ochrana hashů, nemění se již zmrazené objekty a APPEND se po nejasném
+výsledku neopakuje naslepo.
+
+Chybové kategorie se nyní přenášejí z IMAPu do UI a bezpečného logu; nejsou
+sloučené s překročením limitu. Rozlišuje se chybějící složka, práva, UIDPLUS,
+spojení, odmítnutý APPEND a neověřený obsah. Diagnostika nevypisuje serverové
+odpovědi, přihlašovací údaje, názvy příloh, MIME ani text výjimek.
+
+Lokálně prošlo **259 cílených testů** stejným příkazem poštovní regrese jako
+v předchozí opravě. Přidány scénáře doplnění CRLF serverem, read-only/missing
+folder, konkrétní UI chyba UIDPLUS a kontrola, že diagnostika neobsahuje citlivá
+data. Cílené testy sloužily k reprodukci a opravě nahlášeného problému.
+Výsledky nového GitHub CI ověří zadavatel; browserový ani skutečný IMAP/SMTP pilot
+neproběhl. Bez nové migrace či konfigurace; složku není potřeba přesouvat.

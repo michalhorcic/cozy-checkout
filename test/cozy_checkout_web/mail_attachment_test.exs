@@ -92,6 +92,30 @@ defmodule CozyCheckoutWeb.MailAttachmentTest do
     assert unavailable.resp_body =~ "Příloha již není"
   end
 
+  test "upload explains missing UIDPLUS instead of suggesting a size error", %{
+    conn: conn,
+    server: server
+  } do
+    Agent.update(server, &%{&1 | uidplus: false})
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("button[phx-click=compose]") |> render_click()
+
+    upload =
+      file_input(view, "#mail-conversations-compose-form", :mail_attachments, [
+        %{
+          name: "small.txt",
+          content: "small file",
+          type: "text/plain"
+        }
+      ])
+
+    render_upload(upload, "small.txt")
+    assert has_element?(view, "[role=alert]", "UIDPLUS")
+    refute has_element?(view, "[role=alert]", "15 MB")
+    {:ok, draft} = Drafts.open("new", :all)
+    assert Attachments.list_draft(draft.id) == []
+  end
+
   test "editor confirms IMAP upload, restores it after reopening and removes metadata", %{
     conn: conn
   } do

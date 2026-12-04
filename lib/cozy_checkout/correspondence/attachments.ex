@@ -248,9 +248,11 @@ defmodule CozyCheckout.Correspondence.Attachments do
   end
 
   def upload(%Draft{} = expected, scope, filename, bytes) when is_binary(bytes) do
-    with true <- ManagedObjects.enabled?(),
+    with true <- ManagedObjects.enabled?() || {:error, :attachments_not_configured},
          {:ok, opts} <- ManagedObjects.config(),
-         true <- Drafts.accessible?(expected, scope) and not Outbox.frozen?(expected.id),
+         true <-
+           (Drafts.accessible?(expected, scope) and not Outbox.frozen?(expected.id)) ||
+             {:error, :stale_draft},
          existing <- list_draft(expected.id),
          true <-
            length(existing) < AttachmentMIME.max_count() and
@@ -301,23 +303,28 @@ defmodule CozyCheckout.Correspondence.Attachments do
       end)
     else
       false -> {:error, :attachment_limit}
-      _ -> {:error, :attachment_store_failed}
+      {:error, _} = error -> error
+      _ -> ManagedObjects.report_failure(:upload, :attachment_store_failed)
     end
   rescue
-    _ -> {:error, :attachment_store_failed}
+    _ -> ManagedObjects.report_failure(:upload, :attachment_store_failed)
   catch
-    _, _ -> {:error, :attachment_store_failed}
+    _, _ -> ManagedObjects.report_failure(:upload, :attachment_store_failed)
   end
 
   defp upload_mime(filename, bytes) do
     id = Ecto.UUID.generate()
+    # Complete RFC 2045 lines before hashing/APPEND. Servers must not need to
+    # repair a bare final line, which would invalidate the exact-byte receipt.
+    encoded = Mail.Encoders.Base64.encode(bytes)
+    encoded = if String.ends_with?(encoded, "\r\n"), do: encoded, else: encoded <> "\r\n"
     # Filename is encoded as an RFC 2231 parameter, never interpolated into a header.
     raw =
       "From: attachment@cozy.invalid\r\nTo: attachment@cozy.invalid\r\nDate: " <>
         Calendar.strftime(DateTime.utc_now(), "%a, %d %b %Y %H:%M:%S +0000") <>
         "\r\nMessage-ID: <#{id}@cozy.invalid>\r\nMIME-Version: 1.0\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=UTF-8''" <>
         URI.encode(AttachmentMIME.filename(filename), &URI.char_unreserved?/1) <>
-        "\r\nContent-Transfer-Encoding: base64\r\n\r\n" <> Base.encode64(bytes)
+        "\r\nContent-Transfer-Encoding: base64\r\n\r\n" <> encoded
 
     {:ok, raw}
   end
@@ -342,6 +349,51 @@ defmodule CozyCheckout.Correspondence.Attachments do
       end
     end)
   end
+
+  @error_labels %{
+    attachments_not_configured:
+      "Přikládání souborů není zapnuté nebo chybí konfigurace spravované IMAP složky.",
+    attachment_limit: "Přílohy mohou mít dohromady nejvýše 15 MB a 20 souborů.",
+    imap_examine_failed:
+      "Spravovanou složku nelze otevřít. Ověřte její přesný IMAP název a přístup účtu.",
+    managed_folder_uidplus_required:
+      "IMAP server nepodporuje bezpečný cílený úklid (UIDPLUS/IMAP4rev2). Přílohy nelze ukládat.",
+    managed_folder_read_only:
+      "Spravovaná IMAP složka je pouze pro čtení. Účet potřebuje právo zápisu.",
+    managed_folder_select_failed:
+      "IMAP server odmítl otevřít spravovanou složku pro zápis. Ověřte práva účtu.",
+    managed_folder_unsupported: "IMAP server nepotvrdil bezpečný zápis do spravované složky.",
+    imap_login_failed: "IMAP odmítl přihlášení. Ověřte přihlašovací údaje účtu.",
+    imap_tls_failed: "Nepodařilo se ověřit zabezpečené spojení s IMAP serverem.",
+    sent_copy_append_rejected:
+      "IMAP server odmítl uložit přílohu. Ověřte práva zápisu, kvótu a limit serveru.",
+    attachment_verification_failed:
+      "Uložení přílohy na IMAPu se nepodařilo ověřit. Zápis se automaticky neopakuje; ověřte schránku a zkuste to později.",
+    attachment_identity_changed:
+      "Obsah nebo identita IMAP objektu se změnily. Příloha nebyla potvrzena jako uložená.",
+    uid_validity_changed:
+      "Změnila se generace spravované IMAP složky. Příloha nebyla potvrzena jako uložená.",
+    attachment_unavailable: "Zdroj přílohy na IMAPu není dostupný. Zkuste to později.",
+    attachment_store_failed:
+      "Přílohu se nepodařilo uložit v aplikaci. Správce najde bezpečnou kategorii chyby v logu."
+  }
+
+  def error_label(reason)
+      when reason in [
+             :imap_dns_failed,
+             :imap_connection_refused,
+             :imap_connect_timeout,
+             :imap_connect_failed,
+             :imap_greeting_failed,
+             :imap_open_failed,
+             :imap_command_failed,
+             :imap_io_failed,
+             :imap_invalid_mailbox
+           ],
+      do:
+        "IMAP spojení nebo odpověď serveru selhaly. Ověřte dostupnost serveru a zkuste to později."
+
+  def error_label(reason), do: @error_labels[reason]
 
   def retire!(id), do: retire_objects!([id])
 

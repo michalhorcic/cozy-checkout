@@ -146,6 +146,37 @@ defmodule CozyCheckout.CorrespondenceAttachmentsTest do
     refute_receive {:append, _, _}
   end
 
+  test "upload remains byte-identical on servers that complete the final MIME line", %{
+    draft: draft,
+    server: server
+  } do
+    mutate(server, %{append_final_crlf: true})
+    bytes = :binary.copy("abcd", 30)
+    assert {:ok, saved} = Attachments.upload(draft, :all, "small.bin", bytes)
+    assert_receive {:append, _, raw}
+    assert String.ends_with?(raw, "\r\n")
+    [_headers, encoded] = :binary.split(raw, "\r\n\r\n")
+    assert Enum.all?(String.split(encoded, "\r\n", trim: true), &(byte_size(&1) <= 76))
+    [attachment] = Attachments.list_draft(saved.id)
+    assert {:ok, _, ^bytes} = Attachments.download(attachment.id, :all)
+  end
+
+  test "safe diagnostics never log a remote response, credential or attachment bytes" do
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        assert {:error, :attachment_store_failed} =
+                 ManagedObjects.report_failure(
+                   :store,
+                   {:remote_error,
+                    "password=private-credential raw=PRIVATE_ATTACHMENT_SENTINEL_45281"}
+                 )
+      end)
+
+    assert log =~ "stage=store category=attachment_store_failed"
+    refute log =~ "private-credential"
+    refute log =~ "PRIVATE_ATTACHMENT_SENTINEL_45281"
+  end
+
   test "raw NULL outbox, metadata-only database, SMTP and Sent use identical frozen bytes", %{
     draft: draft
   } do
