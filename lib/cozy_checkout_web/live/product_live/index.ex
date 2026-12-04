@@ -347,6 +347,17 @@ defmodule CozyCheckoutWeb.ProductLive.Index do
             >PDF · 4 na A4</.link>
             <.link
               :if={MapSet.size(@selected) > 0}
+              href={~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), per_page: 6}}"}
+            >PDF · 6 na A4 na šířku</.link>
+            <.link
+              :if={MapSet.size(@selected) > 0}
+              href={
+                ~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), per_page: 6, format: "preview"}}"
+              }
+              target="_blank"
+            >Náhled · 6 na A4 na šířku</.link>
+            <.link
+              :if={MapSet.size(@selected) > 0}
               href={~p"/admin/product-cards?#{%{ids: Enum.join(@selected, ","), per_page: 2}}"}
             >PDF · 2 na A4</.link>
           </div>
