@@ -47,7 +47,9 @@ defmodule CozyCheckout.ProductImages.Cards do
     """
   end
 
-  def html(snapshots, per_page \\ 4) when per_page in [2, 4] do
+  def html(snapshots, per_page \\ 4) when per_page in [2, 4, 6] do
+    layout = layout(per_page)
+
     pages =
       snapshots
       |> Enum.chunk_every(per_page)
@@ -56,10 +58,8 @@ defmodule CozyCheckout.ProductImages.Cards do
           page
           |> Enum.with_index()
           |> Enum.map_join(fn {s, i} ->
-            {x, y} =
-              if per_page == 4,
-                do: {5 + rem(i, 2) * 100, 8.5 + div(i, 2) * 140},
-                else: {55, 8.5 + i * 140}
+            x = layout.left + rem(i, layout.columns) * layout.card_width
+            y = layout.top + div(i, layout.columns) * layout.card_height
 
             ~s(<div class="card" style="left:#{x}mm;top:#{y}mm">#{svg(s)}</div>)
           end)
@@ -69,7 +69,7 @@ defmodule CozyCheckout.ProductImages.Cards do
 
     """
     <!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Produktové kartičky</title>
-    <style>@page{size:A4 portrait;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.page{width:210mm;height:297mm;position:relative;break-after:page}.page:last-child{break-after:auto}@media print{.notice{display:none}}.card{position:absolute;width:100mm;height:140mm}.card svg{display:block;width:100mm;height:140mm}</style></head><body>#{pages}</body></html>
+    <style>@page{size:A4 #{layout.orientation};margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.page{width:#{layout.width}mm;height:#{layout.height}mm;position:relative;break-after:page}.page:last-child{break-after:auto}@media print{.notice{display:none}}.card{position:absolute;width:#{layout.card_width}mm;height:#{layout.card_height}mm}.card svg{display:block;width:100%;height:100%}</style></head><body>#{pages}</body></html>
     """
   end
 
@@ -95,18 +95,46 @@ defmodule CozyCheckout.ProductImages.Cards do
     :exit, _ -> {:error, "PDF překročilo časový limit. Zkuste menší výběr."}
   end
 
+  defp layout(6) do
+    %{
+      orientation: "landscape",
+      width: 297,
+      height: 210,
+      columns: 3,
+      card_width: 70,
+      card_height: 98,
+      left: 43.5,
+      top: 7
+    }
+  end
+
+  defp layout(per_page) do
+    %{
+      orientation: "portrait",
+      width: 210,
+      height: 297,
+      columns: div(per_page, 2),
+      card_width: 100,
+      card_height: 140,
+      left: if(per_page == 4, do: 5, else: 55),
+      top: 8.5
+    }
+  end
+
   defp crop_marks(per_page) do
-    xs = if per_page == 4, do: [5, 105, 205], else: [55, 155]
+    layout = layout(per_page)
+    xs = for i <- 0..layout.columns, do: layout.left + i * layout.card_width
+    ys = for i <- 0..2, do: layout.top + i * layout.card_height
 
     lines =
       Enum.map_join(xs, fn x ->
-        ~s(<path d="M#{x} 3v4 M#{x} 290v4"/>)
+        ~s(<path d="M#{x} 3v3 M#{x} #{layout.height - 6}v3"/>)
       end) <>
-        Enum.map_join([8.5, 148.5, 288.5], fn y ->
-          ~s(<path d="M1 #{y}h3 M206 #{y}h3"/>)
+        Enum.map_join(ys, fn y ->
+          ~s(<path d="M1 #{y}h3 M#{layout.width - 4} #{y}h3"/>)
         end)
 
-    ~s(<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" style="position:absolute;inset:0" fill="none" stroke="#788178" stroke-width="0.15">#{lines}</svg>)
+    ~s(<svg xmlns="http://www.w3.org/2000/svg" width="#{layout.width}mm" height="#{layout.height}mm" viewBox="0 0 #{layout.width} #{layout.height}" style="position:absolute;inset:0" fill="none" stroke="#788178" stroke-width="0.15">#{lines}</svg>)
   end
 
   # Bounded by physical space, never removes characters (including unbroken names).

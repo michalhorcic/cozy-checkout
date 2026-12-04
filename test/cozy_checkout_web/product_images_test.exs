@@ -154,6 +154,13 @@ defmodule CozyCheckoutWeb.ProductImagesTest do
     render_click(view, "select-image-product", %{"id" => ready.id})
     view |> element("#prepare-missing-images") |> render_click()
     assert has_element?(view, "#missing-image-confirmation", "požadavku: 1")
+    assert has_element?(view, "a[href*='per_page=6']", "PDF · 6 na A4 na šířku")
+
+    preview =
+      get(ctx.admin, "/admin/product-cards?ids=#{ctx.product.id}&per_page=6&format=preview")
+
+    assert response(preview, 200) =~ "@page{size:A4 landscape;margin:0}"
+    assert response(preview, 200) =~ "width:70mm;height:98mm"
     render_click(view, "confirm-missing-images")
     assert ProductImages.status(ctx.product.id).state == "queued"
     assert ProductImages.status(ready.id) == nil

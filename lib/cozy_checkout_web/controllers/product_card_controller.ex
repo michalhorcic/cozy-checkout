@@ -10,7 +10,13 @@ defmodule CozyCheckoutWeb.ProductCardController do
         else: String.split(params["ids"] || "", ",", trim: true)
 
     format = params["format"] || "pdf"
-    per_page = if params["per_page"] == "2", do: 2, else: 4
+
+    per_page =
+      case params["per_page"] do
+        "2" -> 2
+        "6" -> 6
+        _ -> 4
+      end
 
     with true <- Enum.all?(ids, &match?({:ok, _}, Ecto.UUID.cast(&1))),
          {:ok, snapshots} <- ProductImages.export_snapshots(ids),

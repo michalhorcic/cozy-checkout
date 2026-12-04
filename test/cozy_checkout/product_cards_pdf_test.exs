@@ -28,5 +28,10 @@ defmodule CozyCheckout.ProductCardsPdfTest do
     assert_in_delta String.to_float(height), 297 / 25.4 * 72, 1
     assert {:ok, two} = Cards.pdf(snapshots, 2)
     assert length(Regex.scan(~r{/Type /Page\b}, two)) == 3
+    assert {:ok, six} = Cards.pdf(snapshots ++ snapshots, 6)
+    assert length(Regex.scan(~r{/Type /Page\b}, six)) == 2
+    [_, width, height] = Regex.run(~r{/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]}, six)
+    assert_in_delta String.to_float(width), 297 / 25.4 * 72, 1
+    assert_in_delta String.to_float(height), 210 / 25.4 * 72, 1
   end
 end
