@@ -5,7 +5,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
   def missing_subject?(value),
     do: Regex.match?(~r/\A(?:(?:re|fw|fwd)\s*:\s*)*\z/iu, String.trim(value || ""))
 
-  def build(draft, attrs, source, from, files \\ [], now \\ DateTime.utc_now()) do
+  def build(draft, attrs, source, from, files \\ [], now \\ DateTime.utc_now(), namespace \\ nil) do
     cs = Draft.changeset(draft, attrs)
     data = Ecto.Changeset.apply_changes(cs)
     to = addresses(data.to)
@@ -50,15 +50,15 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
           if files == [] do
             Ecto.UUID.generate()
           else
-            digest =
-              :crypto.hash(
-                :sha256,
-                :erlang.term_to_binary(
-                  {draft.id, draft.lock_version, from, to, cc, data.subject, body, html_body,
-                   Enum.map(files, &{&1.filename, &1.sha256}),
-                   source && {source.id, source.normalized_message_id, source.reference_ids}}
-                )
-              )
+            identity =
+              {draft.id, draft.lock_version, from, to, cc, data.subject, body, html_body,
+               Enum.map(files, &{&1.filename, &1.sha256}),
+               source && {source.id, source.normalized_message_id, source.reference_ids}}
+
+            # Keep legacy IMAP preparation keys stable; local storage has its own
+            # namespace so a failed legacy reservation cannot block migration.
+            identity = if namespace, do: {namespace, identity}, else: identity
+            digest = :crypto.hash(:sha256, :erlang.term_to_binary(identity))
 
             <<uuid::binary-size(16), _::binary>> = digest
             {:ok, id} = Ecto.UUID.load(uuid)

@@ -804,13 +804,13 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             >
               Odebrat {file.filename}
             </button>
-            <p :if={@attachments != []} class="text-xs">Přílohy uloženy na IMAPu.</p>
+            <p :if={@attachments != []} class="text-xs">Přílohy uloženy ke konceptu.</p>
             <label :if={@attachments_enabled && !@conflict} class="block text-sm my-2">
               Přiložit soubory (celkem nejvýše 15 MB, 20 souborů)
               <.live_file_input upload={@uploads.mail_attachments} />
             </label>
             <p :if={!@attachments_enabled} class="text-xs">
-              Přikládání souborů vyžaduje nastavenou spravovanou IMAP složku.
+              Přikládání souborů není zapnuté nebo není dostupné úložiště příloh.
             </p>
             <div :for={entry <- @uploads.mail_attachments.entries} class="text-sm my-1">
               {entry.client_name} · {entry.progress} %

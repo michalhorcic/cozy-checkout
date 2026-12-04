@@ -42,7 +42,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
 
   defp enqueue_attachments(expected, scope, attrs) do
     alias CozyCheckout.Correspondence.{Attachments, AttachmentMIME, ManagedObjects, IMAPObject}
-    # All IMAP work happens before acquiring any database transaction/graph lock.
+    # All payload I/O happens before acquiring any database transaction/graph lock.
     source = if expected.message_id, do: Repo.one(Drafts.source_query(expected.message_id, scope))
 
     with true <- Drafts.accessible?(expected, scope),
@@ -54,7 +54,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
            length(attachments) <= AttachmentMIME.max_count() and
              Enum.sum(Enum.map(attachments, & &1.size)) <= AttachmentMIME.max_bytes(),
          {:ok, files} <- read_files(attachments),
-         {:ok, content} <- build_snapshot(expected, attrs, source, config[:from], files),
+         {:ok, content} <- build_snapshot(expected, attrs, source, config[:from], files, opts),
          {:ok, object} <- ManagedObjects.store(content.raw, "outgoing") do
       Repo.transact(fn ->
         Threading.lock!()
@@ -99,14 +99,23 @@ defmodule CozyCheckout.Correspondence.Outbox do
     end
   end
 
-  defp build_snapshot(draft, attrs, source, from, files) do
-    with {:ok, content} <- ReplyContent.build(draft, attrs, source, from, files) do
+  defp build_snapshot(draft, attrs, source, from, files, opts) do
+    namespace =
+      if opts[:attachments_storage] == "imap",
+        do: nil,
+        else: {:local, opts[:attachments_spool_dir]}
+
+    with {:ok, content} <-
+           ReplyContent.build(draft, attrs, source, from, files, DateTime.utc_now(), namespace) do
       # An interrupted preparation keeps its original Date and deterministic boundaries.
       case Repo.get_by(CozyCheckout.Correspondence.IMAPObject,
              message_id_header: content.message_id_header
            ) do
-        nil -> {:ok, content}
-        object -> ReplyContent.build(draft, attrs, source, from, files, object.mime_date)
+        nil ->
+          {:ok, content}
+
+        object ->
+          ReplyContent.build(draft, attrs, source, from, files, object.mime_date, namespace)
       end
     end
   end
@@ -606,7 +615,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
   def label(_), do: "Koncept"
 
   def error_label("attachment_unavailable"),
-    do: "IMAP zdroj příloh není dostupný. Zpráva čeká; SMTP dosud nebylo spuštěno."
+    do: "Zdroj příloh není dostupný. Zpráva čeká; SMTP dosud nebylo spuštěno."
 
   def error_label("not_configured"), do: "SMTP není nakonfigurované."
   def error_label("identity_changed"), do: "Změnila se identita odesílatele."

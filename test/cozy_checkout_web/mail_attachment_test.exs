@@ -42,6 +42,7 @@ defmodule CozyCheckoutWeb.MailAttachmentTest do
       inbox: "INBOX",
       sent: "Sent",
       attachments_enabled: true,
+      attachments_storage: "imap",
       attachments_folder: "CozyAttachments"
     )
 
@@ -132,7 +133,7 @@ defmodule CozyCheckoutWeb.MailAttachmentTest do
       ])
 
     render_upload(upload, "Žádost.txt")
-    assert has_element?(view, "section[aria-label='Nový e-mail']", "Přílohy uloženy na IMAPu.")
+    assert has_element?(view, "section[aria-label='Nový e-mail']", "Přílohy uloženy ke konceptu.")
     assert has_element?(view, "a", "Stáhnout")
     view |> element("button[phx-click=close-reply]") |> render_click()
     view |> element("button[phx-click=compose]") |> render_click()

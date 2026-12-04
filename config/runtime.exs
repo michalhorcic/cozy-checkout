@@ -258,6 +258,8 @@ config :cozy_checkout, :mailbox_sync,
   sent: System.get_env("MAILBOX_SENT_FOLDER"),
   attachments_enabled: System.get_env("MAILBOX_ATTACHMENTS_ENABLED", "false") == "true",
   attachments_folder: System.get_env("MAILBOX_ATTACHMENTS_FOLDER"),
+  attachments_storage: System.get_env("MAILBOX_ATTACHMENTS_STORAGE", "local"),
+  attachments_spool_dir: System.get_env("MAILBOX_ATTACHMENTS_SPOOL_DIR"),
   since: System.get_env("MAILBOX_IMPORT_SINCE")
 
 # Proposal window is relative to message date, independent of mailbox import history.

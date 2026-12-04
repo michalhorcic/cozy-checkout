@@ -4,6 +4,8 @@ defmodule CozyCheckout.Correspondence.IMAPObject do
   schema "correspondence_imap_objects" do
     field :account_identity, :string
     field :folder, :string
+    field :storage, :string, default: "imap"
+    field :delete_after, :utc_datetime_usec
     field :role, :string
     field :state, :string, default: "reserved"
     field :message_id_header, :string
