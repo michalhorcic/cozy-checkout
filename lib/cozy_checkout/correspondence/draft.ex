@@ -11,6 +11,8 @@ defmodule CozyCheckout.Correspondence.Draft do
     field :subject, :string, default: ""
     field :body, :string, default: ""
     field :signature, :string, default: ""
+    field :body_html, :string
+    field :signature_html, :string
     field :lock_version, :integer, default: 1
     timestamps(type: :utc_datetime_usec)
   end
@@ -20,6 +22,10 @@ defmodule CozyCheckout.Correspondence.Draft do
   def changeset(draft, attrs) do
     draft
     |> cast(attrs, [:to, :cc, :subject, :body, :signature], empty_values: [nil])
+    |> CozyCheckout.Correspondence.RichText.changeset(attrs, [
+      {:body, :body_html, :body},
+      {:signature, :signature_html, :signature}
+    ])
     |> validate_length(:to, max: 4000)
     |> validate_length(:cc, max: 4000)
     |> validate_length(:subject, max: 512)

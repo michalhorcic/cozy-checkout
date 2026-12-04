@@ -255,7 +255,8 @@ defmodule CozyCheckout.Correspondence.Sync do
         inserted_at: now,
         updated_at: now,
         message_id_header: attrs.message_id_header,
-        content_fingerprint: attrs.content_fingerprint
+        content_fingerprint: attrs.content_fingerprint,
+        html_body: if(outgoing, do: outgoing.html_body)
       })
 
     row =
@@ -272,8 +273,12 @@ defmodule CozyCheckout.Correspondence.Sync do
         row
       end
 
+    # Only the exact Message-ID + MIME fingerprint match may supply trusted HTML.
+    # Update it in the existing upsert; an unverified import must never erase it.
+    on_conflict = if outgoing && outgoing.html_body, do: {:replace, [:html_body]}, else: :nothing
+
     Repo.insert_all(Message, [row],
-      on_conflict: :nothing,
+      on_conflict: on_conflict,
       conflict_target: [:content_fingerprint],
       log: false
     )

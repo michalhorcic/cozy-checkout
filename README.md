@@ -9,7 +9,7 @@ používá Tailwind CSS v4 a daisyUI. Produkce běží jako Docker release přes
 
 ## Rychlé lokální spuštění
 
-1. Nainstalujte Elixir a Erlang podle [.tool-versions](.tool-versions), spusťte
+1. Nainstalujte Elixir a Erlang podle [.tool-versions](.tool-versions) a Node.js s npm, spusťte
    PostgreSQL a připravte roli `elixir` podle [návodu pro vývoj](docs/development/SETUP.md).
 2. Z kořene repozitáře spusťte:
 

@@ -64,6 +64,7 @@ defmodule CozyCheckout.MixProject do
       {:gen_smtp, "~> 1.3.0"},
       {:codepagex, "~> 0.3.0"},
       {:html_entities, "~> 0.5"},
+      {:html_sanitize_ex, "~> 1.5.6"},
       {:chromic_pdf, "~> 1.17"},
       {:req, "~> 0.7.5"},
       {:qr_code, "~> 3.2"},
@@ -91,7 +92,11 @@ defmodule CozyCheckout.MixProject do
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
-      "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
+      "assets.setup": [
+        "cmd npm ci --prefix assets",
+        "tailwind.install --if-missing",
+        "esbuild.install --if-missing"
+      ],
       "assets.build": ["compile", "tailwind cozy_checkout", "esbuild cozy_checkout"],
       "assets.deploy": [
         "compile",

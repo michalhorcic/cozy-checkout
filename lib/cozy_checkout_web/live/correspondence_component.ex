@@ -311,7 +311,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   defp open_body(socket, id, bodies) do
-    body = Correspondence.get_body!(id, socket.assigns.booking_id)
+    body = Correspondence.get_content!(id, socket.assigns.booking_id)
     {:ok, _} = Correspondence.set_unread(id, socket.assigns.booking_id, false)
     notify(socket)
     Map.put(bodies, id, body)
@@ -679,7 +679,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             <p :if={message.has_attachments} class="text-sm">
               Přílohy jsou dostupné v původní schránce.
             </p>
-            <pre id={"body-#{message.id}"} class="whitespace-pre-wrap break-words font-sans text-sm">{@bodies[message.id]}</pre>
+            <div id={"body-#{message.id}"} class="font-sans text-sm">
+              <CozyCheckoutWeb.MailRichText.content
+                text={@bodies[message.id].text}
+                html={@bodies[message.id].html}
+              />
+            </div>
           </div>
         </article>
       </section>
@@ -882,11 +887,16 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
           target={@myself}
           dismissible={!message.manual_decision}
         />
-        <pre
+        <div
           :if={Map.has_key?(@bodies, message.id)}
           id={"body-#{message.id}"}
-          class="mail-message-body whitespace-pre-wrap break-words font-sans"
-        >{@bodies[message.id]}</pre>
+          class="mail-message-body break-words font-sans"
+        >
+          <CozyCheckoutWeb.MailRichText.content
+            text={@bodies[message.id].text}
+            html={@bodies[message.id].html}
+          />
+        </div>
         <div
           :if={@editing == message.id}
           id={"assignment-editor-#{message.id}"}

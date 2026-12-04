@@ -1,6 +1,6 @@
 defmodule CozyCheckout.Correspondence.ReplyContent do
   @moduledoc "Validates the exact user-confirmed text and builds one immutable MIME message."
-  alias CozyCheckout.Correspondence.{Draft, MIME, ReplyConfig}
+  alias CozyCheckout.Correspondence.{Draft, MIME, ReplyConfig, RichText}
 
   def missing_subject?(value),
     do: Regex.match?(~r/\A(?:(?:re|fw|fwd)\s*:\s*)*\z/iu, String.trim(value || ""))
@@ -17,6 +17,14 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
       end)
 
     body = Enum.reject([data.body, data.signature], &(&1 in [nil, ""])) |> Enum.join("\n\n")
+
+    html_body =
+      Enum.map_join(
+        [{data.body_html, data.body}, {data.signature_html, data.signature}],
+        fn {html, text} ->
+          RichText.editor_value(html, text)
+        end
+      )
 
     cond do
       not cs.valid? ->
@@ -61,9 +69,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
           {"Subject", data.subject},
           {"Date", Calendar.strftime(now, "%a, %d %b %Y %H:%M:%S +0000")},
           {"Message-ID", message_id},
-          {"MIME-Version", "1.0"},
-          {"Content-Type", "text/plain; charset=utf-8"},
-          {"Content-Transfer-Encoding", "base64"}
+          {"MIME-Version", "1.0"}
         ]
 
         headers = if cc == [], do: headers, else: headers ++ [{"Cc", Enum.join(cc, ", ")}]
@@ -74,7 +80,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
             do: headers,
             else: headers ++ [{"References", Enum.map_join(references, " ", &"<#{&1}>")}]
 
-        with {:ok, raw} <- encode(headers, body),
+        with {:ok, raw} <- encode(headers, body, html_body),
              {:ok, decoded} <- MIME.decode(raw, "outgoing", now) do
           {:ok,
            %{
@@ -84,6 +90,7 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
              cc_addresses: cc -- to,
              subject: data.subject,
              body: body,
+             html_body: html_body,
              raw: raw,
              message_id_header: message_id,
              content_fingerprint: decoded.content_fingerprint,
@@ -96,8 +103,21 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
     end
   end
 
-  defp encode(headers, body) do
-    {:ok, :mimemail.encode({"text", "plain", headers, %{}, body})}
+  defp encode(headers, body, html_body) do
+    html =
+      "<!doctype html><html><body style='font-family: sans-serif; line-height: 1.5'>" <>
+        html_body <> "</body></html>"
+
+    parts = [
+      {"text", "plain",
+       [{"Content-Type", "text/plain; charset=utf-8"}, {"Content-Transfer-Encoding", "base64"}],
+       %{}, body},
+      {"text", "html",
+       [{"Content-Type", "text/html; charset=utf-8"}, {"Content-Transfer-Encoding", "base64"}],
+       %{}, html}
+    ]
+
+    {:ok, :mimemail.encode({"multipart", "alternative", headers, %{}, parts})}
   rescue
     _ -> {:error, :invalid_recipients}
   end

@@ -1,9 +1,9 @@
 # Jednoduchý editor pošty a společný podpis
 
-- Stav: návrh; tento PR obsahuje plán, nikoli implementaci.
+- Stav: implementováno; automatické testy a browser scénáře čekají na ověření zadavatelem v GitHub CI.
 - Vytvořeno: 04.12. 2026
 - Aktualizováno: 04.12. 2026
-- Podklad: `origin/main`, commit `7c8b405`.
+- Podklad implementace: aktuální `origin/main`, commit `42ef702` (včetně oprav mazání #190).
 - Související dokumentace: [Poštovní schránka](../integrations/MAILBOX_SYNC.md).
 
 ## Problém a očekávaný výsledek
@@ -223,18 +223,19 @@ v nastavení po nasazení; není součástí migrace ani tohoto PR.
 
 ## Postup realizace
 
-1. [ ] Ověřit verze Tiptap a vybraného serverového sanitizeru, balíčkování assetů
+1. [x] Ověřit verze Tiptap a vybraného serverového sanitizeru, balíčkování assetů
    a doporučený postup pro aktuální LiveView přes Context7/oficiální dokumentaci.
-2. [ ] Implementovat a otestovat společnou vrstvu RichText a aditivní migraci,
+2. [x] Implementovat a otestovat společnou vrstvu RichText a aditivní migraci,
    schémata, kontext nastavení a snapshot podpisu v `Drafts`.
-3. [ ] Přidat sdílený editor, ukládání společného podpisu a akci jeho použití;
+3. [x] Přidat sdílený editor, ukládání společného podpisu a akci jeho použití;
    zapojit formulář, obnovu spojení, konflikty, šablony a převzetí AI.
-4. [ ] Zapojit náhled, multipart MIME a neměnné snapshoty do outboxu; zachovat
+4. [x] Zapojit náhled, multipart MIME a neměnné snapshoty do outboxu; zachovat
    transport, retry, materializaci a přesné párování odeslané kopie.
-5. [ ] Doplnit bezpečné zobrazení vlastního HTML v obou čtečkách a historii,
+5. [x] Doplnit bezpečné zobrazení vlastního HTML v obou čtečkách a historii,
    textový fallback a regresní testy.
-6. [ ] Ověřit sestavení assetů, formátování a ruční scénáře; výsledky testů
-   ověří zadavatel v GitHub CI. Aktualizovat `MAILBOX_SYNC.md` a stav plánu.
+6. [x] Ověřit sestavení assetů, formátování a kompilaci; doplnit skutečné browser
+   scénáře do CI. Aktualizovat `MAILBOX_SYNC.md` a stav plánu. Lokální testy ani
+   ruční browser scénáře se nespouštěly; výsledky CI ověří zadavatel.
 
 Odhad pro jednoho vývojáře: přibližně **3–4 pracovní dny**, včetně společného
 podpisu, testů a doladění LiveView synchronizace. Jde o orientační odhad;
@@ -269,8 +270,8 @@ hlavní nejistota je obnova a synchronizace editoru, nikoli samotná lišta.
 Po implementaci doplnit business testy do uvedených sad a samostatné testy
 RichText/nastavení. Lokální testy standardně nespouštět a nečekat na CI;
 výsledky CI ověří zadavatel. Spustit formatter připnutým toolchainem podle AGENTS.md
-a existující build assetů. U tohoto dokumentačního PR se implementace ani testy
-funkce neprovádějí.
+a existující build assetů. Implementační PR obsahuje automatické regresní testy;
+lokálně se podle AGENTS.md nespouštěly.
 
 ## Nasazení a rizika
 
@@ -300,7 +301,20 @@ porovnat s připnutými verzemi závislostí:
 
 ## Průběh a předání dalšímu chatu
 
-- Hotovo: kontrola současné implementace, návrh rozsahu, dat a validačních scénářů.
-- Zbývá: všechny implementační kroky výše; tento PR mění pouze dokumentaci.
-- Blokuje: nic pro posouzení plánu; výběr sanitizeru patří do první etapy.
-- Nejbližší další krok: projít návrh v PR; implementaci zahájit až na pokyn zadavatele.
+- Hotovo: kroky 1–6, aditivní migrace, RichText, společný podpis, Tiptap a jeho
+  synchronizace, multipart snapshoty, důvěryhodné HTML historie a obou čteček,
+  regresní testy a browser scénář v CI, dokumentace.
+- Ověřeno lokálně: formatter, kompilace bez aplikačních varování a build assetů
+  na Elixir 1.20.4 / OTP 29.1. Lokální testy ani ruční browser scénáře se nespouštěly.
+- Zbývá: zadavatel ověří výsledky GitHub CI včetně WebKitu; po nasazení lze
+  ověřit vzhled kontrolovaného emailu v běžných klientech.
+- LiveView: znovu ověřena oficiální dokumentace verze 1.2.13 pro ignorovaný DOM,
+  hook lifecycle a obnovu formulářů; pojmenované vstupy jsou mimo ignorovaný DOM.
+- Knihovny: Tiptap 3.35.1 a HtmlSanitizeEx 1.5.6 (MIT), závislosti uzamčené.
+  Oficiální dokumentace HtmlSanitizeEx: https://hexdocs.pm/html_sanitize_ex/;
+  vlastní scrubber a parser byly porovnány se zdroji připnuté verze.
+- Výkon: seznamy zůstávají metadatové, historie používá původní dotaz, podpis
+  se čte jen při vytvoření konceptu, otevření nastavení nebo výslovném použití.
+  Ověřené HTML se přenáší stávajícím upsertem importu. Nový N+1 nebyl nalezen.
+- Blokuje: nic pro předání implementace do review.
+- Nasazení: migrace před aplikací; žádné nové env proměnné. Rollback viz výše.

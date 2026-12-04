@@ -183,6 +183,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <h1 class="text-2xl font-bold">Pošta</h1>
         </div>
         <div class="flex items-center gap-2">
+          <.link navigate={~p"/admin/correspondence/signature"} class="btn btn-sm mail-action">Společný podpis</.link>
           <button
             type="button"
             phx-click="sync"

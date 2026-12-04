@@ -27,6 +27,7 @@ import topbar from "../vendor/topbar"
 import {initScrollLock, ScrollLock} from "./scroll_lock"
 import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
+import {MailRichText} from "./hooks/mail_rich_text"
 import {MailWorkspace} from "./hooks/mail_workspace"
 import {ConversationFocus} from "./hooks/conversation_focus"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
@@ -74,6 +75,7 @@ const Hooks = {
   ReservationDisclosure,
   ConversationFocus,
   MailWorkspace,
+  MailRichText,
   DesignSwitcher,
   AdventureHelp,
   AdventureContext,

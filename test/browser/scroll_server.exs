@@ -1,6 +1,10 @@
 # An isolated test-only server for real LiveView browser regressions.
 if Mix.env() != :test, do: raise("Browser fixture requires MIX_ENV=test")
 
+Application.put_env(:cozy_checkout, :mailbox_smtp, enabled: false)
+Application.put_env(:cozy_checkout, :mailbox_sync, enabled: false)
+Application.put_env(:cozy_checkout, :mailbox_reply_ai, enabled: false)
+
 Application.ensure_all_started(:crypto)
 Application.put_env(:cozy_checkout, :admin_pin_hash, CozyCheckoutWeb.AdminAuth.hash_pin("654321"))
 
