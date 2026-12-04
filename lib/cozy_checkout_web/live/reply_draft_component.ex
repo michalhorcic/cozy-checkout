@@ -7,7 +7,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     Outbox,
     ReplyAI,
     ReplyConfig,
-    ReplyContent,
     ReplySuggestions,
     SentCopies,
     Settings
@@ -685,13 +684,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             data-confirm="Nahradit adresáty odpovědí všem?"
           >Odpovědět všem</button>
           <.input field={@form[:subject]} label="Předmět" />
-          <p
-            :if={ReplyContent.missing_subject?(Phoenix.HTML.Form.input_value(@form, :subject))}
-            role="status"
-            class="text-warning-dark text-xs mb-2"
-          >
-            Doplňte předmět e-mailu před odesláním.
-          </p>
           <details :if={@message_id != "new"} class="my-2">
             <summary class="text-sm cursor-pointer">Šablony</summary>
             <button

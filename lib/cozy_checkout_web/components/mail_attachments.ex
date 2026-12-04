@@ -14,12 +14,16 @@ defmodule CozyCheckoutWeb.MailAttachments do
       <p :for={item <- @items} class="flex flex-wrap items-center gap-2">
         <.icon name="hero-paper-clip" class="size-4" />
         <span class="break-all">{item.filename}</span>
-        <span class="text-xs">{item.size} B</span>
+        <span class="text-xs">{format_size(item.size)}</span>
         <.link href={download_path(item.id, @scope)} class="link" target="_blank">Stáhnout</.link>
       </p>
     </div>
     """
   end
+
+  defp format_size(bytes) when bytes < 1000, do: "#{bytes} B"
+  defp format_size(bytes) when bytes < 1_000_000, do: "#{Float.round(bytes / 1000, 1)} kB"
+  defp format_size(bytes), do: "#{Float.round(bytes / 1_000_000, 1)} MB"
 
   def download_path(id, :all), do: ~p"/admin/correspondence/attachments/#{id}"
 

@@ -445,6 +445,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h3 class="font-semibold">Konverzace</h3>
             <button
+              :if={@booking_id not in [nil, :all]}
               type="button"
               class="btn btn-sm btn-primary"
               phx-click="compose"

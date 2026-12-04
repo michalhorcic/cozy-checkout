@@ -128,7 +128,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
       for message <- [root, sent] do
         assert has_element?(
                  view,
-                 "#message-#{message.id} .mail-message-actions > button[phx-click=edit]",
+                 "#message-#{message.id} .mail-message-actions button[phx-click=edit]",
                  "Přiřadit mail"
                )
 
@@ -192,7 +192,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     refute has_element?(view, "#suggestions-#{root.id}")
 
     view
-    |> element("#message-#{root.id} .mail-message-actions > button[phx-click=edit]")
+    |> element("#message-#{root.id} .mail-message-actions button[phx-click=edit]")
     |> render_click()
 
     assert has_element?(view, "#suggestions-#{root.id}", "Pobyt podle emailu")
