@@ -5,6 +5,11 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Jednoduchý editor pošty a společný podpis](2026-12-04-editor-posty-a-spolecny-podpis.md)
+  — **návrh**; formátování nových zpráv a odpovědí v poštovní schránce,
+  jeden společný podpis, HTML i textová varianta a zachování historie.
+  Uvítací a hromadné emaily hostům jsou mimo rozsah.
+
 - [Produktové kartičky a společné ilustrace v POS](2026-12-02-produktove-karticky-a-ilustrace-pos.md)
   — **implementováno; čeká na CI a provozní pilot**; dynamické produkty,
   uložené ilustrace přes OpenAI, shoda kartiček s POS a tisk 100 × 140 mm.
