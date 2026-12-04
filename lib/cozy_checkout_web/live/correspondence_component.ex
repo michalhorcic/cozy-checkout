@@ -761,9 +761,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         >
           <.icon name="hero-exclamation-triangle" class="size-4 shrink-0" />Zpráva obsahuje nečitelné znaky.
         </p>
-        <p :if={message.has_attachments} class="flex items-center gap-2 text-xs text-primary-400">
-          <.icon name="hero-paper-clip" class="size-4" />Přílohy v původní schránce
-        </p>
         <.live_component
           :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
           :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
