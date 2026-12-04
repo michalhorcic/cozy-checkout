@@ -12,7 +12,7 @@ defmodule CozyCheckout.AttachmentIMAPTestAdapter do
 
   def open_managed(opts, folder) do
     send(state().owner, {:managed_open, CozyCheckout.Repo.in_transaction?()})
-    if state().uidplus, do: open(opts, folder), else: {:error, :managed_folder_unsupported}
+    if state().uidplus, do: open(opts, folder), else: {:error, :managed_folder_uidplus_required}
   end
 
   def close(_), do: :ok
@@ -20,9 +20,14 @@ defmodule CozyCheckout.AttachmentIMAPTestAdapter do
   def append_sent(client, folder, raw, _date) do
     send(state().owner, {:append, folder, raw})
 
+    stored_raw =
+      if Map.get(state(), :append_final_crlf, false) and not String.ends_with?(raw, "\r\n"),
+        do: raw <> "\r\n",
+        else: raw
+
     Agent.update(server(), fn state ->
       uid = map_size(state.messages) + 1
-      %{state | messages: Map.put(state.messages, {folder, uid}, raw)}
+      %{state | messages: Map.put(state.messages, {folder, uid}, stored_raw)}
     end)
 
     if callback = Map.get(state(), :after_append) do

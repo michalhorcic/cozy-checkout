@@ -74,22 +74,18 @@ defmodule CozyCheckout.Correspondence.IMAP do
     with {:ok, client} <- open(opts, folder) do
       result =
         with {:ok, lines} <- command(client, "CAPABILITY"),
-             true <-
-               Enum.any?(
-                 lines,
-                 &(is_binary(&1) and
-                     Regex.match?(~r/^\* CAPABILITY .*(?:\bUIDPLUS\b|\bIMAP4REV2\b)/i, &1))
+             :ok <- managed_capabilities(lines),
+             {:ok, selected} <-
+               stage(
+                 command(client, ["SELECT ", quoted_string(folder)]),
+                 :managed_folder_select_failed
                ),
-             {:ok, selected} <- command(client, ["SELECT ", quoted_string(folder)]),
              {:ok, validity} <- response_number(selected, "UIDVALIDITY"),
-             true <- validity == client.uid_validity,
-             true <-
-               Enum.any?(
-                 selected,
-                 &(is_binary(&1) and String.contains?(String.upcase(&1), "[READ-WRITE]"))
-               ) do
+             :ok <- managed_validity(validity, client.uid_validity),
+             :ok <- managed_writable(selected) do
           {:ok, client}
         else
+          {:error, _} = error -> error
           _ -> {:error, :managed_folder_unsupported}
         end
 
@@ -102,6 +98,22 @@ defmodule CozyCheckout.Correspondence.IMAP do
           error
       end
     end
+  end
+
+  defp managed_capabilities(lines) do
+    if Enum.any?(
+         lines,
+         &(is_binary(&1) and Regex.match?(~r/^\* CAPABILITY .*(?:\bUIDPLUS\b|\bIMAP4REV2\b)/i, &1))
+       ), do: :ok, else: {:error, :managed_folder_uidplus_required}
+  end
+
+  defp managed_validity(value, value), do: :ok
+  defp managed_validity(_, _), do: {:error, :uid_validity_changed}
+
+  defp managed_writable(lines) do
+    if Enum.any?(lines, &(is_binary(&1) and String.contains?(String.upcase(&1), "[READ-WRITE]"))),
+      do: :ok,
+      else: {:error, :managed_folder_read_only}
   end
 
   def fetch_part(client, uid, part, max_bytes)

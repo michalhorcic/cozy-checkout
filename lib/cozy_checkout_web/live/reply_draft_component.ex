@@ -377,12 +377,16 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           {:noreply,
            assign(socket, conflict: true, saved: false, error: send_error(:stale_draft))}
 
-        _ ->
+        {:error, reason} ->
           {:noreply,
            assign(socket,
              error:
-               "Příloha nebyla uložena. Ověřte IMAP a součet příloh do 15 MB, potom upload zopakujte."
+               CozyCheckout.Correspondence.Attachments.error_label(reason) ||
+                 "Příloha nebyla uložena. Upload zopakujte."
            )}
+
+        _ ->
+          {:noreply, assign(socket, error: "Příloha nebyla uložena. Upload zopakujte.")}
       end
     else
       {:noreply, socket}
@@ -426,14 +430,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   defp send_error(:message_deleted),
     do: "Zpráva byla smazaná. Pro nové odeslání vytvořte nový e-mail."
 
-  defp send_error(error)
-       when error in [
-              :attachment_unavailable,
-              :attachment_store_failed,
-              :attachments_not_configured
-            ],
-       do: "Přílohy nejsou dostupné na IMAPu. Zpráva nebyla odeslána; zkuste to později."
-
   defp send_error(:attachment_limit),
     do: "Přílohy mohou mít dohromady nejvýše 15 MB a 20 souborů."
 
@@ -444,7 +440,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   defp send_error(:missing_values), do: "Doplňte označené údaje v textu, podpisu a předmětu."
   defp send_error(:stale_draft), do: "Koncept se změnil v jiném okně. Znovu jej otevřete."
   defp send_error(:identity_changed), do: "Změnila se identita odesílatele."
-  defp send_error(_), do: "Odpověď nelze odeslat. Zkontrolujte údaje a aktuální stav."
+
+  defp send_error(reason),
+    do:
+      CozyCheckout.Correspondence.Attachments.error_label(reason) ||
+        "Odpověď nelze odeslat. Zkontrolujte údaje a aktuální stav."
 
   defp save(%{assigns: %{frozen: true}} = socket, _attrs), do: refresh(socket)
 

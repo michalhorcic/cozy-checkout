@@ -88,7 +88,33 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
       opening() ++ [{"CAPABILITY", ["* CAPABILITY IMAP4rev1\r\n", "C OK capabilities\r\n"]}]
     )
 
-    assert {:error, :managed_folder_unsupported} = IMAP.open_managed(opts(), "Sent Items")
+    assert {:error, :managed_folder_uidplus_required} = IMAP.open_managed(opts(), "Sent Items")
+    assert Process.get(:closed)
+  end
+
+  test "managed folder distinguishes missing folder and read-only access" do
+    Process.put(
+      :script,
+      Enum.take(opening(), 1) ++
+        [
+          {"EXAMINE \"Sent Items\"", ["C NO missing folder\r\n"]}
+        ]
+    )
+
+    assert {:error, :imap_examine_failed} = IMAP.open_managed(opts(), "Sent Items")
+    assert Process.get(:closed)
+
+    Process.put(
+      :script,
+      opening() ++
+        [
+          {"CAPABILITY", ["* CAPABILITY IMAP4rev1 UIDPLUS\r\n", "C OK capabilities\r\n"]},
+          {"SELECT \"Sent Items\"",
+           ["* OK [UIDVALIDITY 42]\r\n", "C OK [READ-ONLY] selected\r\n"]}
+        ]
+    )
+
+    assert {:error, :managed_folder_read_only} = IMAP.open_managed(opts(), "Sent Items")
     assert Process.get(:closed)
   end
 

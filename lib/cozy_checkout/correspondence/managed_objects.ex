@@ -1,5 +1,6 @@
 defmodule CozyCheckout.Correspondence.ManagedObjects do
   @moduledoc "IMAP-only durable payloads. APPEND uncertainty never permits an automatic second APPEND."
+  require Logger
   import Ecto.Query
   alias CozyCheckout.Repo
   alias CozyCheckout.Correspondence.{AttachmentMIME, IMAPObject, MIME, Attachment, Outgoing}
@@ -89,15 +90,17 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
 
       case result do
         {:ok, object} -> {:ok, object}
-        _ -> {:error, :attachment_store_failed}
+        {:error, reason} -> report_failure(:store, reason)
+        _ -> report_failure(:store, :attachment_store_failed)
       end
     else
-      _ -> {:error, :attachment_store_failed}
+      {:error, reason} -> report_failure(:store, reason)
+      _ -> report_failure(:store, :attachment_store_failed)
     end
   rescue
-    _ -> {:error, :attachment_store_failed}
+    _ -> report_failure(:store, :attachment_store_failed)
   catch
-    _, _ -> {:error, :attachment_store_failed}
+    _, _ -> report_failure(:store, :attachment_store_failed)
   end
 
   defp append(object, raw, opts) do
@@ -121,10 +124,10 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
                 set: [state: "reserved", updated_at: DateTime.utc_now()]
               )
 
-              {:error, :attachment_store_failed}
+              {:error, :sent_copy_append_rejected}
 
             _ ->
-              {:error, :attachment_store_failed}
+              {:error, :attachment_verification_failed}
           end
         else
           verify(object, client)
@@ -160,8 +163,18 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
         end
 
       _ ->
-        {:error, :attachment_unavailable}
+        {:error, :attachment_verification_failed}
     end
+  end
+
+  @safe_errors ~w(attachments_not_configured attachment_store_failed attachment_identity_changed attachment_unavailable attachment_verification_failed sent_copy_append_rejected imap_dns_failed imap_connection_refused imap_connect_timeout imap_tls_failed imap_connect_failed imap_greeting_failed imap_login_failed imap_examine_failed imap_invalid_mailbox imap_open_failed imap_command_failed imap_io_failed managed_folder_unsupported managed_folder_uidplus_required managed_folder_select_failed managed_folder_read_only uid_validity_changed)a
+
+  @doc false
+  def report_failure(stage, reason) when stage in [:store, :upload] do
+    category = if reason in @safe_errors, do: reason, else: :attachment_store_failed
+    # No exception messages, remote responses, credentials, names or MIME bytes.
+    Logger.warning("Attachment IMAP operation failed stage=#{stage} category=#{category}")
+    {:error, category}
   end
 
   def read(%IMAPObject{state: "ready"} = object) do
