@@ -1,17 +1,18 @@
 # E-mailová komunikace u rezervace
 
-- Stav: korespondence, IMAP, ručně potvrzované návrhy, lokální nepřečtenost, konverzační vlákna, vyřízení, připomenutí, koncepty, SMTP odpovědi, AI návrhy odpovědí a ruční založení rezervace z pošty implementovány; SMTP ověřeno zadavatelem; klientské ukládání kopie připraveno k ostrému ověření
+- Stav: etapy 1–5 a ruční etapa 6a sloučené; sloučené také odesílání bez dialogu a výslovné mazání pošty; další implementace je volitelná AI extrakce 6b, potom etapy 7 a 8. Merge sám nepotvrzuje nasazení ani ostré ověření.
 - Vytvořeno: 2026-12-02
 - Aktualizováno: 2026-12-04
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
 - Původní ověřený základ: hlavní větev na commitu 72da97498f63b6c0e793b147b05769abb724bfd9
-- Základ navazujícího vývoje: PR #174 sloučené v main (`eda993e`); před implementací znovu načíst aktuální `origin/main`.
+- Základ další práce: `origin/main` na `01556e1` po sloučení [PR #187](https://github.com/michalhorcic/cozy-checkout/pull/187); před implementací znovu načíst aktuální main.
 
-## Porovnání s implementací k 03.12. 2026
+## Aktuální stav po merge k 04.12. 2026
 
-Základ ruční části etapy 6 je čerstvý `origin/main` na `7c8b405`. PR #185
-je sloučené; základ obsahuje také #186 se zobrazením kontaktů, konceptů a psaním
-samostatných e-mailů. SMTP i ukládání kopie z #183/#184 zůstávají beze změny.
+Ověřený main `01556e1` obsahuje #183/#184 (SMTP a kopie), #185 (AI odpovědi),
+#186 (kontakty a samostatný e-mail) a #187 (ruční založení rezervace, odesílání bez
+dialogu a mazání). Souhrn, checklist a předání níže jsou aktuální zadání; záznamy
+v části **Historie implementace a ověření** popisují stav v době jednotlivých dodávek.
 
 | Etapa | Skutečný stav |
 | --- | --- |
@@ -20,38 +21,77 @@ samostatných e-mailů. SMTP i ukládání kopie z #183/#184 zůstávají beze z
 | 3 — vyřízení a připomenutí | Dokončeno; nezávislé na přečtenosti. |
 | 4 — ruční odpovědi a šablony | Implementováno: koncepty, šablony, SMTP, trvalý outbox a propojení IMAP kopie. Ostré SMTP zadavatel ověřil; chybějící serverovou kopii řeší navazující IMAP APPEND. |
 | 5 — AI návrh odpovědi | Implementováno: omezený kontext, záměr, náhled s upozorněním, výslovné převzetí svázané s verzí konceptu. |
-| 6 — založení rezervace | Ruční cesta implementována: stávající formulář, výběr zpráv, atomické přiřazení a idempotence. Volitelná AI extrakce zatím není součástí. |
-| 7–8 — souhrny, změny pobytu | Zbývají. |
+| 6a — ruční založení rezervace | Dokončeno a sloučeno v #187: stávající formulář, výběr zdrojů, atomické přiřazení, připravený host a idempotence. |
+| Doplňky pošty | Sloučeno v #187: odesílání bez dalšího dialogu, kontrola předmětu, výslovné místní a cílené serverové smazání, ochrana před reimportem a úklid irelevantní pošty. |
+| 6b — AI předvyplnění nové rezervace | **Nejbližší další implementace.** Zatím není implementováno. |
+| 7 — souhrny dohod a otázek | Zbývá po 6b. |
+| 8 — návrhy změn existující rezervace | Zbývá po 7. |
 | Provozní pilot | Testovací transporty pokryté; SMTP je ověřené zadavatelem; ostré ověření kopie a kvality AI zůstává na zadavateli, retenční parametry zůstávají otevřené. |
 
 Aktuální pravidla mají přednost před původními návrhy níže: nic se automaticky
 nepřiřazuje. Shodný normalizovaný předmět a kontakt mohou podle implementovaných
-omezení seskupit vlákno, ale nikdy tím nevzniká přiřazení k pobytu. Smazání či přesun
-na serveru neodstraňuje místní kopii. Platný potvrzený návrh dovoluje i dokončený
+omezení seskupit vlákno, ale nikdy tím nevzniká přiřazení k pobytu. Samotné smazání či přesun
+na serveru neodstraňuje místní kopii. Výjimkou je výslovná místní akce **Smazat**
+z #187: trvale odstraní místní obsah a samostatnou úlohou jeho známé serverové
+kopie. Neměnný outbox zůstává chráněný; technický otisk brání reimportu. Platný potvrzený návrh dovoluje i dokončený
 pobyt, běžné ruční hledání jen upcoming/active.
 
 Zadavatel pro etapu 4 zvolil **SMTP stejné schránky**. Původní předpoklad, že
 kopii do Odeslané pošty ukládá poskytovatel automaticky, ostrý test vyvrátil.
-Navazující oprava nyní přidává samostatný IMAP APPEND. Původní návrh vyžadoval před odesílacím PR ověření identity,
+Sloučená oprava #184 přidala samostatný IMAP APPEND. Původní návrh vyžadoval před odesílacím PR ověření identity,
 TLS, Message-ID/References a kopie na izolovaném účtu.
 Zadavatel následně potvrdil, že izolovaný účet nemá, a výslovně schválil implementaci
 s falešným transportem a vlastním následným testem na ostré schránce. Toto rozhodnutí
 nahrazuje původní blokující podmínku izolovaného účtu; detaily dodávky 4b jsou níže.
 
+## Nejbližší krok: etapa 6b — AI předvyplnění nové rezervace
+
+Navázat na hotovou ruční cestu 6a, nikoli znovu vytvářet formulář, hosta nebo
+odesílání. **AI pouze nabídne hodnoty s citacemi; stávající ruční uložení zůstane
+jedinou akcí, která založí hosta/rezervaci a přiřadí vybrané zprávy.**
+
+1. Prozkoumat `BookingCreations`, `MailBookingLive`, `MailBookingSourcesComponent`
+   a `BookingLive.FormComponent` včetně odloženého vytvoření hosta. Pro API navázat
+   na vzory `ReplyAI` a `ReplySuggestions` (Req, Responses API, strict JSON,
+   `store: false`, bez nástrojů a automatického retry). Samotná extrakce v kódu zatím není.
+2. Před implementací určit model, samostatné zapnutí/config, rozsah osobních údajů,
+   počet/délku vybraných zpráv, timeout a nákladové limity. `gpt-5.4-mini` je již
+   zavedený pro odpovědi, ale schválený rozsah etapy 5 není automaticky souhlasem
+   s rozšířeným kontextem extrakce. Přílohy a nepotřebné údaje vynechat; konkrétní
+   hromadné načítání předložit ke schválení N+1 podle AGENTS.md.
+3. Z výslovně vybraných zpráv nabídnout kontakt, termín, počty hostů, stravování
+   a poznámky. Každou hodnotu svázat s existujícím ID zdroje a ověřitelnou citací;
+   označit nejistotu a rozpory. Neodhadovat chybějící rok ani nepotvrzenou dohodu,
+   nerozpoznávat totožnost hosta jen podle domény. E-maily jsou nedůvěryhodná data.
+4. Zobrazit oddělený upravitelný návrh a výslovné převzetí hodnot. Návrh svázat se
+   snímkem formuláře a výběru zdrojů, aby nepřepsal ruční úpravy během generování.
+   Před převzetím ověřit také dostupnost zdrojů, jejich přiřazení a případné smazání.
+   AI nesmí ukládat, přiřazovat, odesílat ani zasahovat do fakturace.
+5. Zachovat idempotenci a atomické uložení 6a. Timeout, odmítnutí a chybný výstup
+   ponechají formulář i běžné ruční založení funkční. Připravit testy přes Req.Test
+   pro rozpory, citace mimo zdroje, podvržené instrukce, chybějící údaje, souběžné
+   úpravy, změnu výběru a smazání zdroje; žádné skutečné API, účetní nebo SMTP operace.
+
+**Hotovo pro 6b:** obsluha zkontroluje návrh a zdroje, výslovně převezme vybrané
+hodnoty a dokončí původní formulář; opakování nevytvoří duplicity a výpadek AI
+neblokuje ruční cestu. Potom pokračovat [etapou 7](#7-přehled-dohod-a-otevřených-otázek)
+a [etapou 8](#8-návrh-změny-existující-rezervace-ze-zprávy).
+Souhrny musí reagovat i na smazání zdrojů a nesmějí znovu zveřejnit odstraněný obsah.
+
 ## Problém a očekávaný výsledek
 
 Při otevření rezervace chce obsluha vidět, co host nebo škola napsali a co jim Jindřichův dům odpověděl. Dnes musí příslušné zprávy hledat v eM Clientu. Po dodání první verze půjde v detailu rezervace otevřít text přiřazených příchozích i odchozích zpráv, ručně opravit přiřazení a dohledat dosud nepřiřazenou zprávu.
 
-## Současný stav
+## Původní výchozí stav (02.12. 2026)
 
 - BookingLive.Show načítá GuestEmails.list_booking_deliveries a v detailu už má sekci **Komunikace**. Ta eviduje předmět, příjemce a stav rozesílky z Cozy Checkoutu. Dokumentace výslovně rozlišuje přijetí zprávy poskytovatelem od doručení. Historická metadata sama neobsahují text zprávy.
 - Bookings.CommunicationSummary hromadně počítá stavy uvítacích a fakturačních e-mailů pro přehled rezervací. Zobrazení korespondence na tento výpočet nenavazuje.
 - Rezervace má termín a vazbu na hosta s kontaktním e-mailem. E-mail kontaktní osoby školy nemusí být stejný jako e-mail hosta na rezervaci.
 - Zdrojem korespondence má být existující schránka Jindřichova domu. Dostupnost složek a skutečné ukládání zpráv z eM Clientu do serverové složky Odeslaná pošta se ověří v pilotu.
 
-## Rozsah první verze
+## Původní rozsah první verze
 
-Jedna schránka, její Doručená a Odeslaná pošta, omezená počáteční historie, stránkovaná časová osa v detailu rezervace, vyhledávání nepřiřazených zpráv, ruční přiřazení a konzervativní pravidla pro automatické přiřazení. Přílohy se zobrazí jako informace o jejich existenci, originál zůstává dostupný ve schránce. Odpovědi se dál píšou v e-mailovém klientu. Kontextové návrhy a souhrny přes OpenAI API jsou navazující etapa.
+Jedna schránka, její Doručená a Odeslaná pošta, omezená počáteční historie, stránkovaná časová osa v detailu rezervace, vyhledávání nepřiřazených zpráv, ruční přiřazení a konzervativní návrhy přiřazení s ručním potvrzením. Přílohy se zobrazí jako informace o jejich existenci, originál zůstává dostupný ve schránce. Odpovědi se dál píšou v e-mailovém klientu. Kontextové návrhy a souhrny přes OpenAI API jsou navazující etapa.
 
 ## Navržené řešení
 
@@ -75,26 +115,25 @@ MVP přiřazuje jednu zprávu nejvýše k jedné rezervaci. Rozhodnutí je dohle
 
 | Vodítko | Chování |
 | --- | --- |
-| In-Reply-To nebo References navazuje na přiřazenou zprávu | Automaticky přiřadit při jediné shodě a bez rozporu v rozpoznaném termínu nebo dalších jednoznačných vodítkách. Pokud nelze v opakované komunikaci školy spolehlivě vyloučit nový pobyt, nabídnout návrh. Podobný předmět sám vazbu nezakládá. |
-| Přesný e-mail kontaktní osoby | Použít protistranu podle směru zprávy. Automaticky přiřadit jen v konfigurovaném časovém okně při jedné relevantní rezervaci a bez rozporu. |
-| Ručně ověřená školní doména | Automaticky přiřadit jen při jedné relevantní rezervaci a druhém vodítku, například odpovídajícím termínu. Domény běžných veřejných schránek se k automatickému přiřazování nepoužijí. |
+| In-Reply-To nebo References navazuje na přiřazenou zprávu | Nabídnout návrh k ručnímu potvrzení při jediné shodě a bez rozporu v rozpoznaném termínu nebo dalších jednoznačných vodítkách. Pokud nelze v opakované komunikaci školy spolehlivě vyloučit nový pobyt, nabídnout návrh. Podobný předmět sám vazbu nezakládá. |
+| Přesný e-mail kontaktní osoby | Použít protistranu podle směru zprávy. Nabídnout návrh k ručnímu potvrzení jen v konfigurovaném časovém okně při jedné relevantní rezervaci a bez rozporu. |
+| Ručně ověřená školní doména | Nabídnout návrh k ručnímu potvrzení jen při jedné relevantní rezervaci a druhém vodítku, například odpovídajícím termínu. Domény běžných veřejných schránek se pro doménové návrhy nepoužijí. |
 | Více pobytů, přeposlání, rozporné údaje nebo žádná shoda | Zprávu předat do přehledu k ručnímu přiřazení. Zobrazit případné kandidáty a důvod návrhu. |
 
 Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené domény a stav rezervace. Automaticky vyloučí zrušené a soft-deleted rezervace. Aktivní časové okno se vyhodnotí vůči datu zprávy, aby import starší korespondence neposílal zprávy do současného pobytu. Identitu školy propojit s existujícím záznamem hosta, pokud to jeho model umožňuje; jinak přidat minimální mapování ověřených kontaktů v kontextu korespondence. U přeposlané zprávy může citovaný odesílatel přispět k návrhu. Aplikace nebude z jednoho ručního přiřazení sama odvozovat pravidlo pro celou doménu.
 
 ### Navazující OpenAI API
 
-1. Pro nejasnou zprávu aplikace nejprve vyhledá omezenou množinu kandidátů. Model dostane jen potřebný výřez zprávy a minimum údajů o kandidátech. Výstup obsahuje ID z nabídnuté množiny nebo žádnou shodu, důvod a citaci relevantní pasáže. Aplikace výstup ověří a nabídne k ručnímu potvrzení.
+1. Původní doplňkový námět mimo nejbližší sled 6b → 7 → 8: AI návrh přiřazení nejasné zprávy. Aplikace by nejprve vyhledala omezenou množinu kandidátů. Model dostane jen potřebný výřez zprávy a minimum údajů o kandidátech. Výstup obsahuje ID z nabídnuté množiny nebo žádnou shodu, důvod a citaci relevantní pasáže. Aplikace výstup ověří a nabídne k ručnímu potvrzení.
 2. V detailu rezervace přidat souhrn na vyžádání. Uvést, co je potvrzené, co skupina nově navrhuje a kde čekáme na odpověď. Každý závěr odkázat na konkrétní zprávu. Nová zpráva nebo změna přiřazení označí uložený souhrn za neaktuální.
 3. Pro výpadek modelu zůstává dostupná celá časová osa a ruční přiřazení. Text e-mailu se zpracovává jako externí vstup. Model nedostane akce k odeslání e-mailu, změně rezervace ani práci s fakturací. Před zapnutím se určí rozsah údajů posílaných do API a vynechají se přílohy a zbytečné osobní údaje.
 
 ## Nejbližší navazující etapy
 
-První dodávkou je etapa 1, potom vlákna v etapě 2. Doporučené pokračování pro
-vyřizování pošty je stav práce (3), ruční odpovědi a šablony (4), následně AI návrhy
-odpovědí (5). Vytvoření rezervace (6) lze dodat samostatně po vláknech; souhrny (7)
-a návrhy změn pobytu (8) navazují podle provozní potřeby. Stávající čtení schránky,
-ruční rozhodnutí, irelevance a finanční pravidla zůstávají základem.
+Etapy 1–5 a ruční část 6a jsou dokončené. Níže zůstává jejich věcný rozsah pro
+orientaci a regresní kontroly; jejich dokončené kroky se znovu neimplementují.
+Další pořadí je **6b → 7 → 8**, s konkrétním prvním postupem v části
+**Nejbližší krok** výše. Nasazení a ostré ověření se evidují odděleně od implementace.
 
 ### 1. Vstupy do komunikace, rychlá synchronizace a nepřečtená pošta
 
@@ -131,22 +170,25 @@ ruční rozhodnutí, irelevance a finanční pravidla zůstávají základem.
 - Nabídnout šablony pro potvrzení příjezdu, žádost o počty hostů, stravování a doplnění kontaktu. Používat ověřené údaje rezervace, upozornit na nedoplněné proměnné a umožnit úpravy. Koncept uchovat při zavření či přerušení spojení; zahození konceptu je samostatná akce. Ruční odpověď i šablony fungují bez AI.
 - Po kontrole uživatel výslovně klikne na **Odeslat**. Zmrazit přesnou verzi textu a příjemců do trvalého outboxu a předat ji Obanu. Uchovat stav koncept/fronta/odesílání/přijato poskytovatelem/chyba/nejasný výsledek; přijetí poskytovatelem nezaměňovat za doručení. Pozdější úprava konceptu nesmí změnit obsah už zařazeného odeslání.
 - Zachovat Message-ID, In-Reply-To a References, aby odpověď patřila do stejného vlákna v Cozy Checkoutu i eM Clientu. Propojit místní odeslanou zprávu s pozdějším IMAP výskytem a zachovat přiřazení k rezervaci; nové odesílání nesmí změnit historické záznamy stávající GuestEmails rozesílky.
-- Před implementací vybrat a na izolovaném účtu ověřit transport: Infomaniak SMTP versus stávající Resend. Rozhodnutí podložit ověřenou identitou odesílatele, dostupností výsledku/idempotence, threading hlavičkami a společnou historií v Odeslané poště. Ověřit, kdo ukládá kopii do serverové složky. Případný IMAP APPEND je samostatná omezená operace pro kopii odpovědi, oddělená od dosavadní čtecí synchronizace; zabránit dvojím kopiím, pokud je vytváří poskytovatel. Selhání uložení kopie nesmí spustit nové odeslání už přijaté zprávy.
+- Zvolený transport je SMTP stejné schránky; kopii ukládá samostatný IMAP APPEND z #184. Izolovaný účet není podmínkou implementace. Zachovat ověřenou identitu, TLS, Message-ID/References a nezávislé zotavení uložení kopie bez nového SMTP odeslání; provozní ověření provádí zadavatel podle MAILBOX_SYNC.md.
 - Dvojklik, retry a souběh pracovníků nesmí odeslat tentýž outbox znovu. Použít stabilní identitu odeslání a idempotenci poskytovatele, pokud ji podporuje. Při timeoutu po možném přijetí zprávy, zejména u SMTP, zobrazit nejasný výsledek a ověřit jej před dalším pokusem; neposílat automaticky duplicitní odpověď. Chyby řešit bez zveřejnění hesel, textu zprávy nebo plných serverových odpovědí.
 - Zachovat admin PIN, bezpečné vykreslení a validaci adres/hlaviček. Odesílání testovat falešným adaptérem (HTTP přes Req.Test), včetně chyb, nejistého výsledku, opakování, restartu a souběžného importu kopie. Produkční odeslání není součástí vývojových testů.
 
-**Podmínka dokončení:** ručně nebo ze šablony upravím odpověď, zkontroluji adresáty a jedním potvrzením ji odešlu. Vidím skutečný stav pokusu, odpověď zůstane ve správném vlákně a zvolená cesta zajistí dohledatelnou kopii v Odeslané poště bez duplikace. Koncept, chyba nebo nejasný výsledek se nevydávají za doručenou odpověď.
+**Podmínka dokončení:** ručně nebo ze šablony upravím odpověď, zkontroluji adresáty a jedním kliknutím na **Odeslat**, bez dalšího dialogu, ji odešlu. Vidím skutečný stav pokusu, odpověď zůstane ve správném vlákně a zvolená cesta zajistí dohledatelnou kopii v Odeslané poště bez duplikace. Koncept, chyba nebo nejasný výsledek se nevydávají za doručenou odpověď.
 
 ### 5. AI návrh odpovědi přes OpenAI API
 
 - Přidat **Navrhnout odpověď** nad konceptem. Uživatel může zadat záměr, například „Potvrď příjezd v 10 hodin, počet dětí ještě potřebujeme.“ Model dostane vybraný výřez konverzace a potřebné potvrzené údaje rezervace; vrátí upravitelný text konceptu a upozornění na nejasnosti.
 - AI sama nevybírá adresáty ani neodesílá. Uživatel text opraví a po kontrole použije stejnou explicitní akci Odeslat z etapy 4. Generování nesmí přepsat mezitím provedené ruční úpravy; novou verzi nabídnout jako návrh. U konceptu rozlišit AI návrh od upravené verze a zaznamenat původ v přiměřeném rozsahu.
-- Dostupnost, cenu a změny pobytu AI používá pouze z ověřených podkladů nebo výslovného zadání obsluhy. Chybějící údaje nevymýšlí a nové sliby nevydává za potvrzenou dohodu. E-mail a citace zůstávají nedůvěryhodný vstup; model nemá nástroje pro změnu rezervace, účetních dat ani odesílání pošty.
+- Dostupnost, cenu a změny pobytu AI používá pouze z ověřených podkladů; samotný záměr obsluhy není důkazem dostupnosti nebo oprávněním k nepodloženému slibu. Chybějící údaje nevymýšlí a nové sliby nevydává za potvrzenou dohodu. E-mail a citace zůstávají nedůvěryhodný vstup; model nemá nástroje pro změnu rezervace, účetních dat ani odesílání pošty.
 - Před zapnutím určit rozsah osobních údajů posílaných do API, konfiguraci/model a limity velikosti/ceny. Přílohy a nepotřebné údaje vynechat. Timeout, odmítnutí, neplatný výstup či výpadek modelu zachová ruční koncept a běžné odesílání. Ověřit přes Req.Test také podvržené instrukce, rozporné termíny a nepodložené sliby; vývojové testy nevolají reálný model ani neodesílají zprávy.
 
 **Podmínka dokončení:** ze zprávy či vlákna a krátkého záměru vznikne editovatelná odpověď; po mých úpravách se odešle jen přes můj výslovný souhlas a se správnými adresáty. Selhání AI nezničí koncept a neblokuje ruční cestu.
 
 ### 6. Založení rezervace ze zprávy nebo vlákna, volitelně s AI
+
+**Stav:** ruční část **6a je sloučená v #187**. Z této etapy zbývá pouze volitelná
+**6b — AI předvyplnění**, s postupem v části **Nejbližší krok** výše.
 
 - Přidat akci **Vytvořit rezervaci** u zprávy i konverzace. Otevře existující rezervační formulář s editovatelným předvyplněním a odkazy na zdrojové zprávy. Nabídnout výběr existujícího hosta/kontaktu a upozornit na možné existující rezervace; samotná shoda domény neznamená totožnost hosta.
 - Nejprve dodat ruční cestu, která funguje bez AI. Volitelná AI extrakce navrhne kontakt, termín, počty hostů, stravování a poznámky z vybraných zpráv. Každý odvozený údaj doplní zdrojem/citací a označí nejistotu či rozpory; chybějící rok, počty nebo dohodu o termínu nesmí vydávat za potvrzené údaje. Odlišit aktuální dohodu od starších citací, návrhů a zrušených variant.
@@ -181,43 +223,56 @@ ruční rozhodnutí, irelevance a finanční pravidla zůstávají základem.
 
 Při doplnění odpovědního workflow je doporučené pořadí: vstupy/nepřečtené → vlákna → stav vyřízení → ruční odpovědi/šablony → AI návrh odpovědi. Založení rezervace lze dodat samostatně po vláknech; souhrny a návrhy změn navazují podle provozní potřeby.
 
-## Otevřené otázky před produkčním pilotem
+## Provozní ověření oddělené od dalšího vývoje
 
-- Jak se na serveru jmenuje Odeslaná pošta a ukládají do ní kopie oba eM Clienty? Z toho vyplyne konfigurace složek a skutečné pokrytí historie. Ověřit i to, zda do ní přichází kopie e-mailů z Resendu.
-- Které školní adresy a domény lze považovat za ověřené a jak dlouhou historii do Cozy Checkoutu převzít? Pro technický pilot použít zvolený krátký interval a několik známých vláken. Před plošným importem stanovit politiku uchování kopií a jejich odstranění z aplikace.
-- Pokud se objeví vlákna o více pobytech, ověřit, zda individuální přiřazení zpráv stačí, nebo je potřeba vícenásobná vazba. První verze dovolí rozdělit vlákno po zprávách.
+- Merge #187 je ověřený; z něj nelze odvodit nasazení, aplikování migrací nebo výsledek CI.
+  Zadavatel ověří CI. Poslední zaznamenané lokální ověření #187 je **112 cílených testů**,
+  nikoli celá aplikační ani browser sada.
+- Před nasazením #187 aplikovat `20261203050000_add_mail_booking_creations.exs`
+  a `20261204010000_add_mail_deletions.exs`; nová fronta `mailbox_deletions` je v konfiguraci.
+  Postupy a nevratnost smazání jsou v [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md).
+- SMTP zadavatel ověřil. Tento plán nemá zaznamenané závěrečné ostré ověření APPEND,
+  nového UID mazání ani kvality AI návrhů; nepotvrzovat je jen podle testovacích adaptérů.
+  Podpora UIDPLUS/IMAP4rev2 a oprávnění k mazání se ověří na nepotřebné zprávě.
+- Dořešit retenční a zálohovací politiku; ruční odstranění spamu není automatická retence.
+  Práce na 6b nevyžaduje izolovaný účet ani skutečné odesílání/mazání ve vývoji.
 
-- Pro odpovědi ověřit, zda SMTP/Resend zvoleného účtu podporuje požadovanou identitu, threading a spolehlivou kopii v Odeslané poště. Před prvním odesílacím PR rozhodnout, jak se řeší nejasný výsledek a obnova uložení kopie bez nového odeslání.
+## Postup realizace — aktuální checklist
 
-## Postup realizace
+- [x] Etapa 1: vstupy, IMAP/Oban import, nepřečtenost a rychlá synchronizace.
+- [x] Etapa 2: konverzační vlákna, čtení a ruční opravy seskupení.
+- [x] Etapa 3: vyřízení a připomenutí.
+- [x] Etapa 4: sdílené koncepty, šablony, SMTP, neměnný outbox a kopie Odeslané pošty.
+- [x] Etapa 5: AI návrh odpovědi, záměr a převzetí chráněné verzí konceptu (#185).
+- [x] Kontakty, označení konceptů a samostatný nový e-mail (#186).
+- [x] Etapa 6a: ruční založení rezervace ze zpráv, výběr zdrojů, odložený host a atomické idempotentní uložení (#187).
+- [x] Doplňky #187: odesílání bez dialogu, kontrola předmětu, výslovné místní/serverové mazání, potlačení reimportu a přehled irelevantní pošty.
+- [ ] **Etapa 6b: AI předvyplnění nové rezervace s citacemi a výslovným převzetím — další implementace.**
+- [ ] Etapa 7: souhrn dohod a otevřených otázek s citacemi a označením neaktuálnosti.
+- [ ] Etapa 8: porovnání a ruční potvrzení návrhů změn existující rezervace.
 
-Navazující dodávky po sloučení PR #174 (podrobný rozsah a závislosti jsou výše; první implementační PR řeší pouze etapu 1):
-
-- [x] Doplnit odkazy do komunikace ze seznamu rezervací a hlavního přehledu, rychlou synchronizaci a počty/filtr nepřečtených; lokální sdílený stav a historický import schváleny zadavatelem, implementace a ověření popsány níže.
-- [x] Doplnit konverzační vlákna, jejich přehled, čtení a opravy seskupení při zachování vazeb jednotlivých zpráv; průběh a omezení níže.
-- [x] Doplnit stavy vyřízení vláken, přehled čekající práce a připomenutí později; pravidla schválena zadavatelem, průběh a limity ověření níže.
-- [x] Doplnit rychlou ruční odpověď, uložené koncepty a šablony, SMTP, outbox, threading a propojení kopie. Ověřeno falešným transportem; ostrý test příjmu a serverové kopie provede zadavatel.
-- [ ] Doplnit AI návrh odpovědi se záměrem obsluhy, úpravou textu a výslovným odesláním přes existující odpovědní workflow.
-- [ ] Doplnit vytvoření rezervace ze zprávy nebo vlákna přes kontrolovaný formulář; následně volitelné AI předvyplnění s citacemi a ručním potvrzením.
-- [ ] Doplnit souhrn dohod a otevřených otázek s citacemi a označením neaktuálnosti.
-- [ ] Doplnit porovnání a ruční potvrzení návrhů změn existující rezervace.
-
-Dosavadní MVP a provozní ověření:
-
-- [x] Připravit datový model, indexy, kontext korespondence a testovací zprávy. Postavit časovou osu v existující sekci Komunikace a ruční přiřazení s testy oprávnění. Přehled nepřiřazených zpráv je součástí této etapy; automatické párování zůstává navazující prací.
-- [ ] Přidat IMAP adaptér a Oban synchronizaci. **Implementováno a ověřeno testovacím adaptérem i skriptovaným TLS transportem v PR #174; pilot na skutečné izolované schránce zbývá.** MIME, opakování, obnovu po chybě a nedestruktivní příkazy pokrývají testy. API Obanu ověřeno přes Context7, MIME a charset knihovny podle oficiálního zdroje, IMAP/TLS podle RFC 9051 a dokumentace OTP SSL.
-- [ ] Přidat párovací pravidla a přehled nepřiřazených zpráv. Spustit pilot na známých vláknech nejdřív s ručním potvrzením návrhů, poté povolit jednoznačná pravidla. Zaznamenat chybné shody a podle nich upravit pravidla a testy.
-- [x] Doplnit provozní dokumentaci, explicitní rozsah importu, signalizaci chyb, obnovu synchronizace a postup vypnutí: [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md). Potvrzení retenční politiky a produkčních parametrů zůstává před pilotem.
-- [ ] Po pilotu rozhodnout o návrzích a souhrnech přes OpenAI API podle toho, kolik nejasných zpráv a dlouhých vláken reálně zbývá.
+Automatické přiřazování není zbývající úkol: platí pouze ručně potvrzované návrhy.
+Provozní ověření z předchozí části není označeno jako dokončené samotnou implementací.
 
 ## Předání agentovi v novém vlákně
 
-- Etapy 1–3 jsou implementované. PR #177 a #178 jsou sloučené, ověřeno přes GitHub; etapa 3 vychází z čerstvého `origin/main` na `adface6040e54fda6218d62db037688b55fc8a5f`. Před další prací znovu načíst main a ověřit sloučení implementačního PR etapy 3. Novou práci založit z čerstvého main podle AGENTS.md.
-- Přečíst AGENTS.md, celý tento plán včetně průběhu, MAILBOX_SYNC.md a GUEST_EMAILS.md, potom skutečný kód a testy. Zachovat sdílenou lokální nepřečtenost s původním cutoffem, samostatný pevný cutoff vyřizování, deduplikaci, ruční hranice vláken, přiřazení a irelevanci jednotlivých zpráv, admin PIN a čtecí IMAP.
-- Schválená pravidla etapy 3 jsou v průběhu níže a v MAILBOX_SYNC.md. Připomenutí je jediný trvalý UTC termín konverzace; splatnost se vyhodnocuje v SQL bez doručovací úlohy. Nepřidávat duplicitní joby nebo notifikace. Souhrny držet v jediném malém řádku u nadpisu, podrobnosti v přístupném rozbalení.
-- Následuje etapa 4: ruční odpovědi, koncepty a šablony. Před implementací rozhodnout a na izolovaném účtu ověřit transport, identitu odesílatele, threading, outbox, nejasný výsledek a kopii v Odeslané poště. Koncept ani zařazení do fronty nejsou odesláním. Automatické změny stavu po odeslání navrhnout zvlášť; dnešní import odchozí pošty stav nemění.
-- Odpovědi, AI a zakládání rezervací nejsou součástí etapy 3. Pilot na skutečné izolované schránce nadále zbývá. Před nasazením aplikovat migrace v pořadí, včetně `20261202234000_add_conversation_workflow.exs`; bez nových env proměnných.
-- Dodržovat schvalování konkrétního řešení N+1, připnutý toolchain a projektový formatter. Lokální testy standardně nespouštět podle AGENTS.md; CI neprocházet ani na něj nečekat, ověří zadavatel. U etapy 3 byly testy doplněny, ale nespouštěny; skutečně provedené kontroly a limity jsou níže.
+- Začít načtením aktuálního main podle AGENTS.md. Ověřený základ tohoto předání je
+  `01556e1` po merge #187; #187 se už neopravuje jako otevřená větev. Novou etapu
+  založit samostatně z čerstvého main, případné opravy hotové pošty jasně oddělit.
+- Přečíst aktuální souhrn, **Nejbližší krok: etapa 6b**, checklist a
+  MAILBOX_SYNC.md; historii níže používat jako záznam dřívějších rozhodnutí a testů,
+  nikoli jako seznam stále otevřených etap. Bez další změny priority navázat 6b.
+- Relevantní kód: `lib/cozy_checkout/correspondence/booking_creations.ex`,
+  `reply_ai.ex`, `reply_suggestions.ex`, `deletions.ex` a
+  `lib/cozy_checkout_web/live/{mail_booking_live,mail_booking_sources_component}.ex`,
+  `booking_live/form_component.ex`, `booking_live/guest_form_component.ex`.
+  Zkontrolovat jejich kontextové a LiveView testy před návrhem řešení.
+- Zachovat ruční rozhodnutí a hranice vláken, lokální nepřečtenost, PIN, neměnný
+  outbox, nezávislé APPEND a mazání, technické otisky proti reimportu, atomické
+  uložení 6a a existující finanční pravidla. AI není nová cesta k automatickému zápisu.
+- Před 6b upřesnit data/model/limity a nechat schválit konkrétní řešení N+1.
+  Testy externího API připravit přes Req.Test. Dodržet aktuální pravidla AGENTS.md
+  pro spouštění testů a formatter; CI nepollovat, výsledek ověří zadavatel.
 
 ## Ověření a podmínky dokončení MVP
 
@@ -230,6 +285,13 @@ Dosavadní MVP a provozní ověření:
 ## Nasazení a předání
 
 Nasadit aditivní databázovou migraci, zapnout funkci konfigurací a nejdřív importovat krátký rozsah. Provozní log obsahuje čas, složku, počty a kategorii chyby, bez textu zpráv a přihlašovacích údajů. Produkční kopie zpráv zahrnout do pravidel přístupu k zálohám a uchování. Vypnutím synchronizace lze zastavit další čtení schránky. Import sám nemění rezervace, účetní data ani stav e-mailů ve schránce.
+
+## Historie implementace a ověření
+
+Následující záznamy jsou chronologické. Formulace „zbývá“, tehdejší větve,
+počty testů a starší návrhy platí k datu daného záznamu. Aktuální rozsah a další
+krok určují souhrn, checklist a předání výše; historické požadavky na izolovaný
+účet, další potvrzovací dialog nebo automatické přiřazování je nenahrazují.
 
 ### Průběh první etapy a předání (2026-12-02)
 
