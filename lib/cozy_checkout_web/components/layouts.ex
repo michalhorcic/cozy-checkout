@@ -58,6 +58,7 @@ defmodule CozyCheckoutWeb.Layouts do
       <div class="min-w-0 flex-1">
         <details
           id="food-mobile-navigation"
+          phx-mounted={JS.ignore_attributes("open")}
           class="sticky top-0 z-40 border-b border-secondary-200 bg-white lg:hidden print:hidden"
           phx-window-keydown={JS.remove_attribute("open", to: "#food-mobile-navigation")}
           phx-key="Escape"
@@ -134,7 +135,11 @@ defmodule CozyCheckoutWeb.Layouts do
         <img src={~p"/images/cozy-knot.svg"} alt="" width="28" height="28" class="shrink-0" />
         <span><span class="block text-sm">Cozy Checkout</span><span class="block text-xs font-normal text-primary-400">Stravování</span></span>
       </.link>
-      <details class="mb-5 rounded-lg border border-secondary-200 print:hidden">
+      <details
+        id={@id <> "-areas"}
+        phx-mounted={JS.ignore_attributes("open")}
+        class="mb-5 rounded-lg border border-secondary-200 print:hidden"
+      >
         <summary class="cursor-pointer px-3 py-2 text-xs font-semibold text-primary-400">
           Přejít do jiné oblasti
         </summary>
@@ -222,6 +227,7 @@ defmodule CozyCheckoutWeb.Layouts do
         <.admin_header title={admin_title(@admin_path)} />
         <details
           id="admin-mobile-navigation"
+          phx-mounted={JS.ignore_attributes("open")}
           class="border-b border-secondary-200 bg-white lg:hidden print:hidden"
           phx-window-keydown={JS.remove_attribute("open", to: "#admin-mobile-navigation")}
           phx-key="Escape"
@@ -274,7 +280,11 @@ defmodule CozyCheckoutWeb.Layouts do
         <img src={~p"/images/cozy-knot.svg"} alt="" width="28" height="28" class="shrink-0" />
         <span><span class="block text-sm">Cozy Checkout</span><span class="block text-xs font-normal text-primary-400">Doklady</span></span>
       </.link>
-      <details class="mb-5 rounded-lg border border-secondary-200">
+      <details
+        id={@id <> "-areas"}
+        phx-mounted={JS.ignore_attributes("open")}
+        class="mb-5 rounded-lg border border-secondary-200"
+      >
         <summary class="cursor-pointer px-3 py-2 text-xs font-semibold text-primary-400">
           Přejít do jiné oblasti
         </summary>
@@ -344,6 +354,7 @@ defmodule CozyCheckoutWeb.Layouts do
       </.link>
       <details
         id={@id <> "-more"}
+        phx-mounted={JS.ignore_attributes("open")}
         open={!is_nil(@secondary_path)}
         class="border-t border-secondary-200 pt-2 mt-4"
       >
@@ -366,7 +377,11 @@ defmodule CozyCheckoutWeb.Layouts do
           >{title}</.link>
         </div>
       </details>
-      <details class="mt-5 border-t border-secondary-200 pt-2">
+      <details
+        id={@id <> "-system"}
+        phx-mounted={JS.ignore_attributes("open")}
+        class="mt-5 border-t border-secondary-200 pt-2"
+      >
         <summary class="cursor-pointer px-3 py-3 text-xs text-primary-400">Systém</summary>
         <.link href="/admin/system" class="block px-3 py-2 text-sm text-primary-400 hover:underline">Diagnostika</.link>
         <.link
