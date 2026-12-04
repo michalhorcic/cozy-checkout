@@ -7,7 +7,7 @@ defmodule CozyCheckout.Catalog.Product do
     tiebreaker: false,
     filterable: [:name, :category_id, :active],
     sortable: [],
-    default_limit: 20
+    default_limit: 50
   ]
 
   @primary_key {:id, :binary_id, autogenerate: true}
