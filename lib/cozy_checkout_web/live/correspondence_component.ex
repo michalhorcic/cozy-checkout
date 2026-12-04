@@ -32,6 +32,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         assigns
       )
 
+    recovered =
+      if !socket.assigns[:scope_loaded],
+        do: CozyCheckoutWeb.MailOverview.recovered_draft(assigns, [assigns.id])
+
     if socket.assigns[:scope_loaded] && socket.assigns.booking_id == assigns.booking_id &&
          socket.assigns.conversation_id == assigns.conversation_id do
       refresh? =
@@ -49,7 +53,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
        |> assign(
          delete_error: nil,
          scope_loaded: true,
-         reply_message: nil,
+         reply_message: recovered,
          focus_message: nil,
          focus_token: nil,
          page: 1,

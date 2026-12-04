@@ -108,3 +108,11 @@ export const MailRichText = {
     this.editor.destroy()
   }
 }
+
+// Only UI identity is sent at join. LiveView recovers the named HTML inputs
+// through its normal version-checked form recovery once this editor is rendered.
+export function mailDraftConnectParams() {
+  const form = document.querySelector("[data-mail-draft]")
+  if (!form) return null
+  return {owner: form.dataset.draftOwner, source: form.dataset.draftSource, scope: form.dataset.draftScope}
+}

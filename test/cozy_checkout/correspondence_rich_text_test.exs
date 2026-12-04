@@ -90,7 +90,10 @@ defmodule CozyCheckout.CorrespondenceRichTextTest do
     }
 
     assert {:ok, content} = ReplyContent.build(draft, attrs, nil, "house@example.org")
-    assert {"multipart", "alternative", _, _, [plain, html]} = :mimemail.decode(content.raw)
+
+    assert {"multipart", "alternative", _, _, [plain, html]} =
+             :mimemail.decode(content.raw, encoding: :none)
+
     assert {"text", "plain", _, _, text} = plain
     assert text == "Hello\n\n• Info\n\nHouse"
     assert {"text", "html", _, _, html} = html

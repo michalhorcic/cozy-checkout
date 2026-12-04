@@ -550,6 +550,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           :if={!@frozen}
           for={@form}
           id={@id <> "-form"}
+          data-mail-draft
+          data-draft-owner={@owner_id}
+          data-draft-source={@message_id}
+          data-draft-scope={to_string(@booking_id)}
           phx-change="save-draft"
           phx-auto-recover="recover-draft"
           phx-submit="save-draft"

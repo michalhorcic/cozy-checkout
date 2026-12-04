@@ -305,7 +305,9 @@ porovnat s připnutými verzemi závislostí:
   synchronizace, multipart snapshoty, důvěryhodné HTML historie a obou čteček,
   regresní testy a browser scénář v CI, dokumentace.
 - Ověřeno lokálně: formatter, kompilace bez aplikačních varování a build assetů
-  na Elixir 1.20.4 / OTP 29.1. Lokální testy ani ruční browser scénáře se nespouštěly.
+  na Elixir 1.20.4 / OTP 29.1. Při opravě CI následně prošlo 75 cílených
+  Elixir/LiveView testů a celý automatický browser scénář editoru v Chromiu.
+  WebKit a zbývající sady ověří zadavatel v GitHub CI.
 - Zbývá: zadavatel ověří výsledky GitHub CI včetně WebKitu; po nasazení lze
   ověřit vzhled kontrolovaného emailu v běžných klientech.
 - LiveView: znovu ověřena oficiální dokumentace verze 1.2.13 pro ignorovaný DOM,
@@ -318,3 +320,17 @@ porovnat s připnutými verzemi závislostí:
   Ověřené HTML se přenáší stávajícím upsertem importu. Nový N+1 nebyl nalezen.
 - Blokuje: nic pro předání implementace do review.
 - Nasazení: migrace před aplikací; žádné nové env proměnné. Rollback viz výše.
+
+### Následná oprava CI
+
+Job `145039654631` pro commit `c34edc4` selhal na třech testových voláních
+`:mimemail.decode/1` (nepřidaný volitelný `iconv`) a na neexistujícím
+`Plug.Test.clear_session/1`. Testy nyní používají explicitní `encoding: :none`
+a `Plug.Conn.clear_session/1`; MIME obsah i kontroly UTF-8 zůstávají zachované.
+
+Lokální browser regrese odhalila také zavření dynamického editoru při reconnectu.
+Při připojení se proto předává pouze identita otevřeného editoru a scope; server
+před běžnou obnovou formuláře vykreslí stejný formulář. UUID, scope a přístup ke
+zdroji se znovu ověří. Tělo ani podpis se nepřidávají do URL nebo browser storage.
+Regrese pokrývají globální/rezervační scope, oba pohledy pošty a offline úpravy.
+Bez nové migrace, závislosti nebo konfigurace.

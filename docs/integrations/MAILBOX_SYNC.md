@@ -1046,6 +1046,14 @@ Datové sloupce nemažte; textové odvozeniny a zmrazené MIME zůstávají pou�
 Regresní pokrytí je doplněno o sanitizaci, limity, podpisy a jejich konflikty,
 MIME, neměnné retry/APPEND, přesné párování kopií, šablony a AI. CI navíc spouští
 WebKit scénář skutečného editoru, ukládání, dvou oken, mobilní šířky a reconnectu.
-Lokální testy ani ruční browser scénáře nebyly spuštěny podle `AGENTS.md`;
-výsledky GitHub CI ověří zadavatel. Formatter, kompilace a build assetů byly
-ověřeny na připnutém toolchainu. Ostré SMTP/IMAP se nepoužilo.
+Při následné opravě CI prošlo lokálně 75 cílených Elixir/LiveView testů a celý
+automatický browser scénář editoru v Chromiu. WebKit a zbývající sady ověří
+zadavatel v GitHub CI. Formatter, kompilace a build assetů byly ověřeny na
+připnutém toolchainu. Ostré SMTP/IMAP se nepoužilo.
+
+Při reconnectu klient předá pouze identitu otevřeného editoru a scope. Server
+před automatickou obnovou formuláře vykreslí stejné pole těla a podpisu, takže
+se obnoví i dosud neuložené offline úpravy. Identita není zdrojem oprávnění:
+UUID a scope se kontrolují a koncept znovu ověřuje dostupnost zdroje. Při změně
+konceptu v jiném okně dál platí kontrola verze a zákaz odeslání při konfliktu.
+Obsah zprávy se neukládá do URL ani browser storage.

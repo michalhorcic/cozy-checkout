@@ -23,7 +23,7 @@ defmodule CozyCheckoutWeb.MailSignatureLiveTest do
   end
 
   test "signature route requires admin PIN", %{conn: conn} do
-    anonymous = Plug.Test.clear_session(conn)
+    anonymous = Plug.Conn.clear_session(conn)
     assert {:error, {:redirect, %{to: to}}} = live(anonymous, "/admin/correspondence/signature")
     assert to =~ "/admin/login"
   end

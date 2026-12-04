@@ -27,7 +27,7 @@ import topbar from "../vendor/topbar"
 import {initScrollLock, ScrollLock} from "./scroll_lock"
 import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
-import {MailRichText} from "./hooks/mail_rich_text"
+import {MailRichText, mailDraftConnectParams} from "./hooks/mail_rich_text"
 import {MailWorkspace} from "./hooks/mail_workspace"
 import {ConversationFocus} from "./hooks/conversation_focus"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
@@ -271,7 +271,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   localStorage: liveViewStorage("localStorage"),
   sessionStorage: liveViewStorage("sessionStorage"),
   longPollFallbackMs: 2500,
-  params: {_csrf_token: csrfToken},
+  params: () => ({_csrf_token: csrfToken, mail_editor: mailDraftConnectParams()}),
   hooks: {...colocatedHooks, ...Hooks},
   dom: {
     onPatchStart: () => initScrollLock().beforePatch(),

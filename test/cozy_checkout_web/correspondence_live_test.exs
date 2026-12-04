@@ -122,6 +122,74 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Correspondence.get_body!(own.id, stay.id) == "Hello House"
   end
 
+  test "reconnect renders the same compose form before automatic form recovery", %{conn: conn} do
+    conn =
+      put_connect_params(conn, %{
+        "mail_editor" => %{"owner" => "mail-conversations", "source" => "new", "scope" => "all"}
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+
+    assert has_element?(
+             view,
+             "#mail-conversations-compose-form[phx-auto-recover='recover-draft']"
+           )
+
+    assert has_element?(view, "textarea[name='draft[body_html]']")
+    assert has_element?(view, "textarea[name='draft[signature_html]']")
+  end
+
+  test "reply recovery keeps the form identity in thread and message views", %{conn: conn} do
+    mail = message("incoming", "Reconnect reply", "Source")
+
+    for {owner, path} <- [
+          {"mail-conversations-messages", "/admin/correspondence?scope=all"},
+          {"unassigned-messages", "/admin/correspondence?scope=all&view=messages"}
+        ] do
+      recovered =
+        put_connect_params(conn, %{
+          "mail_editor" => %{"owner" => owner, "source" => mail.id, "scope" => "all"}
+        })
+
+      {:ok, view, _} = live(recovered, path)
+      assert has_element?(view, "##{owner}-draft-#{mail.id}-form")
+    end
+  end
+
+  test "recovery cannot open an editor under a different booking scope or malformed source", %{
+    conn: conn
+  } do
+    stay = booking("Recovery scope")
+    mail = message("incoming", "Scoped reply", "Source")
+    Correspondence.assign_message(mail.id, stay.id)
+
+    for {source, scope} <- [{"not-a-uuid", "all"}, {mail.id, stay.id}] do
+      recovered =
+        put_connect_params(conn, %{
+          "mail_editor" => %{
+            "owner" => "mail-conversations",
+            "source" => source,
+            "scope" => scope
+          }
+        })
+
+      {:ok, view, _} = live(recovered, "/admin/correspondence?scope=all")
+      refute has_element?(view, "[data-mail-draft]")
+    end
+
+    recovered =
+      put_connect_params(conn, %{
+        "mail_editor" => %{
+          "owner" => "booking-conversations",
+          "source" => "new",
+          "scope" => stay.id
+        }
+      })
+
+    {:ok, view, _} = live(recovered, "/admin/bookings/#{stay.id}?communication=true")
+    assert has_element?(view, "#booking-conversations-compose-form")
+  end
+
   test "send has no confirmation and empty subject is identified before queueing", %{conn: conn} do
     previous = Application.get_env(:cozy_checkout, :mailbox_smtp)
 

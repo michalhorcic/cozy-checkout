@@ -240,6 +240,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       <.live_component
         :if={@thread_view}
         module={CozyCheckoutWeb.ConversationBrowser}
+        mail_editor_recovery={@mail_editor_recovery}
         id="mail-conversations"
         work_filter={@work_filter}
         work_counts={@mail_counts}
@@ -250,6 +251,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       <.live_component
         :if={!@thread_view}
         module={CozyCheckoutWeb.CorrespondenceComponent}
+        mail_editor_recovery={@mail_editor_recovery}
         id="unassigned-messages"
         booking_id={@scope}
         unread_only={@unread_only}

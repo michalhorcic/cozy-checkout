@@ -483,7 +483,7 @@ defmodule CozyCheckout.CorrespondenceOutboxTest do
     :ok = deliver(queued)
 
     {type, subtype, headers, params, [plain, {ht, hs, hh, hp, html}]} =
-      :mimemail.decode(queued.raw)
+      :mimemail.decode(queued.raw, encoding: :none)
 
     html = html |> String.replace("<strong>", "<em>") |> String.replace("</strong>", "</em>")
 
@@ -505,7 +505,9 @@ defmodule CozyCheckout.CorrespondenceOutboxTest do
     {:ok, queued} = enqueue(draft)
     :ok = deliver(queued)
 
-    {type, subtype, headers, params, [plain, html]} = :mimemail.decode(queued.raw)
+    {type, subtype, headers, params, [plain, html]} =
+      :mimemail.decode(queued.raw, encoding: :none)
+
     {pt, ps, ph, pp, _} = plain
 
     changed = %{
