@@ -11,7 +11,7 @@ ARG RUNNER_IMAGE="alpine:${ALPINE_VERSION}"
 FROM ${BUILDER_IMAGE} AS build
 
 # install build dependencies
-RUN apk add --no-cache build-base git python3
+RUN apk add --no-cache build-base git python3 nodejs npm
 
 # prepare build dir
 WORKDIR /app
@@ -39,6 +39,7 @@ COPY priv priv
 COPY lib lib
 
 COPY assets assets
+RUN npm ci --prefix assets
 
 # compile assets
 RUN mix assets.deploy

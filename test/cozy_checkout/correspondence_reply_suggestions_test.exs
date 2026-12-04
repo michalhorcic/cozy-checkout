@@ -210,6 +210,23 @@ defmodule CozyCheckout.CorrespondenceReplySuggestionsTest do
     assert Repo.get!(Message, source.id) == before
   end
 
+  test "AI replaces formatted body with escaped text and preserves the formatted signature", %{
+    draft: draft
+  } do
+    {:ok, draft} =
+      Drafts.save(draft, :all, %{
+        body_html: "<p><strong>Old body</strong></p>",
+        signature_html: "<p><em>House</em></p>"
+      })
+
+    {:ok, snapshot} = ReplySuggestions.prepare(draft, :all, "")
+    suggestion = Map.put(proposal(snapshot), :body, "<strong>AI literal</strong>")
+    assert {:ok, adopted} = ReplySuggestions.adopt(draft, :all, suggestion)
+    assert adopted.body == "<strong>AI literal</strong>"
+    assert adopted.body_html == "<p>&lt;strong&gt;AI literal&lt;/strong&gt;</p>"
+    assert adopted.signature_html == draft.signature_html
+  end
+
   test "manual edits in this or another window, discard and frozen outbox block adoption", %{
     draft: draft
   } do

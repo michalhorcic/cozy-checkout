@@ -111,7 +111,9 @@ defmodule CozyCheckout.Correspondence.Drafts do
                       select: g.email
                   )
 
-            Repo.insert(%Draft{booking_id: booking_id, to: recipient || ""})
+            %Draft{booking_id: booking_id, to: recipient || ""}
+            |> struct(CozyCheckout.Correspondence.Settings.snapshot())
+            |> Repo.insert()
 
           draft ->
             {:ok, draft}
@@ -141,6 +143,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
               to: recipients(message, false).to,
               subject: reply_subject(message.subject)
             }
+            |> struct(CozyCheckout.Correspondence.Settings.snapshot())
             |> Repo.insert()
           end
       end

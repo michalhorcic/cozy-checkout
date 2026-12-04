@@ -113,8 +113,8 @@ defmodule CozyCheckout.CorrespondenceSentCopiesTest do
       Outbox.enqueue(draft, :all, %{
         to: "school@example.org",
         subject: "Copy",
-        body: "Reply",
-        signature: "House"
+        body_html: "<p><strong>Reply</strong></p>",
+        signature_html: "<p><em>House</em></p>"
       })
 
     {:ok, _} = Outbox.claim(outgoing.id, 1)
@@ -144,6 +144,7 @@ defmodule CozyCheckout.CorrespondenceSentCopiesTest do
     assert :ok = perform(outgoing)
     assert_receive {:append, "Sent Items", raw, date}
     assert raw == outgoing.raw
+    assert before.html_body == "<p><strong>Reply</strong></p><p><em>House</em></p>"
     assert date == outgoing.finished_at
     filed = get(outgoing)
     assert filed.state == "accepted"

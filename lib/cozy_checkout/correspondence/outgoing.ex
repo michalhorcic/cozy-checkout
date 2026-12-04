@@ -15,6 +15,7 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     field :to_addresses, {:array, :string}
     field :cc_addresses, {:array, :string}, default: []
     field :subject, :string
+    field :html_body, :string
     field :body, :string
     field :raw, :string
     field :message_id_header, :string

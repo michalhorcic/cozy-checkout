@@ -989,3 +989,71 @@ včetně UI odstranění zdroje i odpovědi, zachování neměnného snapshotu, 
 nejasných pokusů, zrušení starých copy workerů, APPENDUID a kopie dohledané importem.
 Pouze falešné adaptéry; žádné ostré SMTP/IMAP volání. Kompletní sady a CI ověří
 zadavatel; na CI se nečeká a stav se nepolluje.
+
+### Formátovaný editor a společný podpis
+
+Nový email i odpověď v globální poště a u rezervace používají jednoduchý vizuální
+editor: **tučné písmo**, *kurzívu*, odrážky, odkazy (`https`, `http`, `mailto`),
+odstranění formátování, odstavce, zalomení řádků a zpět/znovu. Fungují také
+Ctrl/Cmd+B a Ctrl/Cmd+I. Vložený obsah si ponechá podporované formátování;
+barvy, fonty, obrázky, tabulky a aktivní HTML se nepřenášejí. Rozbalovací
+**Náhled zprávy** ukazuje serverem očištěný obsah po uložení.
+
+V záhlaví globální pošty otevřete **Společný podpis**. Je dostupný se stejným
+admin PINem i bez SMTP. Podpis se uloží až tlačítkem **Uložit podpis**; prázdný
+podpis je platný. Jeden podpis platí pro celou instalaci a přežije restart.
+Nové koncepty dostanou jeho kopii. Starší koncepty, fronta a historie se změnou
+nastavení nepřepisují. Podpis v konkrétním emailu lze samostatně upravit nebo
+vyprázdnit; **Použít společný podpis** po potvrzení nahradí jen tento podpis.
+Při konfliktu dvou oken zůstane místní obsah dostupný ke zkopírování a uložení
+se zablokuje do opětovného otevření. Nastavení podpisu nabízí znovunačtení.
+
+Automatické ukládání a obnova formuláře zahrnují HTML obou editorů.
+**Uloženo** označuje potvrzení serveru; běžné potvrzení nenahrazuje DOM editoru,
+kurzor ani historii zpět/znovu. Šablony a převzetí AI bezpečně převedou svůj
+prostý text a nahradí pouze tělo. Odeslání i explicitní nahrazení zahrnují aktuální
+formulář, takže nečekají na doběhnutí předchozího automatického uložení.
+Neznámé `{{proměnné}}` v těle, podpisu nebo předmětu blokují odeslání.
+
+Server používá HtmlSanitizeEx 1.5.6 (MIT, parser mochiweb) s vlastní striktní
+politikou. Povoluje pouze `p`, `br`, `strong`, `em`, `ul`, `li`, `a` a bezpečné
+`href`; varianty `b`/`i` normalizuje. Text odvozuje ze stejného očištěného HTML,
+včetně odrážek a cílů odkazů. Limity zůstávají 100 000 znaků těla a 4 000 podpisu;
+před parsováním se navíc kontroluje 400 000 / 32 000 bytů HTML, poté hloubka
+64 a nejvýše 20 000 uzlů na pole. Prázdné formátování není platným tělem zprávy.
+
+Fronta zmrazí text, HTML a celé `multipart/alternative` MIME (nejprve UTF-8
+`text/plain`, potom `text/html`). SMTP, retry a IMAP APPEND nadále používají
+přesně stejné uložené `raw`. HTML historie a čtečky pochází jen z tohoto snapshotu,
+lokálně nebo při importu ověřeném zároveň Message-ID a obsahovým otiskem.
+Samotná shoda textu ani Message-ID nestačí. Importní algoritmus otisků se nemění.
+Příchozí a externě odeslané zprávy se dál zobrazují jako escapovaný prostý text.
+Seznamy nenačítají HTML ani podpis po jednotlivých řádcích.
+
+Nasazení vyžaduje migraci `20261204030000_add_correspondence_rich_text.exs` před
+novou aplikací. Přidává jediný globální řádek `correspondence_settings` s prázdným
+podpisem a nullable HTML sloupce konceptů, fronty a zpráv. Staré texty se hromadně
+nepřepisují. Nejsou potřeba nové proměnné prostředí, služba ani fronta. Tiptap
+3.35.1 (MIT) a jeho omezená rozšíření jsou uzamčené v `assets/package-lock.json`.
+Build potřebuje Node.js/npm: `mix assets.setup` provede `npm ci`; Docker instaluje
+Node.js pouze v builderu. Uvítací, předpříjezdové, hromadné a fakturační emaily
+se touto změnou neupravují.
+
+Při návratu ke staršímu kódu ponechte poštu jen ke čtení a zavřete editory:
+starý kód nesmí upravovat nové formátované koncepty, aby neoddělil text od HTML.
+Datové sloupce nemažte; textové odvozeniny a zmrazené MIME zůstávají použitelné.
+
+Regresní pokrytí je doplněno o sanitizaci, limity, podpisy a jejich konflikty,
+MIME, neměnné retry/APPEND, přesné párování kopií, šablony a AI. CI navíc spouští
+WebKit scénář skutečného editoru, ukládání, dvou oken, mobilní šířky a reconnectu.
+Při následné opravě CI prošlo lokálně 75 cílených Elixir/LiveView testů a celý
+automatický browser scénář editoru v Chromiu. WebKit a zbývající sady ověří
+zadavatel v GitHub CI. Formatter, kompilace a build assetů byly ověřeny na
+připnutém toolchainu. Ostré SMTP/IMAP se nepoužilo.
+
+Při reconnectu klient předá pouze identitu otevřeného editoru a scope. Server
+před automatickou obnovou formuláře vykreslí stejné pole těla a podpisu, takže
+se obnoví i dosud neuložené offline úpravy. Identita není zdrojem oprávnění:
+UUID a scope se kontrolují a koncept znovu ověřuje dostupnost zdroje. Při změně
+konceptu v jiném okně dál platí kontrola verze a zákaz odeslání při konfliktu.
+Obsah zprávy se neukládá do URL ani browser storage.

@@ -183,6 +183,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <h1 class="text-2xl font-bold">Pošta</h1>
         </div>
         <div class="flex items-center gap-2">
+          <.link navigate={~p"/admin/correspondence/signature"} class="btn btn-sm mail-action">Společný podpis</.link>
           <button
             type="button"
             phx-click="sync"
@@ -239,6 +240,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       <.live_component
         :if={@thread_view}
         module={CozyCheckoutWeb.ConversationBrowser}
+        mail_editor_recovery={@mail_editor_recovery}
         id="mail-conversations"
         work_filter={@work_filter}
         work_counts={@mail_counts}
@@ -249,6 +251,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
       <.live_component
         :if={!@thread_view}
         module={CozyCheckoutWeb.CorrespondenceComponent}
+        mail_editor_recovery={@mail_editor_recovery}
         id="unassigned-messages"
         booking_id={@scope}
         unread_only={@unread_only}

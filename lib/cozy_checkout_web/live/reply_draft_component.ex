@@ -9,7 +9,8 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     ReplyConfig,
     ReplyContent,
     ReplySuggestions,
-    SentCopies
+    SentCopies,
+    Settings
   }
 
   @impl true
@@ -36,6 +37,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
 
           {:ok,
            assign(socket,
+             editor_recovery: 0,
+             body_revision: 0,
+             signature_revision: 0,
+             editor_sequences: %{},
              ai_open: false,
              ai_suggestion: nil,
              ai_request: nil,
@@ -112,13 +117,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   def handle_event("save-draft", %{"intent" => "adopt", "draft" => attrs}, socket) do
     # Include submitted form values so a last keystroke cannot be lost even if
     # its phx-change has not yet been processed.
-    changed? =
-      Enum.any?([:to, :cc, :subject, :body, :signature], fn field ->
-        Map.get(attrs, to_string(field), Map.get(socket.assigns.draft, field)) !=
-          Map.get(socket.assigns.draft, field)
-      end)
-
-    socket = if changed?, do: save(socket, attrs), else: socket
+    socket = save_if_changed(socket, attrs)
 
     case socket.assigns.ai_suggestion do
       nil ->
@@ -134,6 +133,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
                  form: to_form(Draft.changeset(draft, %{})),
                  ai_suggestion: nil,
                  ai_error: nil,
+                 body_revision: socket.assigns.body_revision + 1,
                  saved: true
                )}
 
@@ -191,6 +191,8 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
       {:noreply,
        socket
        |> assign(
+         body_revision: socket.assigns.body_revision + 1,
+         signature_revision: socket.assigns.signature_revision + 1,
          ai_suggestion: nil,
          ai_request: nil,
          ai_error: nil,
@@ -206,12 +208,52 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
-  def handle_event("save-draft", %{"draft" => attrs} = params, socket),
-    do:
-      {:noreply,
-       socket |> assign(ai_intent: params["ai_intent"] || socket.assigns.ai_intent) |> save(attrs)}
+  def handle_event("save-draft", %{"intent" => "shared-signature", "draft" => attrs}, socket) do
+    socket = save_if_changed(socket, attrs)
+
+    if socket.assigns.saved and not socket.assigns.conflict do
+      socket = save(socket, Settings.snapshot())
+      {:noreply, assign(socket, signature_revision: socket.assigns.signature_revision + 1)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("save-draft", %{"intent" => "template:" <> id, "draft" => attrs}, socket) do
+    socket = save_if_changed(socket, attrs)
+
+    if socket.assigns.saved and not socket.assigns.conflict do
+      case Drafts.template(id, socket.assigns.message_id, socket.assigns.booking_id) do
+        {:ok, body} ->
+          socket = save(socket, %{body: body})
+          {:noreply, assign(socket, body_revision: socket.assigns.body_revision + 1)}
+
+        _ ->
+          {:noreply, assign(socket, error: "Šablona není dostupná.")}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("save-draft", %{"draft" => attrs} = params, socket) do
+    socket = assign(socket, ai_intent: params["ai_intent"] || socket.assigns.ai_intent)
+    # A change in one editor must not replay an old value of the other editor
+    # while an explicit server replacement is in flight. Submits/recovery still
+    # include the complete form, including the last unsaved character.
+    attrs =
+      case params["_target"] do
+        ["draft", field] -> Map.take(attrs, [field, field <> "_sequence"])
+        ["ai_intent"] -> %{}
+        _ -> attrs
+      end
+
+    {:noreply, if(attrs == %{}, do: socket, else: save(socket, attrs))}
+  end
 
   def handle_event("recover-draft", %{"draft" => attrs}, socket) do
+    socket = assign(socket, editor_recovery: socket.assigns.editor_recovery + 1)
+
     if attrs["lock_version"] == to_string(socket.assigns.draft.lock_version) do
       {:noreply, save(socket, attrs)}
     else
@@ -220,6 +262,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
          conflict: true,
          saved: false,
          form: to_form(Draft.changeset(socket.assigns.draft, attrs)),
+         editor_sequences: Map.take(attrs, ["body_html_sequence", "signature_html_sequence"]),
          error: "Koncept se mezitím změnil. Zkopírujte si rozepsaný text a znovu jej otevřete."
        )}
     end
@@ -229,13 +272,6 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     case Drafts.reply_recipients(socket.assigns.message_id, socket.assigns.booking_id, true) do
       {:ok, recipients} -> {:noreply, save(socket, Map.take(recipients, [:to, :cc]))}
       _ -> {:noreply, assign(socket, error: "Zpráva už není dostupná.")}
-    end
-  end
-
-  def handle_event("use-template", %{"template" => id}, socket) do
-    case Drafts.template(id, socket.assigns.message_id, socket.assigns.booking_id) do
-      {:ok, body} -> {:noreply, save(socket, %{body: body})}
-      _ -> {:noreply, assign(socket, error: "Šablona není dostupná.")}
     end
   end
 
@@ -311,6 +347,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           draft: draft,
           form: to_form(Draft.changeset(draft, %{})),
           saved: true,
+          editor_sequences:
+            Map.merge(
+              socket.assigns.editor_sequences,
+              Map.take(attrs, ["body_html_sequence", "signature_html_sequence"])
+            ),
           error: nil
         )
 
@@ -331,12 +372,40 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end
   end
 
+  defp save_if_changed(socket, attrs) do
+    cs = Draft.changeset(socket.assigns.draft, attrs)
+    candidate = Ecto.Changeset.apply_changes(cs)
+
+    changed? =
+      not cs.valid? or
+        Enum.any?(
+          [:to, :cc, :subject, :body, :signature, :body_html, :signature_html],
+          fn field ->
+            Map.get(candidate, field) != Map.get(socket.assigns.draft, field)
+          end
+        )
+
+    if changed?,
+      do: save(socket, attrs),
+      else:
+        assign(socket,
+          editor_sequences:
+            Map.merge(
+              socket.assigns.editor_sequences,
+              Map.take(attrs, ["body_html_sequence", "signature_html_sequence"])
+            )
+        )
+  end
+
   defp local_time(time) do
     Calendar.strftime(time, "%d.%m. %Y %H:%M")
   end
 
-  defp missing_values?(form),
-    do: Regex.match?(~r/\{\{[^}]+\}\}/, Phoenix.HTML.Form.input_value(form, :body) || "")
+  defp missing_values?(form) do
+    Enum.any?([:body, :signature, :subject], fn field ->
+      Regex.match?(~r/\{\{[^}]+\}\}/, Phoenix.HTML.Form.input_value(form, field) || "")
+    end)
+  end
 
   @impl true
   def render(assigns) do
@@ -433,7 +502,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             <p :if={item.cc_addresses != []} class="break-all text-xs">
               Kopie: {Enum.join(item.cc_addresses, ", ")}
             </p>
-            <div class="whitespace-pre-wrap break-words mt-2">{item.body}</div>
+            <CozyCheckoutWeb.MailRichText.content text={item.body} html={item.html_body} />
           </details>
           <button
             :if={
@@ -481,6 +550,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           :if={!@frozen}
           for={@form}
           id={@id <> "-form"}
+          data-mail-draft
+          data-draft-owner={@owner_id}
+          data-draft-source={@message_id}
+          data-draft-scope={to_string(@booking_id)}
           phx-change="save-draft"
           phx-auto-recover="recover-draft"
           phx-submit="save-draft"
@@ -512,15 +585,22 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             <summary class="text-sm cursor-pointer">Šablony</summary>
             <button
               :for={{id, label, _} <- Drafts.templates()}
-              type="button"
+              type="submit"
               class="btn btn-sm mail-action m-1"
-              phx-click="use-template"
-              phx-value-template={id}
-              phx-target={@myself}
+              name="intent"
+              value={"template:" <> id}
               data-confirm="Nahradit text konceptu šablonou?"
             >{label}</button>
           </details>
-          <.input field={@form[:body]} type="textarea" label="Text" rows="8" />
+          <CozyCheckoutWeb.MailRichText.editor
+            id={@id <> "-body-" <> @draft.id}
+            field={@form[:body_html]}
+            text={Phoenix.HTML.Form.input_value(@form, :body)}
+            label="Text"
+            recovery={@editor_recovery}
+            revision={@body_revision}
+            sequence={@editor_sequences["body_html_sequence"] || "0"}
+          />
           <div :if={ReplyAI.enabled?() and not is_nil(@draft.message_id)} class="my-2">
             <button
               type="button"
@@ -583,14 +663,36 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               </div>
             </div>
           </div>
-          <.input
-            field={@form[:signature]}
-            type="textarea"
+          <CozyCheckoutWeb.MailRichText.editor
+            id={@id <> "-signature-" <> @draft.id}
+            field={@form[:signature_html]}
+            text={Phoenix.HTML.Form.input_value(@form, :signature)}
             label="Podpis"
-            rows="2"
+            recovery={@editor_recovery}
+            revision={@signature_revision}
+            sequence={@editor_sequences["signature_html_sequence"] || "0"}
           />
+          <button
+            type="submit"
+            name="intent"
+            value="shared-signature"
+            class="btn btn-sm mail-action"
+            disabled={@conflict}
+            data-confirm="Nahradit podpis aktuálním společným podpisem?"
+          >Použít společný podpis</button>
+          <details class="my-3">
+            <summary class="text-sm cursor-pointer">Náhled zprávy</summary>
+            <CozyCheckoutWeb.MailRichText.content
+              text={Phoenix.HTML.Form.input_value(@form, :body)}
+              html={Phoenix.HTML.Form.input_value(@form, :body_html)}
+            />
+            <CozyCheckoutWeb.MailRichText.content
+              text={Phoenix.HTML.Form.input_value(@form, :signature)}
+              html={Phoenix.HTML.Form.input_value(@form, :signature_html)}
+            />
+          </details>
           <p :if={missing_values?(@form)} class="text-warning-dark text-xs">
-            Doplňte označené údaje v textu.
+            Doplňte označené údaje v textu, podpisu a předmětu.
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <button
@@ -601,7 +703,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               disabled={is_nil(@from_address) or @conflict}
             >Odeslat</button>
             <button type="submit" name="intent" value="save" class="btn btn-sm mail-action">Uložit koncept</button>
-            <span :if={@saved} role="status" class="text-xs text-primary-400">Uloženo</span>
+            <span :if={@saved} data-draft-saved role="status" class="text-xs text-primary-400">Uloženo</span>
             <button
               type="button"
               class="btn btn-sm btn-ghost"

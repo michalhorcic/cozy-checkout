@@ -9,6 +9,7 @@
 @import "./noir.css";
 @import "./noir-workspaces.css";
 @import "./mail-workspace.css";
+@import "./mail-rich-text.css";
 @source "../css";
 @source "../js";
 @source "../../lib/cozy_checkout_web";

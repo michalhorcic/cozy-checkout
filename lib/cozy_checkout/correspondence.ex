@@ -123,6 +123,12 @@ defmodule CozyCheckout.Correspondence do
     |> scoped_message(scope)
   end
 
+  def get_content!(message_id, scope) do
+    message_scope(message_id, scope)
+    |> select([m], %{text: m.text_body, html: m.html_body})
+    |> Repo.one!()
+  end
+
   def get_body!(message_id, scope) do
     message_scope(message_id, scope) |> select([m], m.text_body) |> Repo.one!()
   end

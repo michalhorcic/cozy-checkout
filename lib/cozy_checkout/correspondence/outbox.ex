@@ -152,6 +152,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
             :cc_addresses,
             :subject,
             :body,
+            :html_body,
             :error_category,
             :copy_seen_at,
             :sent_copy_state,
@@ -358,6 +359,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
   @doc false
   def link_message!(outgoing, message_id, source) do
     now = DateTime.utc_now()
+
     changes = [sent_message_id: message_id]
 
     changes =

@@ -352,6 +352,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
             <.live_component
               :if={@thread_view}
               module={CozyCheckoutWeb.ConversationBrowser}
+              mail_editor_recovery={@mail_editor_recovery}
               id="booking-conversations"
               booking_id={@booking.id}
               unread_only={false}
@@ -360,6 +361,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
             <.live_component
               :if={!@thread_view}
               module={CozyCheckoutWeb.CorrespondenceComponent}
+              mail_editor_recovery={@mail_editor_recovery}
               id="booking-correspondence"
               booking_id={@booking.id}
               refresh_token={@mail_refresh}

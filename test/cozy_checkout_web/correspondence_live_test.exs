@@ -37,6 +37,159 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "formatted compose snapshots signature and explicit replacement includes unsaved body", %{
+    conn: conn
+  } do
+    alias CozyCheckout.Correspondence.{Draft, Settings}
+    {:ok, _} = Settings.save(Settings.get!(), %{signature_html: "<p><strong>House</strong></p>"})
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("button[phx-click=compose]") |> render_click()
+    assert has_element?(view, "textarea[name='draft[signature_html]']", "<strong>House</strong>")
+    {:ok, _} = Settings.save(Settings.get!(), %{signature_html: "<p><em>New house</em></p>"})
+
+    view
+    |> form("section[aria-label='Nový e-mail'] form",
+      draft: %{
+        body_html: "<p><strong>Last character!</strong></p>",
+        signature_html: "<p>Individual</p>"
+      }
+    )
+    |> render_submit(%{intent: "shared-signature"})
+
+    draft = Repo.one!(from d in Draft, where: is_nil(d.message_id))
+    assert draft.body == "Last character!"
+    assert draft.body_html == "<p><strong>Last character!</strong></p>"
+    assert draft.signature_html == "<p><em>New house</em></p>"
+    assert has_element?(view, "details strong", "Last character!")
+    view |> element("button[phx-click=close-reply]") |> render_click()
+    view |> element("button[phx-click=compose]") |> render_click()
+
+    assert has_element?(
+             view,
+             "textarea[name='draft[body_html]']",
+             "<strong>Last character!</strong>"
+           )
+
+    view
+    |> form("section[aria-label='Nový e-mail'] form", draft: %{signature_html: ""})
+    |> render_change()
+
+    assert Settings.get!().signature_text == "New house"
+    assert Repo.get!(Draft, draft.id).signature == ""
+  end
+
+  test "delayed autosave in one field cannot restore the other editor's old signature", %{
+    conn: conn
+  } do
+    alias CozyCheckout.Correspondence.{Draft, Settings}
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("button[phx-click=compose]") |> render_click()
+    {:ok, _} = Settings.save(Settings.get!(), %{signature_html: "<p><em>New signature</em></p>"})
+    selector = "section[aria-label='Nový e-mail'] form"
+
+    view
+    |> form(selector, draft: %{body_html: "<p>First</p>", signature_html: "<p>Old</p>"})
+    |> render_submit(%{intent: "shared-signature"})
+
+    view
+    |> form(selector, draft: %{body_html: "<p>Latest</p>", signature_html: "<p>Old</p>"})
+    |> render_change(%{"_target" => ["draft", "body_html"]})
+
+    draft = Repo.one!(from d in Draft, where: is_nil(d.message_id))
+    assert draft.body == "Latest"
+    assert draft.signature == "New signature"
+  end
+
+  test "own formatted content is rendered in global and booking readers with text fallback", %{
+    conn: conn
+  } do
+    stay = booking("Formatted reader")
+    own = message("outgoing", "Formatted own reply", "Hello House")
+
+    Repo.update!(
+      Ecto.Changeset.change(own, html_body: "<p><strong>Hello</strong></p><p><em>House</em></p>")
+    )
+
+    Correspondence.assign_message(own.id, stay.id)
+    {:ok, global, _} = live_messages(conn, "/admin/correspondence?scope=all")
+    global |> element("#message-#{own.id} button[phx-click=toggle]") |> render_click()
+    assert has_element?(global, "#body-#{own.id} strong", "Hello")
+    assert has_element?(global, "#body-#{own.id} em", "House")
+    {:ok, booking_view, _} = live(conn, "/admin/bookings/#{stay.id}?communication=true")
+    booking_view |> element("#thread-#{own.conversation_id} [data-open-thread]") |> render_click()
+    booking_view |> element("#message-#{own.id} button", "Číst zprávu") |> render_click()
+    assert has_element?(booking_view, "#body-#{own.id} strong", "Hello")
+    assert Correspondence.get_body!(own.id, stay.id) == "Hello House"
+  end
+
+  test "reconnect renders the same compose form before automatic form recovery", %{conn: conn} do
+    conn =
+      put_connect_params(conn, %{
+        "mail_editor" => %{"owner" => "mail-conversations", "source" => "new", "scope" => "all"}
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+
+    assert has_element?(
+             view,
+             "#mail-conversations-compose-form[phx-auto-recover='recover-draft']"
+           )
+
+    assert has_element?(view, "textarea[name='draft[body_html]']")
+    assert has_element?(view, "textarea[name='draft[signature_html]']")
+  end
+
+  test "reply recovery keeps the form identity in thread and message views", %{conn: conn} do
+    mail = message("incoming", "Reconnect reply", "Source")
+
+    for {owner, path} <- [
+          {"mail-conversations-messages", "/admin/correspondence?scope=all"},
+          {"unassigned-messages", "/admin/correspondence?scope=all&view=messages"}
+        ] do
+      recovered =
+        put_connect_params(conn, %{
+          "mail_editor" => %{"owner" => owner, "source" => mail.id, "scope" => "all"}
+        })
+
+      {:ok, view, _} = live(recovered, path)
+      assert has_element?(view, "##{owner}-draft-#{mail.id}-form")
+    end
+  end
+
+  test "recovery cannot open an editor under a different booking scope or malformed source", %{
+    conn: conn
+  } do
+    stay = booking("Recovery scope")
+    mail = message("incoming", "Scoped reply", "Source")
+    Correspondence.assign_message(mail.id, stay.id)
+
+    for {source, scope} <- [{"not-a-uuid", "all"}, {mail.id, stay.id}] do
+      recovered =
+        put_connect_params(conn, %{
+          "mail_editor" => %{
+            "owner" => "mail-conversations",
+            "source" => source,
+            "scope" => scope
+          }
+        })
+
+      {:ok, view, _} = live(recovered, "/admin/correspondence?scope=all")
+      refute has_element?(view, "[data-mail-draft]")
+    end
+
+    recovered =
+      put_connect_params(conn, %{
+        "mail_editor" => %{
+          "owner" => "booking-conversations",
+          "source" => "new",
+          "scope" => stay.id
+        }
+      })
+
+    {:ok, view, _} = live(recovered, "/admin/bookings/#{stay.id}?communication=true")
+    assert has_element?(view, "#booking-conversations-compose-form")
+  end
+
   test "send has no confirmation and empty subject is identified before queueing", %{conn: conn} do
     previous = Application.get_env(:cozy_checkout, :mailbox_smtp)
 
@@ -64,21 +217,29 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     view
     |> form("#mail-conversations-compose-form",
-      draft: %{to: "guest@example.org", subject: "   ", body: "Manual body"}
+      draft: %{
+        to: "guest@example.org",
+        subject: "   ",
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Manual body")
+      }
     )
     |> render_submit(%{"intent" => "send"})
 
     assert has_element?(view, "[role=alert]", "Doplňte předmět e-mailu")
     assert Repo.aggregate(CozyCheckout.Correspondence.Outgoing, :count) == 0
 
-    assert has_element?(view, "textarea[name='draft[body]']", "Manual body")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "Manual body")
 
     assert Repo.one!(from d in CozyCheckout.Correspondence.Draft, where: is_nil(d.message_id)).body ==
              "Manual body"
 
     view
     |> form("#mail-conversations-compose-form",
-      draft: %{to: "guest@example.org", subject: "Valid subject", body: "Manual body"}
+      draft: %{
+        to: "guest@example.org",
+        subject: "Valid subject",
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Manual body")
+      }
     )
     |> render_submit(%{"intent" => "send"})
 
@@ -202,13 +363,17 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     view
     |> form("#mail-conversations-compose-form",
-      draft: %{to: "new@example.org", subject: "Nová zpráva", body: "Rozepsaný text"}
+      draft: %{
+        to: "new@example.org",
+        subject: "Nová zpráva",
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Rozepsaný text")
+      }
     )
     |> render_change()
 
     view |> element("button[phx-click=close-reply]") |> render_click()
     view |> element("button[phx-click=compose]") |> render_click()
-    assert has_element?(view, "textarea[name='draft[body]']", "Rozepsaný text")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "Rozepsaný text")
     assert has_element?(view, "input[name='draft[to]'][value='new@example.org']")
     assert Repo.aggregate(Message, :count) == 0
     view |> element("button[phx-click=discard-draft]") |> render_click()
@@ -349,18 +514,35 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     end)
 
     view
-    |> form(selector, draft: %{body: "Původní ruční text"}, ai_intent: "Upřesnit termín")
+    |> form(selector,
+      draft: %{body_html: CozyCheckout.Correspondence.RichText.from_text("Původní ruční text")},
+      ai_intent: "Upřesnit termín"
+    )
     |> render_submit(%{"intent" => "suggest"})
 
     assert_receive {:ai_started, task}
     assert has_element?(view, "button[value=suggest][disabled]")
-    view |> form(selector, draft: %{body: "Ruční úprava během generování"}) |> render_change()
+
+    view
+    |> form(selector,
+      draft: %{
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Ruční úprava během generování")
+      }
+    )
+    |> render_change()
+
     send(task, :release_ai)
     render_async(view)
     assert has_element?(view, "[data-ai-preview]", "Prosíme o upřesnění")
     refute has_element?(view, "[data-ai-preview] script")
     assert has_element?(view, "button[value=adopt][disabled]")
-    assert has_element?(view, "textarea[name='draft[body]']", "Ruční úprava během generování")
+
+    assert has_element?(
+             view,
+             "textarea[name='draft[body_html]']",
+             "Ruční úprava během generování"
+           )
+
     assert has_element?(view, "p", "Termíny si odporují.")
 
     Req.Test.expect(__MODULE__, respond)
@@ -368,18 +550,25 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     render_async(view)
     # A final keystroke submitted with adoption must win even without phx-change.
     view
-    |> form(selector, draft: %{body: "Poslední klávesa"})
+    |> form(selector,
+      draft: %{body_html: CozyCheckout.Correspondence.RichText.from_text("Poslední klávesa")}
+    )
     |> render_submit(%{"intent" => "adopt"})
 
-    assert has_element?(view, "textarea[name='draft[body]']", "Poslední klávesa")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "Poslední klávesa")
     assert has_element?(view, "[role=alert]", "Návrh nebyl převzat")
     Req.Test.expect(__MODULE__, respond)
     view |> form(selector) |> render_submit(%{"intent" => "suggest"})
     render_async(view)
     view |> form(selector) |> render_submit(%{"intent" => "adopt"})
-    assert has_element?(view, "textarea[name='draft[body]']", "Prosíme o upřesnění")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "Prosíme o upřesnění")
     refute has_element?(view, "[data-ai-preview]")
-    view |> form(selector, draft: %{body: "Konečná ruční oprava"}) |> render_change()
+
+    view
+    |> form(selector,
+      draft: %{body_html: CozyCheckout.Correspondence.RichText.from_text("Konečná ruční oprava")}
+    )
+    |> render_change()
 
     assert Repo.get_by!(CozyCheckout.Correspondence.Draft, message_id: source.id).body ==
              "Konečná ruční oprava"
@@ -390,7 +579,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     view |> form(selector) |> render_submit(%{"intent" => "suggest"})
     render_async(view)
     assert has_element?(view, "[role=alert]", "Koncept zůstal zachován")
-    assert has_element?(view, "textarea[name='draft[body]']", "Konečná ruční oprava")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "Konečná ruční oprava")
     assert has_element?(view, "button[value=send]")
   end
 
@@ -413,7 +602,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     view
     |> form("form[id$='-draft-#{message.id}-form']",
-      draft: %{to: "changed@school.cz", body: "Saved <script>text</script>", signature: "House"}
+      draft: %{
+        to: "changed@school.cz",
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Saved <script>text</script>"),
+        signature_html: CozyCheckout.Correspondence.RichText.from_text("House")
+      }
     )
     |> render_change()
 
@@ -421,13 +614,19 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     view |> element("button[phx-click=close-reply]") |> render_click()
     refute has_element?(view, "section[aria-label='Koncept odpovědi']")
     view |> element("button[phx-click=reply]") |> render_click()
-    assert has_element?(view, "textarea[name='draft[body]']", "Saved <script>text</script>")
+
+    assert has_element?(
+             view,
+             "textarea[name='draft[body_html]']",
+             "Saved &lt;script&gt;text&lt;/script&gt;"
+           )
+
     refute has_element?(view, "section[aria-label='Koncept odpovědi'] script")
     assert has_element?(view, "input[name='draft[to]'][value='changed@school.cz']")
 
     view
-    |> element("button[phx-click=use-template][phx-value-template=arrival]")
-    |> render_click()
+    |> form("section[aria-label='Koncept odpovědi'] form")
+    |> render_submit(%{intent: "template:arrival"})
 
     assert has_element?(view, "p", "Doplňte označené údaje")
     view |> element("button[phx-click=discard-draft]") |> render_click()
@@ -443,11 +642,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     view |> element("button[phx-click=reply-thread]") |> render_click()
 
     view
-    |> element("button[phx-click=use-template][phx-value-template=arrival]")
-    |> render_click()
+    |> form("section[aria-label='Koncept odpovědi'] form")
+    |> render_submit(%{intent: "template:arrival"})
 
-    assert has_element?(view, "textarea[name='draft[body]']", "20.12. 2026")
-    assert has_element?(view, "textarea[name='draft[body]']", "{{arrival_time}}")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "20.12. 2026")
+    assert has_element?(view, "textarea[name='draft[body_html]']", "{{arrival_time}}")
   end
 
   test "sending uses the submitted version and refreshes the durable state without duplicate clicks",
@@ -480,7 +679,11 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
     view
     |> form(form_id,
-      draft: %{to: "school@example.org", body: "Exact submitted text", signature: "House"}
+      draft: %{
+        to: "school@example.org",
+        body_html: CozyCheckout.Correspondence.RichText.from_text("Exact submitted text"),
+        signature_html: CozyCheckout.Correspondence.RichText.from_text("House")
+      }
     )
     |> render_submit(%{intent: "send"})
 
@@ -1114,6 +1317,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     message("incoming", "První", "Secret body")
     assert {one, 1} = query_count(fn -> Correspondence.list_messages(nil) end)
     refute Map.has_key?(hd(one.entries), :text_body)
+    refute Map.has_key?(hd(one.entries), :html_body)
     for _ <- 1..21, do: message("outgoing", "Další", "Secret body")
     assert {page, 1} = query_count(fn -> Correspondence.list_messages(nil) end)
     assert length(page.entries) == 20

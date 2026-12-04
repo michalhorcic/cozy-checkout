@@ -9,3 +9,5 @@ test
 *.md
 erl_crash.dump
 .DS_Store
+
+assets/node_modules

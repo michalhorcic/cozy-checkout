@@ -45,6 +45,8 @@ mix phx.server
 
 `mix setup` provede `deps.get`, `ecto.setup`, `assets.setup` a `assets.build`.
 `ecto.setup` vytvoří databázi, spustí migrace a `priv/repo/seeds.exs`.
+Build editoru pošty vyžaduje Node.js s npm; `assets.setup` instaluje uzamčené
+JavaScript závislosti příkazem `npm ci --prefix assets`.
 Při dalším stažení změn podle potřeby spusťte `mix deps.get` a `mix ecto.migrate`.
 Interaktivní server spustíte pomocí `iex -S mix phx.server`.
 

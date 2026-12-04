@@ -23,6 +23,7 @@ defmodule CozyCheckout.Correspondence.Message do
     field :sender, :map
     field :recipients, {:array, :map}, default: []
     field :subject, :string
+    field :html_body, :string
     field :text_body, :string
     field :encoding_repaired, :boolean, default: false
     field :has_attachments, :boolean, default: false

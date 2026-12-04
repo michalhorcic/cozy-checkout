@@ -27,6 +27,14 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         socket.assigns[:booking_id] != assigns.booking_id or
         socket.assigns[:unread_only] != assigns.unread_only or !socket.assigns[:loaded]
 
+    recovered =
+      if !socket.assigns[:loaded],
+        do:
+          CozyCheckoutWeb.MailOverview.recovered_draft(assigns, [
+            assigns.id,
+            assigns.id <> "-messages"
+          ])
+
     socket = assign(socket, assigns)
 
     socket =
@@ -35,7 +43,8 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           assign(socket,
             work_error: nil,
             loaded: true,
-            composing: false,
+            composing: not is_nil(recovered),
+            compose_message: recovered || "new",
             page: 1,
             search: "",
             selected: nil,
@@ -85,7 +94,14 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
 
   @impl true
   def handle_event("compose", _, socket),
-    do: {:noreply, assign(socket, composing: true, selected: nil, assignment_open: false)}
+    do:
+      {:noreply,
+       assign(socket,
+         composing: true,
+         compose_message: "new",
+         selected: nil,
+         assignment_open: false
+       )}
 
   def handle_event("close-reply", _, socket),
     do: {:noreply, socket |> assign(composing: false) |> load()}
@@ -604,8 +620,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         <div :if={@composing} class="mail-reader-scroll h-full p-4">
           <.live_component
             module={CozyCheckoutWeb.ReplyDraftComponent}
-            id={@id <> "-compose"}
-            message_id="new"
+            id={
+              if @compose_message == "new",
+                do: @id <> "-compose",
+                else: @id <> "-messages-draft-" <> @compose_message
+            }
+            message_id={@compose_message}
             booking_id={@booking_id}
             owner_id={@id}
             owner_module={__MODULE__}

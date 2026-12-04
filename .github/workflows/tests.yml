@@ -117,9 +117,10 @@ jobs:
           mix assets.setup
           mix assets.build
 
-      - name: Verify ingredient modal save and scrolling in WebKit
+      - name: Verify ingredient modal and mailbox editor in WebKit
         run: |
           mix run --no-start test/browser/scroll_server.exs > /tmp/scroll-browser-server.log 2>&1 &
           scroll_server_pid=$!
           trap 'kill "$scroll_server_pid"' EXIT
           python test/browser/ingredients_scroll_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
+          python test/browser/mail_editor_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }

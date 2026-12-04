@@ -4,10 +4,25 @@ defmodule CozyCheckoutWeb.MailOverview do
   alias CozyCheckout.Correspondence
   alias CozyCheckout.Correspondence.Sync
 
+  # Reconstruct the dynamic form before LiveView searches the new DOM for
+  # recoverable forms. Identity is untrusted; Drafts.open still checks access.
+  def recovered_draft(assigns, owners) do
+    case assigns[:mail_editor_recovery] do
+      %{"owner" => owner, "source" => source, "scope" => scope} ->
+        if owner in owners and scope == to_string(assigns.booking_id) and
+             (source == "new" or match?({:ok, _}, Ecto.UUID.cast(source))),
+           do: source
+
+      _ ->
+        nil
+    end
+  end
+
   def mount(socket) do
     if connected?(socket), do: Process.send_after(self(), :refresh_mail, 3_000)
 
     socket
+    |> assign(:mail_editor_recovery, (get_connect_params(socket) || %{})["mail_editor"])
     |> refresh()
     |> attach_hook(:mail_info, :handle_info, fn
       :refresh_mail, socket ->

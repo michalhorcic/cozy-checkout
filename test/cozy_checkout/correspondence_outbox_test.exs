@@ -436,19 +436,88 @@ defmodule CozyCheckout.CorrespondenceOutboxTest do
     assert confirmed.sent_message_id
   end
 
+  test "HTML snapshot survives settings changes, retry, materialization and verified copies", %{
+    draft: draft
+  } do
+    attrs =
+      Map.drop(attrs(), ["body", "signature"])
+      |> Map.merge(%{
+        "body_html" => "<p><strong>Hello</strong></p>",
+        "signature_html" => "<p><em>House</em></p>"
+      })
+
+    {:ok, queued} = Outbox.enqueue(draft, :all, attrs)
+    raw = queued.raw
+    html = queued.html_body
+
+    {:ok, _} =
+      CozyCheckout.Correspondence.Settings.save(CozyCheckout.Correspondence.Settings.get!(), %{
+        signature_html: "<p>New house</p>"
+      })
+
+    {:ok, _} = Outbox.claim(queued.id, 1)
+    {:ok, _} = Outbox.finish(queued.id, 1, {:failed, "smtp_rejected"})
+    {:ok, retried} = Outbox.retry(queued.id, :all)
+    assert retried.raw == raw
+    assert retried.html_body == html
+    :ok = deliver(retried)
+    local = Repo.get!(Message, Repo.get!(Outgoing, queued.id).sent_message_id)
+    assert local.html_body == html
+    assert Correspondence.get_body!(local.id, :all) == "Hello\n\nHouse"
+    assert Correspondence.get_content!(local.id, :all).html == html
+    import_copy(retried, 1)
+    assert Repo.get!(Message, local.id).html_body == html
+    assert Repo.aggregate(Message, :count) == 2
+  end
+
+  test "Message-ID plus identical text but changed HTML does not gain trusted formatting", %{
+    draft: draft
+  } do
+    {:ok, queued} =
+      Outbox.enqueue(
+        draft,
+        :all,
+        Map.merge(attrs(), %{"body_html" => "<p><strong>Hello</strong></p>"})
+      )
+
+    :ok = deliver(queued)
+
+    {type, subtype, headers, params, [plain, {ht, hs, hh, hp, html}]} =
+      :mimemail.decode(queued.raw, encoding: :none)
+
+    html = html |> String.replace("<strong>", "<em>") |> String.replace("</strong>", "</em>")
+
+    changed = %{
+      queued
+      | raw: :mimemail.encode({type, subtype, headers, params, [plain, {ht, hs, hh, hp, html}]})
+    }
+
+    {:ok, decoded} = MIME.decode(changed.raw, "outgoing", queued.inserted_at)
+    refute decoded.content_fingerprint == queued.content_fingerprint
+    assert decoded.text_body == queued.body
+    import_copy(changed, 1)
+    imported = Repo.get_by!(Message, content_fingerprint: decoded.content_fingerprint)
+    assert is_nil(imported.html_body)
+    refute Repo.get!(Outgoing, queued.id).copy_seen_at
+  end
+
   test "colliding Message-ID with different content remains a separate message", %{draft: draft} do
     {:ok, queued} = enqueue(draft)
     :ok = deliver(queued)
 
+    {type, subtype, headers, params, [plain, html]} =
+      :mimemail.decode(queued.raw, encoding: :none)
+
+    {pt, ps, ph, pp, _} = plain
+
     changed = %{
       queued
       | raw:
-          String.replace(queued.raw, Base.encode64(queued.body), Base.encode64("Different body"))
+          :mimemail.encode(
+            {type, subtype, headers, params, [{pt, ps, ph, pp, "Different body"}, html]}
+          )
     }
 
-    # MIME base64 can be folded, so replace the entire body while preserving all headers.
-    [headers, _] = String.split(queued.raw, "\r\n\r\n", parts: 2)
-    changed = %{changed | raw: headers <> "\r\n\r\n" <> Base.encode64("Different body")}
     import_copy(changed, 1)
     assert Repo.aggregate(Message, :count) == 3
     refute Repo.get!(Outgoing, queued.id).copy_seen_at
