@@ -1,4 +1,4 @@
-# Přílohy pošty výhradně na IMAPu
+# Přílohy pošty: IMAP a dočasné lokální úložiště
 
 - Stav: implementováno ve větvi; CI a izolovaný provozní pilot čekají na ověření
 - Vytvořeno: 2026-12-04
@@ -12,11 +12,17 @@ Obsluha stáhne přílohu příchozí i importované odeslané zprávy a přilo�
 k nové zprávě či odpovědi. Stažení funguje v globální poště i u rezervace.
 Náhled PDF/obrázků není součástí. Důležité soubory si obsluha archivuje ručně.
 
-Obsah příloh zůstává trvale pouze na mailserveru. Nikdy se nezapisuje do databáze:
-ani jako binary/base64, součást raw MIME, JSON, Oban argumentů nebo diagnostiky.
-Žádný objektový storage, lokální archiv, trvalá disková cache ani ukládání k rezervaci.
-Databáze smí obsahovat metadata, identifikátory a kontrolní hashe.
-Textová/HTML těla běžných zpráv a konceptů zůstávají uložena současným způsobem.
+Aktualizované rozhodnutí uživatele: příchozí a archivní obsah příloh zůstává na
+IMAPu, ale nové uploady, koncepty a neměnné odchozí MIME smějí dočasně používat
+soukromý diskový spool aplikace. Odeslání již nemusí začínat zápisem do spravované
+IMAP složky. Tato změna nahrazuje původní omezení „výhradně IMAP“ pro odchozí práci.
+
+Obsah příloh se dál nikdy nezapisuje do DB: ani jako binary/base64, raw MIME,
+JSON, Oban argumenty nebo diagnostika. DB smí obsahovat metadata a kontrolní
+hashe. Textová/HTML těla zůstávají uložená současným způsobem. Spool není archiv;
+po potvrzeném odeslání a ověřené Sent kopii se soubory odstraní. Nevyřešené pokusy
+a živé koncepty data zachovávají. Aktuální implementace a nasazení jsou na konci
+plánu; následující původní návrh dokumentuje předchozí etapy.
 
 ## Rozhodnutí uživatele
 
@@ -27,6 +33,7 @@ Textová/HTML těla běžných zpráv a konceptů zůstávají uložena současn
 | 04.12. 2026 | Metadata v DB povolena, obsah příloh nikdy | Zadání a odpověď |
 | 04.12. 2026 | Samostatná IMAP složka spravovaná aplikací včetně úklidu vlastních opuštěných konceptů | Odpověď |
 | 04.12. 2026 | Součet příloh jedné zprávy nejvýše 15 MB před MIME zakódováním | Odpověď |
+| 04.12. 2026 | Odchozí přílohy smějí dočasně používat úložiště Cozy Checkout a po odeslání se uklidí; prvotní IMAP zápis není nutný | Nové výslovné zadání po provozních chybách ověření |
 
 Pro implementaci znamená 15 MB přesně 15 000 000 dekódovaných bajtů.
 Limit platí i na jeden soubor; celkový limit se kontroluje serverem při uploadu
@@ -34,7 +41,7 @@ i při potvrzení odeslání. Rozumný počáteční limit je nejvýše 20 pří
 Počet, retenční lhůty a technické limity níže jsou návrhy realizace, nikoli další
 uživatelem výslovně zvolené požadavky.
 
-## Současná implementace a důsledky
+## Výchozí stav před původní implementací (historie)
 
 - `correspondence/imap.ex`: ověřené TLS, EXAMINE, UIDVALIDITY, omezené BODY.PEEK[],
   APPEND do Odeslané pošty a cílené mazání s ověřením identity a UID EXPUNGE.
@@ -380,3 +387,51 @@ folder, konkrétní UI chyba UIDPLUS a kontrola, že diagnostika neobsahuje citl
 data. Cílené testy sloužily k reprodukci a opravě nahlášeného problému.
 Výsledky nového GitHub CI ověří zadavatel; browserový ani skutečný IMAP/SMTP pilot
 neproběhl. Bez nové migrace či konfigurace; složku není potřeba přesouvat.
+
+
+### Dočasný lokální spool pro odchozí přílohy (04.12. 2026)
+
+Uživatel nově povolil dočasný adresář aplikace, protože upload stále selhával
+při ověřování zápisu do spravované IMAP složky. Nová výchozí cesta proto nevyžaduje
+IMAP APPEND ani SEARCH při uploadu nebo zmrazení zprávy. Příchozí přílohy a pozdější
+kopie do Odeslané pošty nadále používají IMAP.
+
+- Migrace `20261204200000_add_local_mail_spool.exs` přidává typ úložiště a čas
+  bezpečného smazání k existujícím objektovým metadatům. Historický název tabulky
+  a FK se nemění. Existující řádky zůstávají typu imap; přílohy se do DB nekopírují.
+- `MAILBOX_ATTACHMENTS_STORAGE` je výchozím nastavením local. Hodnota imap
+  zachovává původní volitelný režim pro nové uploady; staré IMAP reference jsou
+  čitelné i při novém lokálním režimu. Lokální přípravy mají vlastní stabilní
+  identitu, takže je nezablokuje stará nevyřešená IMAP rezervace.
+- `LocalSpool` používá soukromý adresář 0700 a soubory 0600, pouze UUID názvy.
+  Zápis jde do exkluzivního dočasného souboru, sync a atomické publikace přes
+  hard link bez přepsání existujícího cíle. Připravenost se potvrdí až po ověření
+  SHA-256 z disku. Symbolické odkazy se nepoužívají jako zdroj ani při úklidu.
+- DB stále obsahuje jen allowlist metadat. raw outboxu s přílohami zůstává NULL.
+  Worker před SMTP claimem načte a ověří místní MIME; změny konceptu je nemění.
+  SMTP a Sent kopie používají stejné bajty. Chybějící či poškozený soubor nikdy
+  nevede k odeslání zprávy bez přílohy ani k opakování již přijatého SMTP.
+- Reconciler obnoví publikovaný soubor po pádu před označením rezervace jako
+  ready. Živé koncepty, queued/sending/unknown/failed a neověřená Sent kopie
+  zdroj pinují. Po importu ověřené Sent kopie se download metadata převážou na
+  IMAP, uvolní se i soubory zmrazeného konceptu a místní data uklidí další běh.
+  Odebrané soubory a nepotřebné rezervace mají ochrannou lhůtu 7 dnů.
+- Cesty úklidu berou krátký DB claim a znovu kontrolují reference; filesystem I/O
+  je mimo transakci. Hromadné převázání/retirement nepřidává dotazy na každý soubor.
+- Nasazení vyžaduje migraci a soukromý zapisovatelný volume na
+  `/app/var/mail-spool` (Docker výchozí `MAILBOX_ATTACHMENTS_SPOOL_DIR`). Bez volume
+  přežije obsah restart procesu, ale ne výměnu kontejneru. Všechny instance/workery
+  musí sdílet stejný spool. Mimo Docker je výchozí adresář v System.tmp_dir!().
+- Předchozí neověřené IMAP objekty se nepřepisují ani nemažou naslepo; nové soubory
+  obsluha znovu nahraje. Pro lokální režim není potřebné MAILBOX_ATTACHMENTS_FOLDER
+  ani UIDPLUS; nastavení schránky pro import a Sent kopie zůstává stejné.
+
+Přidány testy lokálního uploadu a reloadu při nedostupném IMAPu, shodných SMTP/Sent
+bajtů, chybějících/cizích/poškozených souborů, práv souborů, symlinků, obnovy
+rezervace, ochrany nevyřešených pokusů, nefunkčního adresáře a přechodu ze staré IMAP
+přípravy. Lokálně prošlo 268 cílených testů poštovní regrese včetně všech devíti nových
+spool scénářů; byly spuštěny pro reprodukci a opravu nahlášeného problému.
+Prošlo celoprojektové formátování, kompilace bez aplikačních varování a diff check.
+Provozní IMAP/SMTP pilot a Docker build se v této změně neprovádějí;
+CI a nastavení volume ověří zadavatel. Rollback na aplikaci bez lokálního backendu
+není bezpečný s novými objekty; nejprve vyřešit frontu a zachovat spool i metadata.

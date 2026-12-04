@@ -1,5 +1,5 @@
 defmodule CozyCheckout.Correspondence.ManagedObjects do
-  @moduledoc "IMAP-only durable payloads. APPEND uncertainty never permits an automatic second APPEND."
+  @moduledoc "Metadata-only references to private local spools or legacy managed IMAP objects."
   require Logger
   import Ecto.Query
   alias CozyCheckout.Repo
@@ -21,6 +21,16 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
       )
 
   def config do
+    opts = Application.get_env(:cozy_checkout, :mailbox_sync, [])
+
+    case Keyword.get(opts, :attachments_storage, "local") do
+      "local" -> CozyCheckout.Correspondence.LocalSpool.config(opts)
+      "imap" -> imap_config()
+      _ -> {:error, :attachments_not_configured}
+    end
+  end
+
+  defp imap_config do
     opts = Application.get_env(:cozy_checkout, :mailbox_sync, [])
     folder = opts[:attachments_folder]
 
@@ -45,10 +55,17 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
       Application.get_env(:cozy_checkout, :mailbox_sync, [])[:attachments_enabled] == true and
         match?({:ok, _}, config())
 
-  # Reserve before touching IMAP; even a process crash leaves a discoverable identity.
+  # Select storage only for new work. Existing rows always retain their own backend.
   def store(raw, role) do
-    with {:ok, opts} <- config(),
-         {:ok, decoded} <- MIME.decode(raw, "outgoing", DateTime.utc_now()),
+    with {:ok, opts} <- config() do
+      if opts[:attachments_storage] == "imap",
+        do: store_imap(raw, role, opts),
+        else: CozyCheckout.Correspondence.LocalSpool.store(raw, role, opts)
+    end
+  end
+
+  defp store_imap(raw, role, opts) do
+    with {:ok, decoded} <- MIME.decode(raw, "outgoing", DateTime.utc_now()),
          {:ok, _reserved} <-
            Repo.insert(
              %IMAPObject{
@@ -177,8 +194,11 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
     {:error, category}
   end
 
-  def read(%IMAPObject{state: "ready"} = object) do
-    with {:ok, opts} <- config(),
+  def read(%IMAPObject{storage: "local"} = object),
+    do: CozyCheckout.Correspondence.LocalSpool.read(object)
+
+  def read(%IMAPObject{storage: "imap", state: "ready"} = object) do
+    with {:ok, opts} <- imap_config(),
          true <-
            object.account_identity == identity(opts) and
              object.folder == opts[:attachments_folder],
@@ -205,15 +225,19 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
 
   def read(_), do: {:error, :attachment_unavailable}
 
-  def retain!(object), do: object |> Ecto.Changeset.change(retired_at: nil) |> Repo.update!()
+  def retain!(object),
+    do: object |> Ecto.Changeset.change(retired_at: nil, delete_after: nil) |> Repo.update!()
 
   # Bound work per run. Uncertain writes are searched, never appended again.
   def reconcile do
-    with {:ok, opts} <- config() do
+    CozyCheckout.Correspondence.LocalSpool.reconcile()
+
+    with {:ok, opts} <- imap_config() do
       Repo.all(
         from o in IMAPObject,
           where:
-            o.state == "appending" and o.account_identity == ^identity(opts) and
+            o.storage == "imap" and o.state == "appending" and
+              o.account_identity == ^identity(opts) and
               o.folder == ^opts[:attachments_folder],
           limit: 5
       )
@@ -228,6 +252,8 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
       end)
 
       cleanup(opts)
+    else
+      {:error, _} -> :ok
     end
   rescue
     _ -> {:error, :attachment_cleanup_failed}
@@ -243,7 +269,7 @@ defmodule CozyCheckout.Correspondence.ManagedObjects do
         from o in IMAPObject,
           as: :object,
           where:
-            o.state in ["ready", "deleting"] and o.retired_at < ^cutoff and
+            o.storage == "imap" and o.state in ["ready", "deleting"] and o.retired_at < ^cutoff and
               o.account_identity == ^identity(opts) and o.folder == ^opts[:attachments_folder] and
               not exists(
                 from a in Attachment,

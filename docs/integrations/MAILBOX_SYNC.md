@@ -1023,7 +1023,7 @@ před parsováním se navíc kontroluje 400 000 / 32 000 bytů HTML, poté hloub
 
 Fronta zmrazí text, HTML a celé `multipart/alternative` MIME (nejprve UTF-8
 `text/plain`, potom `text/html`). SMTP, retry a IMAP APPEND nadále používají
-přesně stejné MIME: textové zprávy z uloženého `raw`, zprávy s přílohami z ověřeného IMAP snapshotu. HTML historie a čtečky pochází jen z tohoto snapshotu,
+přesně stejné MIME: textové zprávy z uloženého `raw`, zprávy s přílohami z ověřeného neměnného snapshotu. HTML historie a čtečky pochází jen z tohoto snapshotu,
 lokálně nebo při importu ověřeném zároveň Message-ID a obsahovým otiskem.
 Samotná shoda textu ani Message-ID nestačí. Importní algoritmus otisků se nemění.
 Příchozí a externě odeslané zprávy se dál zobrazují jako escapovaný prostý text.
@@ -1058,7 +1058,7 @@ konceptu v jiném okně dál platí kontrola verze a zákaz odeslání při konf
 Obsah zprávy se neukládá do URL ani browser storage.
 
 
-## Přílohy pouze na IMAPu (04.12. 2026)
+## Přílohy a dočasné odchozí úložiště (04.12. 2026)
 
 Příchozí zprávy i importované odeslané zprávy mají v otevřené čtečce seznam příloh
 s názvy a velikostmi. **Stáhnout** stáhne soubor, nikdy neotevírá náhled. Inline
@@ -1097,102 +1097,82 @@ Jde o keyset dávky nejvýše 100 výskytů; každý job zpracuje jednu zprávu.
 počáteční datum, potlačení smazaných zpráv a skryté/odmítnuté chyby zůstávají
 zachované. Pro jednotlivou chybu nadále funguje **Zkusit znovu**.
 
-### Zapnutí přikládání souborů
+### Ukládání odchozích příloh
 
-1. Aplikovat migraci `20261204170000_add_mail_attachments.exs` před novým kódem.
-2. Vytvořit samostatnou složku na IMAP serveru a zadat její přesný serverový název
-   do `MAILBOX_ATTACHMENTS_FOLDER`. Musí být jiný než Inbox a Sent; aplikace ji
-   neimportuje, automaticky nevytváří a neprohledává jiné složky.
-3. Ověřit kvótu, limit velikosti na IMAP i SMTP, TLS a **UIDPLUS nebo IMAP4rev2**.
-   Zápis vyžaduje také read-write SELECT. Bez cíleného UID EXPUNGE se upload nepotvrdí.
-4. Teprve na izolovaném účtu nastavit `MAILBOX_ATTACHMENTS_ENABLED=true` (výchozí
-   `false`) a provést pilot: součet u 15 MB, reload/restart, dvě okna, odebrání,
-   přerušení APPEND, kvóta, SMTP/Sent a úklid. V této implementaci pilot neproběhl.
-   Rozsah automatického ověření zaznamenává [implementační plán](../plans/2026-12-04-prilohy-posty-na-imap.md);
-   výsledek nového CI ověří zadavatel.
+Nové uploady a připravené odchozí zprávy výchozím nastavením používají soukromé
+**dočasné lokální úložiště** aplikace. Upload proto nečeká na zápis a ověření
+spravované IMAP složky. Příchozí přílohy, import a kopie do Odeslané pošty dál
+používají IMAP. Textová/HTML těla i historie zůstávají v DB, obsah příloh nikdy.
 
-Editor soubory automaticky nahraje. Dočasný soubor LiveView existuje pouze při
-uploadu; po spotřebování při úspěchu/chybě nebo odpojení jej framework odstraní.
-**Přílohy uloženy na IMAPu** znamená ověřený zápis a připojení k verzi konceptu,
-nikoli jen dokončený přenos z prohlížeče. Reload obnoví DB odkazy. Při výpadku
-IMAPu se nový soubor nepotvrdí a musí se nahrát znovu; text konceptu zůstává.
-Po dobu uploadu nelze odeslat neúplnou sadu. Počet i součet kontroluje server
-před uploadem a znovu pod zámkem při připojení a potvrzení odeslání.
+| Proměnná | Význam |
+| --- | --- |
+| `MAILBOX_ATTACHMENTS_ENABLED` | `true` povolí nové uploady; výchozí `false` |
+| `MAILBOX_ATTACHMENTS_STORAGE` | `local` (výchozí), nebo původní volitelný režim `imap` |
+| `MAILBOX_ATTACHMENTS_SPOOL_DIR` | Absolutní soukromý adresář; Docker nastavuje `/app/var/mail-spool`, jinak podadresář v systémovém temp |
+| `MAILBOX_ATTACHMENTS_FOLDER` | Potřebná pouze pro nové uploady v režimu `imap` a přístup ke starým IMAP objektům |
 
-### Outbox a zotavení
+Před nasazením aplikovat migraci `20261204200000_add_local_mail_spool.exs`.
+Existující objektové řádky zůstávají IMAP zdroji; nová metadata určují typ úložiště.
+Není přenos obsahu do DB ani automatické přepisování starých zpráv.
 
-Při **Odeslat** se před DB transakcí načtou a ověří přílohy a zapíše přesné,
-neměnné MIME do spravované složky. Rezervace má stabilní Message-ID, otisk,
-SHA-256, původní Date a manifest. Opakování stejné verze a obsahu použije tutéž
-identitu a MIME hranice. Po ověření snapshotu krátká transakce znovu zkontroluje
-verzi konceptu a atomicky vytvoří jediný outbox/job. Zastaralá příprava se neodešle.
-Nevyužitý IMAP objekt zůstane kandidátem úklidu po ochranné lhůtě.
+V Coolify připojit **persistentní volume na `/app/var/mail-spool`**, zapisovatelný
+pro uživatele `nobody` v kontejneru. Adresář musí být mimo veřejně servírované
+soubory. Lokální režim se zapne automaticky, není nutné přesouvat ani přejmenovávat
+IMAP složku `prilohy`. Všechny instance aplikace a workery musí používat stejný
+volume se stejnou absolutní cestou. Při změně cesty/účtu nejprve vyřešit frontu;
+stará reference se nesmí přesměrovat na jiný zdroj.
 
-Outbox s přílohami má **raw = NULL** a odkaz na IMAP objekt. Textová/HTML metadata
-pro historii/materializaci pocházejí z allowlistu dekódovaného snapshotu. DB CHECK
-vyžaduje zdroj a blokuje přílohové MIME v legacy raw i při chybně uvedeném příznaku.
-Starší textové raw zůstává použitelné; není žádná migrace příloh do DB.
+Bez připojeného volume jde stále o dočasné soubory uvnitř kontejneru: přežijí
+restart procesu, ale výměna kontejneru, ruční mazání temp nebo výpadek disku je
+může ztratit. Chybějící soubor zablokuje odeslání před SMTP claimem; zpráva se
+nikdy neodešle bez chybějící přílohy. Ztracený koncept je potřeba opravit novým
+uploadem. Spool není archiv; sledujte volné místo na disku.
 
-Worker nejprve načte snapshot a ověří jeho SHA-256, účet, složku a UIDVALIDITY.
-Až potom provede dosavadní trvalý SMTP claim. Výpadek zdroje ponechá queued,
-zobrazí příčinu a umožní obnovení; nepovažuje se za nejasný výsledek SMTP.
-Po claimu zůstává ochrana proti dvojímu odeslání a stav unknown po přerušení.
-SMTP i pozdější kopie do Sent používají stejné bajty, bez skládání z konceptu.
-Chybějící příloha se nikdy nenahradí zprávou bez přílohy.
+Editor soubory automaticky nahraje. **Přílohy uloženy ke konceptu** znamená
+ověřený zápis a připojení k aktuální verzi konceptu. Pracovní upload soubor
+LiveView se po spotřebování odstraní, vlastní spool zůstává do dokončení práce.
+Na disku jsou pouze generované UUID názvy, adresář má práva 0700 a soubory 0600.
+Zápis probíhá mimo DB transakci přes exkluzivní pracovní soubor, sync, atomickou
+publikaci a kontrolu SHA-256. Reload/restart obnoví DB odkazy; souběžnou editaci
+chrání verze konceptu. Po dobu uploadu nelze odeslat neúplnou sadu.
 
-Před APPEND se trvale zaznamená možnost vzdáleného zápisu. Nejasný výsledek
-nevede k automatickému opakování APPEND: reconciler nejprve hledá a ověřuje
-původní objekt. Nenalezené nejisté objekty se konzervativně ponechají. Pokud se
-objekt později najde, opakování stejného odeslání jej využije bez dalšího APPEND.
-Jednoznačné odmítnutí zápisu lze zopakovat. Změna konceptu znamená novou přípravu;
-původní nevyužitý objekt nikdy sám nevytvoří odesílací úlohu.
+### Neměnný outbox, Sent kopie a zotavení
 
-### Bezpečný úklid a rollback
+Při **Odeslat** se před DB transakcí načtou a ověří přílohy a uloží přesné neměnné
+MIME do stejného dočasného úložiště. Krátká transakce poté znovu ověří koncept
+včetně verze a vytvoří jeden outbox/job. Outbox s přílohami má raw = NULL a pouze
+metadata/odkaz; textová starší raw cesta zůstává podporovaná. Místní přípravy mají
+vlastní stabilní identitu a datum, takže je neblokují staré nejasné IMAP rezervace.
 
-Stávající minutový reconciler prověří nejvýše 5 nejistých objektů a 5 kandidátů
-úklidu na běh. Odebrané soubory, zahozené koncepty a ověřené orphan objekty čekají
-**7 dnů**. Živé koncepty neexpirují; queued/sending/unknown/failed a neověřená
-Sent kopie zdroj pinují. Snapshot accepted lze uvolnit až po importu přesné
-ověřené Sent kopie a převázání metadat downloadu na její výskyt.
+Worker načte a ověří neměnné MIME před trvalým SMTP claimem. Výpadek zdroje
+neznamená nejasný výsledek SMTP: ponechá queued a zobrazí chybu. Po claimu zůstává
+stávající ochrana proti dvojímu odeslání a stav unknown při přerušení. SMTP i Sent
+kopie používají stejné bajty; nikdy je znovu neskládají ze změněného konceptu.
+Selhání Sent kopie nespustí druhé SMTP a zatím uchová lokální zdroj pro opravu.
 
-Úklid nejprve krátce zamkne DB objekt a označí jej deleting, přičemž znovu
-zkontroluje reference; takový objekt už nelze připojit ke konceptu/outboxu.
-Síťové mazání je mimo DB transakci. Kontroluje se nakonfigurovaný účet a složka,
-UIDVALIDITY a obsahový fingerprint; mazání používá pouze UID STORE + UID EXPUNGE.
-Opakování akceptuje již chybějící UID. Neexistuje globální EXPUNGE/CLOSE ani úklid
-Inbox/Sent. Nejasné objekty a chyby identity se automaticky nemažou.
+Dočasná data se po potvrzeném SMTP **nesmažou před ověřením Sent kopie**.
+Po jejím importu se download metadata převážou na ověřený IMAP výskyt. Následující
+minutový úklid odstraní místní snapshot i soubory zmrazeného konceptu. Od té chvíle
+je trvalý obsah příloh jen v Odeslané poště. Živé koncepty neexpirují; queued,
+sending, unknown, failed a neověřené kopie data chrání bez časového limitu.
+Odebrané soubory, zahozené koncepty a nepotřebné rezervace mají ochrannou lhůtu
+7 dnů. Úklid znovu kontroluje reference pod krátkým zámkem, nesleduje symlinky
+a nemaže rekurzivně adresáře. Publikované soubory po pádu před DB potvrzením
+lze znovu ověřit; nedokončené pracovní soubory se uklízejí po ochranné lhůtě.
 
-Sledujte kvótu mailserveru: živé a nevyřešené objekty zabírají místo bez časového
-omezení. Změna hesla stejného účtu je podporovaná, změna hostitele/portu/loginu
-nepřesměruje staré objekty na jinou schránku. Pokud se mění účet, nejprve vyřešte
-frontu a původní soubory zachovejte. Vypnutí `MAILBOX_ATTACHMENTS_ENABLED` zakáže
-nové uploady; zachová čtení existujících zdrojů a rozpracovanou frontu.
+### Starší spravované IMAP objekty
 
-Rollback na raw-only aplikaci není bezpečný s novými outbox záznamy. Vypnout
-nové uploady, vyřešit pending/unknown a ověřit Sent kopie, ponechat metadata
-migrace i serverové soubory. Obsah příloh se kvůli rollbacku do DB nepřevádí.
+Původní IMAP reference dál používají původní účet, složku, UIDVALIDITY a hash.
+Lokální režim je nemaže ani neprohledává jiné složky. Pokud zůstal neověřený
+upload, nový soubor nahrajte znovu; nejistý APPEND se automaticky neopakuje.
+Volitelný `MAILBOX_ATTACHMENTS_STORAGE=imap` vyžaduje oddělenou explicitní složku,
+UIDPLUS/IMAP4rev2 a read-write SELECT. Původní cílený IMAP úklid zůstává zachovaný.
 
+Chyby jsou konkrétní: nedostupný spool, limit, chyba spojení, práva složky,
+UIDPLUS, odmítnutý APPEND nebo neověřený zápis. Logy obsahují pouze bezpečné
+kategorie, bez hesel, názvů souborů, MIME nebo textů výjimek. Změna řeší primární
+lokální cestu; nepředstírá ověření chování konkrétního produkčního IMAP serveru.
 
-### Když upload hlásí chybu i u malého souboru
-
-`MAILBOX_ATTACHMENTS_FOLDER=prilohy` může ukazovat na složku v kořeni účtu.
-Rozhoduje přesný serverový IMAP název, nikoli poloha nebo jen zobrazovaný název
-v eM Clientu. Po změně env musí aplikace běžet s novou konfigurací. Pro nové
-uploady musí být současně `MAILBOX_ATTACHMENTS_ENABLED=true`.
-
-Vznik zprávy od `attachment@cozy.invalid` v této složce potvrzuje, že proběhl zápis;
-sám ještě nepotvrzuje jeho ověření ani připojení ke konceptu. Chyba pak může být
-v následném vyhledání, kontrole přesných bajtů nebo místním potvrzení. Obecná
-hláška před touto opravou nerozlišovala tyto chyby od limitu velikosti.
-
-Nový upload skládá base64 do RFC 2045 řádků nejvýše 76 znaků a zakončí MIME pomocí
-CRLF ještě před výpočtem hashe a APPEND. Tím server nemusí dokončovat neukončený
-poslední řádek, což by změnilo přesné bajty a způsobilo odmítnutí ověření i u malého
-souboru. Existující neměnné objekty se zpětně nepřepisují; ověřování hashů,
-UIDVALIDITY a bezpečného úklidu zůstává stejné.
-
-UI rozlišuje chybějící složku, přihlášení/spojení, právo zápisu, UIDPLUS,
-odmítnutý APPEND, neověřený zápis a limit velikosti. V logu je pouze pevně
-vymezená kategorie, například `Attachment IMAP operation failed stage=store
-category=attachment_identity_changed`. Serverové odpovědi, hesla, názvy souborů,
-obsah MIME ani text výjimek se do této diagnostiky nedávají.
+Rollback na raw-only či IMAP-only aplikaci není bezpečný s novými lokálními
+objekty. Vypnout nové uploady, vyřešit pending/unknown a ověřit Sent kopie,
+ponechat spool i objektová metadata. Obsah se kvůli rollbacku do DB nepřevádí.

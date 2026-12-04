@@ -74,6 +74,7 @@ defmodule CozyCheckout.CorrespondenceAttachmentsTest do
       sent: "Sent",
       since: "2020-01-01",
       attachments_enabled: true,
+      attachments_storage: "imap",
       attachments_folder: "CozyAttachments"
     )
 

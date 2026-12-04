@@ -71,6 +71,10 @@ RUN mkdir -p /app/.chromium/config /app/.chromium/cache && \
     chown -R nobody:root /app/.chromium && \
     chmod -R 700 /app/.chromium
 
+# Private outgoing mail spool; mount a persistent volume here in Coolify.
+RUN mkdir -p /app/var/mail-spool && chown nobody:root /app/var/mail-spool && chmod 700 /app/var/mail-spool
+ENV MAILBOX_ATTACHMENTS_SPOOL_DIR="/app/var/mail-spool"
+
 # set runner ENV
 ENV MIX_ENV="prod"
 ENV CHROME_EXECUTABLE="/usr/bin/chromium"

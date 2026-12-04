@@ -61,7 +61,29 @@ defmodule CozyCheckout.Correspondence.Attachments do
             outgoing.sent_copy_state == "stored" and not is_nil(outgoing.copy_seen_at) and
             is_nil(object.retired_at)
 
-    Repo.update_all(query, set: [retired_at: DateTime.utc_now()])
+    now = DateTime.utc_now()
+    Repo.update_all(query, set: [retired_at: now, delete_after: now])
+
+    # Frozen draft files are no longer needed once the Sent manifest supplies
+    # downloads. Batch retirement; never fetch one object per attachment.
+    draft_files =
+      from a in Attachment,
+        join: object in IMAPObject,
+        on: object.id == a.imap_object_id,
+        join: outgoing in CozyCheckout.Correspondence.Outgoing,
+        on: outgoing.draft_id == a.draft_id,
+        where:
+          outgoing.sent_message_id == ^message_id and outgoing.state == "accepted" and
+            outgoing.sent_copy_state == "stored" and not is_nil(outgoing.copy_seen_at) and
+            object.storage == "local"
+
+    object_ids = Repo.all(from [a, object, outgoing] in draft_files, select: object.id)
+
+    Repo.update_all(from(o in IMAPObject, where: o.id in ^object_ids),
+      set: [retired_at: now, delete_after: now]
+    )
+
+    Repo.delete_all(draft_files)
   end
 
   def materialize!(message_id, object_id) do
@@ -352,7 +374,9 @@ defmodule CozyCheckout.Correspondence.Attachments do
 
   @error_labels %{
     attachments_not_configured:
-      "Přikládání souborů není zapnuté nebo chybí konfigurace spravované IMAP složky.",
+      "Přikládání souborů není zapnuté nebo chybí konfigurace úložiště příloh.",
+    attachment_spool_unavailable:
+      "Dočasné úložiště příloh není dostupné nebo chybí soubor. Ověřte disk a připojený volume; zpráva se bez přílohy neodešle.",
     attachment_limit: "Přílohy mohou mít dohromady nejvýše 15 MB a 20 souborů.",
     imap_examine_failed:
       "Spravovanou složku nelze otevřít. Ověřte její přesný IMAP název a přístup účtu.",
@@ -401,7 +425,10 @@ defmodule CozyCheckout.Correspondence.Attachments do
     ids = ids |> Enum.reject(&is_nil/1) |> Enum.uniq()
 
     Repo.update_all(from(o in IMAPObject, where: o.id in ^ids),
-      set: [retired_at: DateTime.utc_now()]
+      set: [
+        retired_at: DateTime.utc_now(),
+        delete_after: DateTime.add(DateTime.utc_now(), 7 * 86400, :second)
+      ]
     )
   end
 end
