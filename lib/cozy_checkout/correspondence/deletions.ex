@@ -29,13 +29,29 @@ defmodule CozyCheckout.Correspondence.Deletions do
         not accessible?(id, scope) ->
           {:error, :unavailable}
 
-        Repo.exists?(
-          from o in Outgoing, where: o.source_message_id == ^id or o.sent_message_id == ^id
-        ) ->
-          {:error, :delivery_history}
-
         true ->
-          purge(message)
+          outgoing =
+            Repo.all(
+              from o in Outgoing,
+                where: o.source_message_id == ^id or o.sent_message_id == ^id,
+                order_by: o.id,
+                lock: "FOR UPDATE"
+            )
+
+          cond do
+            Enum.any?(outgoing, &(&1.state in ["queued", "sending", "unknown"])) ->
+              {:error, :delivery_pending}
+
+            Enum.any?(
+              outgoing,
+              &(&1.sent_message_id == id and
+                    (&1.sent_copy_state in ["checking", "appending"] or &1.sent_copy_uncertain))
+            ) ->
+              {:error, :copy_pending}
+
+            true ->
+              purge(message, outgoing)
+          end
       end
     end)
   end
@@ -70,7 +86,7 @@ defmodule CozyCheckout.Correspondence.Deletions do
     %{entries: Enum.take(rows, 20), has_more: length(rows) > 20}
   end
 
-  defp purge(message) do
+  defp purge(message, outgoing) do
     targets =
       Repo.all(
         from o in Occurrence,
@@ -88,6 +104,50 @@ defmodule CozyCheckout.Correspondence.Deletions do
         target |> Map.new(fn {k, v} -> {to_string(k), v} end) |> Map.put("state", "pending")
       end)
       |> Enum.uniq()
+
+    # APPENDUID may already identify a server copy before normal import creates
+    # its occurrence. Include it, or keep a discovery marker until sync finds it.
+    sent = Enum.filter(outgoing, &(&1.sent_message_id == message.id))
+
+    targets =
+      Enum.reduce(sent, targets, fn item, acc ->
+        if is_binary(item.sent_copy_folder) and
+             (item.sent_copy_saved_at || item.sent_copy_mode == "server") do
+          target = %{
+            "account" => item.account,
+            "folder" => item.sent_copy_folder,
+            "uid_validity" => item.sent_copy_uid_validity,
+            "uid" => item.sent_copy_uid,
+            "state" => "pending"
+          }
+
+          known =
+            Enum.any?(
+              acc,
+              &(&1["account"] == item.account and &1["folder"] == item.sent_copy_folder)
+            )
+
+          if known, do: acc, else: [target | acc]
+        else
+          acc
+        end
+      end)
+
+    now = DateTime.utc_now()
+
+    Repo.update_all(from(o in Outgoing, where: o.source_message_id == ^message.id),
+      set: [deleted_source_message_id: message.id, updated_at: now]
+    )
+
+    Repo.update_all(from(o in Outgoing, where: o.sent_message_id == ^message.id),
+      set: [
+        deleted_sent_message_id: message.id,
+        sent_copy_state: "failed",
+        sent_copy_error: "message_deleted",
+        updated_at: now
+      ],
+      inc: [sent_copy_attempt: 1]
+    )
 
     deletion =
       Repo.insert!(%Deletion{
@@ -109,6 +169,15 @@ defmodule CozyCheckout.Correspondence.Deletions do
         )
 
     if targets != [], do: enqueue(deletion.id)
+
+    for target <- targets, is_nil(target["uid"]) or is_nil(target["uid_validity"]) do
+      CozyCheckout.Workers.MailboxSyncWorker.new(%{
+        account: target["account"],
+        folder: target["folder"]
+      })
+      |> Oban.insert!()
+    end
+
     {:ok, deletion}
   end
 
@@ -142,7 +211,7 @@ defmodule CozyCheckout.Correspondence.Deletions do
             set: [
               targets:
                 fragment(
-                  "array_append(ARRAY(SELECT CASE WHEN item->>'account' = ? AND item->>'folder' = ? AND item->>'uid_validity' <> ? THEN jsonb_set(item, '{state}', to_jsonb('done'::text)) ELSE item END FROM unnest(?) AS item), ?::jsonb)",
+                  "array_append(ARRAY(SELECT CASE WHEN item->>'account' = ? AND item->>'folder' = ? AND (item->>'uid' IS NULL OR item->>'uid_validity' IS DISTINCT FROM ?) THEN jsonb_set(item, '{state}', to_jsonb('done'::text)) ELSE item END FROM unnest(?) AS item), ?::jsonb)",
                   ^mailbox.account,
                   ^mailbox.folder,
                   ^to_string(validity),
@@ -238,6 +307,9 @@ defmodule CozyCheckout.Correspondence.Deletions do
     {:ok, result}
   end
 
+  defp remote(%{"uid" => uid, "uid_validity" => validity}, _fingerprint)
+       when is_nil(uid) or is_nil(validity), do: {:error, :delete_needs_sync}
+
   defp remote(target, fingerprint) do
     with {:ok, opts} <- Config.get(),
          true <-
@@ -270,6 +342,9 @@ defmodule CozyCheckout.Correspondence.Deletions do
   catch
     _, _ -> {:error, :delete_interrupted}
   end
+
+  def error_label("delete_needs_sync"),
+    do: "Čeká na dohledání serverové kopie synchronizací. Potom lze smazání zopakovat."
 
   def error_label("delete_uid_validity_changed"),
     do: "Změnily se identifikátory složky. Spusťte synchronizaci a znovu ověřte smazání."

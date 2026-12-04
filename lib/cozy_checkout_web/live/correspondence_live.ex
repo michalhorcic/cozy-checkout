@@ -108,7 +108,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
            put_flash(
              socket,
              :error,
-             "Zpráva je chráněná historií odesílání nebo už není dostupná."
+             "Zpráva už není dostupná nebo stále probíhá odesílání či ověřování jeho výsledku/kopie."
            )}
       end
     else
