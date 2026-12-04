@@ -34,7 +34,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
   end
 
   def enqueue!(%Outgoing{} = outgoing) do
-    if outgoing.state == "accepted" and outgoing.sent_copy_mode == "imap" and
+    if outgoing.state == "accepted" and is_nil(outgoing.deleted_sent_message_id) and
+         outgoing.sent_copy_mode == "imap" and
          is_nil(outgoing.copy_seen_at) and outgoing.sent_copy_state == "pending" do
       job(outgoing) |> Oban.insert!()
     end
@@ -73,7 +74,7 @@ defmodule CozyCheckout.Correspondence.SentCopies do
         is_nil(outgoing) ->
           {:error, :unavailable}
 
-        outgoing.state != "accepted" or
+        not is_nil(outgoing.deleted_sent_message_id) or outgoing.state != "accepted" or
             not visible?(outgoing, scope) ->
           {:error, :unavailable}
 
@@ -132,7 +133,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
     Repo.transact(fn ->
       outgoing = Repo.one(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
 
-      if outgoing && outgoing.state == "accepted" && outgoing.sent_copy_mode == "imap" &&
+      if outgoing && is_nil(outgoing.deleted_sent_message_id) && outgoing.state == "accepted" &&
+           outgoing.sent_copy_mode == "imap" &&
            is_nil(outgoing.copy_seen_at) && outgoing.sent_copy_attempt == attempt &&
            outgoing.sent_copy_state in ["pending", "unknown"] do
         with {:ok, opts} <- config(), true <- same_destination?(outgoing, opts) do
@@ -179,7 +181,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
     Repo.transact(fn ->
       outgoing = Repo.one!(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
 
-      if outgoing.state == "accepted" and is_nil(outgoing.copy_seen_at) and
+      if outgoing.state == "accepted" and is_nil(outgoing.deleted_sent_message_id) and
+           is_nil(outgoing.copy_seen_at) and
            outgoing.sent_copy_state == "checking" and
            outgoing.sent_copy_attempt == attempt and not outgoing.sent_copy_uncertain do
         outgoing
@@ -202,7 +205,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
       Threading.lock!()
       outgoing = Repo.one!(from o in Outgoing, where: o.id == ^id, lock: "FOR UPDATE")
 
-      if outgoing.sent_copy_attempt == attempt and is_nil(outgoing.copy_seen_at) and
+      if is_nil(outgoing.deleted_sent_message_id) and outgoing.sent_copy_attempt == attempt and
+           is_nil(outgoing.copy_seen_at) and
            outgoing.sent_copy_state in ["checking", "appending"] do
         now = DateTime.utc_now()
 
@@ -318,7 +322,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
         from o in Outgoing,
           as: :outgoing,
           where:
-            o.state == "accepted" and o.sent_copy_mode == "imap" and is_nil(o.copy_seen_at) and
+            o.state == "accepted" and is_nil(o.deleted_sent_message_id) and
+              o.sent_copy_mode == "imap" and is_nil(o.copy_seen_at) and
               (o.sent_copy_state == "pending" or
                  (o.sent_copy_state == "unknown" and o.sent_copy_checked_at < ^stale)) and
               not exists(
@@ -348,6 +353,8 @@ defmodule CozyCheckout.Correspondence.SentCopies do
   def error_label("sent_copy_conflict"), do: "Na serveru je jiný obsah se stejným Message-ID."
   def error_label("sent_copy_absent"), do: "Kopie zatím nebyla nalezena."
   def error_label(_), do: "Ověřte kopii před dalším uložením."
+
+  def label(%{deleted_sent_message_id: id}) when not is_nil(id), do: "Zpráva smazána z pošty"
 
   def label(%{copy_seen_at: seen}) when not is_nil(seen), do: "Kopie ověřena"
   def label(%{sent_copy_state: "stored"}), do: "Kopie uložena na server"

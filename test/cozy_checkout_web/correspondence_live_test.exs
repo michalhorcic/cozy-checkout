@@ -117,6 +117,64 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(view, "#irrelevant-mail", "Žádné irelevantní zprávy")
   end
 
+  test "completed SMTP history no longer prevents deleting sent and source mail", %{conn: conn} do
+    previous = Application.get_env(:cozy_checkout, :mailbox_smtp)
+
+    Application.put_env(:cozy_checkout, :mailbox_smtp,
+      enabled: true,
+      host: "smtp.invalid",
+      port: 465,
+      username: "house@example.org",
+      password: "test",
+      from: "house@example.org",
+      security: "ssl",
+      account: "primary"
+    )
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:cozy_checkout, :mailbox_smtp, previous),
+        else: Application.delete_env(:cozy_checkout, :mailbox_smtp)
+    end)
+
+    source = message("incoming", "Completed reply deletion", "Source body")
+    {:ok, draft} = CozyCheckout.Correspondence.Drafts.open(source.id, :all)
+
+    {:ok, outgoing} =
+      CozyCheckout.Correspondence.Outbox.enqueue(draft, :all, %{
+        to: "guest@example.org",
+        subject: "Completed reply deletion",
+        body: "Frozen history"
+      })
+
+    {:ok, _} = CozyCheckout.Correspondence.Outbox.claim(outgoing.id, outgoing.attempt)
+
+    {:ok, outgoing} =
+      CozyCheckout.Correspondence.Outbox.finish(outgoing.id, outgoing.attempt, :accepted)
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{source.conversation_id} [data-open-thread]") |> render_click()
+
+    view
+    |> element("#message-#{outgoing.sent_message_id} button[phx-click=delete-message]")
+    |> render_click()
+
+    refute Repo.get(Message, outgoing.sent_message_id)
+    assert Repo.get(Message, source.id)
+    view |> element("#thread-#{source.conversation_id} [data-open-thread]") |> render_click()
+    view |> element("button[phx-click=reply-thread]") |> render_click()
+    assert has_element?(view, "#reply-outbox-#{outgoing.id}", "Zpráva smazána z pošty")
+    refute has_element?(view, "#reply-outbox-#{outgoing.id} button[phx-click=sent-copy]")
+    view |> element("button[phx-click=close-reply]") |> render_click()
+    view |> element("#message-#{source.id} button[phx-click=delete-message]") |> render_click()
+    refute Repo.get(Message, source.id)
+    saved = Repo.get!(CozyCheckout.Correspondence.Outgoing, outgoing.id)
+    assert saved.raw == outgoing.raw
+    assert saved.deleted_source_message_id == source.id
+    assert saved.deleted_sent_message_id == outgoing.sent_message_id
+    assert is_nil(saved.source_message_id) and is_nil(saved.sent_message_id)
+  end
+
   test "thread emphasizes subject and guest sender, hiding the inbox recipient", %{conn: conn} do
     Repo.insert!(%Guest{name: "Jana Nováková", email: "guest@example.org"})
 

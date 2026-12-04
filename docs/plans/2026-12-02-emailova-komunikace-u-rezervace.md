@@ -1143,3 +1143,36 @@ Projektový formatter, kompilace bez varování, asset build a whitespace prošl
 migrace up se použila v testovací DB. Kompletní aplikační ani browser sada se
 nespouštěla, rollback migrace ani ostrý IMAP se neověřovaly. CI ověří zadavatel;
 jeho stav se nepolluje. Podrobnosti protokolu: RFC 4315 §2.1.
+
+
+### Oprava blokování mazání dokončenou historií odeslání (04.12. 2026)
+
+PR #187 je již sloučené v main `01556e1`; požadovaná oprava proto vzniká jako
+samostatné navázání na main `207a0ab`, který obsahuje také aktualizaci plánu #189. Původní ochrana odmítala mazat každou zprávu
+propojenou s outboxem, což zbytečně blokovalo běžný úklid po dokončené odpovědi.
+Nově lze po přijetí nebo jednoznačném neodeslání smazat zdroj i odeslanou zprávu,
+přičemž auditní snapshot příjemců, předmětu, těla, MIME a výsledku zůstane v outboxu.
+Nejde o výmaz archivované historie odeslání. Živé odkazy se odpojí, původní ID
+zůstanou evidovaná a odpověď se nepřesune do historie samostatných konceptů.
+
+Ochrana zůstává pro queued/sending/unknown SMTP pokusy a pro aktivní či nejasné
+ukládání kopie právě mazané odeslané zprávy. Čekající copy pokusy se při smazání
+zruší změnou čísla pokusu, všechny copy vstupy a reconciler kontrolují příznak
+smazání. Staré joby ani klienti nesmějí zprávu obnovit nebo znovu odeslat.
+Smazání pouze původního e-mailu nepřeruší archivaci jiné zachované odpovědi.
+APPENDUID se využije i před importem; neznámé UID potvrzené kopie vyvolá dohledání
+synchronizací a zůstane nedokončené, dokud není smazání ověřitelné.
+
+Schválené řešení N+1 načítá a zamyká související pokusy jedním dotazem a upravuje
+vazby hromadně, bez nových dotazů pro jednotlivé řádky přehledu. Nová migrace
+`20261204020000_allow_deleting_mail_with_delivery_history.exs` mění FK na SET NULL
+a doplňuje původní ID; po použití mazání odmítne rollback se ztrátou těchto ID.
+Provozní dokumentace rozlišuje smazání pošty od zachované auditní historie.
+
+Kvůli opravě nahlášeného blokování byly spuštěny lokální regrese podle výjimky
+AGENTS.md: **79 cílených testů prošlo**, seed `408877`. Pokryté i původní outbox,
+SentCopies a LiveView, ztracené živé vazby, neměnnost auditního obsahu, zrušení
+čekajících copy jobů a dohledání neimportované kopie bez obnovení zprávy.
+Migrace up je použitá na testovací DB; žádné skutečné SMTP/IMAP volání.
+Celá aplikační ani browser sada se nespouštěla; CI ověří zadavatel bez pollování.
+Nejde o etapu 6b ani změnu směru dalšího plánu.

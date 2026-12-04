@@ -893,8 +893,13 @@ Po potvrzení se v jedné transakci trvale odstraní obsah, hlavičky, výskyty,
 přiřazení a případný neodeslaný koncept odpovědi. Prázdné vlákno se odstraní;
 ostatní zprávy, jejich stav a rezervace zůstávají beze změny. Historie založení
 rezervace si ponechá technické ID zdroje, ale smazaný obsah už z ní nelze otevřít.
-Zprávu navázanou na neměnný SMTP outbox (jako zdroj nebo odeslanou kopii) aplikace
-odmítne smazat, aby nezničila historii pokusu ani nezpůsobila nové odeslání.
+Dokončený záznam SMTP outboxu už smazání zdroje ani odeslané zprávy neblokuje.
+Historie odeslání se archivuje odděleně: její původní příjemci, předmět, tělo,
+MIME, identita a výsledek zůstávají neměnné. Smazání zprávy z pošty tedy není
+výmazem tohoto auditního obsahu. Živé vazby se odpojí a původní ID zůstanou v
+`deleted_source_message_id` / `deleted_sent_message_id`. Blokované zůstávají
+pokusy queued/sending/unknown a u samotné odeslané zprávy aktivní nebo nejisté
+ukládání kopie; nejdřív je potřeba dokončit nebo ověřit jejich výsledek.
 
 Zůstává jen obsahově prázdný technický záznam: UUID, SHA-256 otisk, známý účet,
 složka, UIDVALIDITY/UID a stav smazání. Neobsahuje předmět, adresy protistran, text
@@ -941,3 +946,46 @@ ztraceného potvrzení, prázdného předmětu a zachování rezervací. Formatt
 kompilace bez varování a build assetů prošly na připnutém toolchainu. Kompletní
 aplikační a browser sady ani ostrá schránka se nepoužily; výsledky CI ověří zadavatel.
 Pravidla cíleného odstranění vycházejí z [RFC 4315 §2.1](https://www.rfc-editor.org/rfc/rfc4315.html#section-2.1).
+
+
+### Mazání zpráv s dokončenou historií odeslání (oprava po #187)
+
+Po přijetí SMTP nebo jednoznačném neodeslání lze zprávu smazat stejnou akcí jako
+ostatní poštu. Zachová se pouze samostatná historie pokusu v outboxu, nikoli živá
+zpráva. Zdroj odpovědi a odeslanou zprávu lze odstranit nezávisle. Ostatní zprávy,
+rezervace, interní účty a vydané dokumenty se tím nemění. Oprava navazuje na již
+sloučené #187; sloučené PR nelze dodatečně rozšířit novým commitem.
+
+V jedné transakci se zamknou související pokusy, ověří jejich stav a hromadně
+zaznamenají původní ID. Foreign keys pak živé odkazy při odstranění nastaví na NULL.
+Odpověď se smazaným zdrojem se nesmí začít chovat jako samostatný koncept v globální
+poště. Starý klient nemůže vyvolat nové SMTP retry smazané zprávy; pro vědomé nové
+odeslání se použije nový e-mail. Přijetí poskytovatelem zůstává historickou
+informací, nikoli tvrzením, že zpráva stále leží ve schránce.
+
+Smazání samotné odeslané zprávy zruší její dosud nezačaté ukládání kopie a posune
+číslo pokusu. Claim, prepare-append, finish i reconciler smazanou zprávu ignorují,
+aby ji starý worker nevrátil přes APPEND ani do místní pošty. V historii se zobrazí
+**Zpráva smazána z pošty**, bez nabídky znovu uložit kopii. Smazání pouze příchozího
+zdroje nijak neruší uložení jiné, dosud zachované odeslané odpovědi.
+
+Je-li známé APPENDUID, přidá se jako cíl smazání i před běžným importem. Pokud je
+potvrzená/serverová kopie známá, ale její UID zatím ne, zůstane smazání nedokončené
+a zařadí se synchronizace dané složky. Přesná kopie se podle technického otisku
+potlačí, její nové UID se připojí k mazání a nahradí čekání na dohledání. Zpráva se
+neobnoví a žádné UID se neodhaduje. Tato cesta může čekat na dostupné připojení,
+povolený rozsah importu nebo ruční spuštění synchronizace.
+
+Před novou aplikací je nutná migrace
+`20261204020000_allow_deleting_mail_with_delivery_history.exs`. Přidává historická
+ID a mění dvě živé FK vazby na ON DELETE SET NULL; zmrazený obsah zůstává beze změny.
+Rollback funguje před použitím nového mazání. Jakmile existují historická ID
+smazaných zpráv, migrace odmítne krok down, aby neztratila jejich původ a nevrátila
+staré chování, které by mohlo zprávu znovu vytvořit. Historii kvůli rollbacku nemažte.
+Bez nových secrets, závislostí nebo front.
+
+Regrese pro opravu nahlášeného blokování: **79 cílených testů prošlo** (seed `408877`),
+včetně UI odstranění zdroje i odpovědi, zachování neměnného snapshotu, aktivních a
+nejasných pokusů, zrušení starých copy workerů, APPENDUID a kopie dohledané importem.
+Pouze falešné adaptéry; žádné ostré SMTP/IMAP volání. Kompletní sady a CI ověří
+zadavatel; na CI se nečeká a stav se nepolluje.

@@ -219,10 +219,18 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
            |> assign(bodies: %{}, editing: nil, reply_message: nil, delete_error: nil)
            |> load()}
 
-        {:error, :delivery_history} ->
+        {:error, :delivery_pending} ->
           {:noreply,
            assign(socket,
-             delete_error: "Zpráva je součástí neměnné historie odesílání a nelze ji smazat."
+             delete_error:
+               "Zprávu zatím nelze smazat: probíhá odesílání nebo je nutné ověřit jeho výsledek."
+           )}
+
+        {:error, :copy_pending} ->
+          {:noreply,
+           assign(socket,
+             delete_error:
+               "Zprávu zatím nelze smazat: probíhá ukládání kopie nebo je nutné ověřit jeho výsledek."
            )}
 
         _ ->

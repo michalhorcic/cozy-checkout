@@ -98,6 +98,10 @@ defmodule CozyCheckout.Correspondence.Outbox do
           where: o.draft_id == ^id and o.state in ["queued", "sending", "unknown"]
       )
 
+  def visible?(%Outgoing{deleted_source_message_id: id, sent_message_id: sent}, scope)
+      when not is_nil(id),
+      do: not is_nil(sent) and Repo.exists?(Drafts.source_query(sent, scope))
+
   def visible?(%Outgoing{source_message_id: nil, booking_id: id}, scope),
     do:
       (scope == :all or id == Drafts.compose_scope(scope)) and
@@ -107,7 +111,9 @@ defmodule CozyCheckout.Correspondence.Outbox do
     do: Repo.exists?(Drafts.source_query(outgoing.source_message_id, scope))
 
   def history("new", scope) do
-    query = from o in Outgoing, where: is_nil(o.source_message_id)
+    query =
+      from o in Outgoing,
+        where: is_nil(o.source_message_id) and is_nil(o.deleted_source_message_id)
 
     query =
       case Drafts.compose_scope(scope) do
@@ -137,6 +143,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
             :id,
             :draft_id,
             :source_message_id,
+            :deleted_source_message_id,
+            :deleted_sent_message_id,
             :state,
             :attempt,
             :from_address,
@@ -175,6 +183,9 @@ defmodule CozyCheckout.Correspondence.Outbox do
 
         not visible?(outgoing, scope) ->
           {:error, :unavailable}
+
+        outgoing.deleted_source_message_id || outgoing.deleted_sent_message_id ->
+          {:error, :message_deleted}
 
         outgoing.state != "failed" ->
           {:error, :not_retryable}

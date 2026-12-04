@@ -287,6 +287,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     do: "Zkontrolujte IMAP připojení a složku Odeslaná pošta."
 
   defp send_error(:sent_copy_destination_changed), do: "Změnil se účet nebo cílová složka kopie."
+
+  defp send_error(:message_deleted),
+    do: "Zpráva byla smazaná. Pro nové odeslání vytvořte nový e-mail."
+
   defp send_error(:not_configured), do: "SMTP není nakonfigurované."
   defp send_error(:invalid_recipients), do: "Zkontrolujte Komu a Kopii (nejvýše 50 adres)."
   defp send_error(:missing_subject), do: "Doplňte předmět e-mailu."
@@ -375,7 +379,8 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           </p>
           <div
             :if={
-              item.state == "accepted" && is_nil(item.copy_seen_at) &&
+              item.state == "accepted" && is_nil(item.deleted_sent_message_id) &&
+                is_nil(item.copy_seen_at) &&
                 item.sent_copy_state != "stored"
             }
             class="flex flex-wrap gap-2 mt-2"
@@ -410,7 +415,12 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               data-confirm="Po kontrole znovu uložit kopii? Před zápisem se ověří její existence. SMTP se neopakuje; při dřívějším nejasném výsledku nelze zcela vyloučit duplicitní kopii."
             >Znovu uložit kopii</button>
           </div>
-          <p :if={item.state == "accepted" && item.sent_copy_error} class="text-xs text-warning-dark">
+          <p
+            :if={
+              item.state == "accepted" && is_nil(item.deleted_sent_message_id) && item.sent_copy_error
+            }
+            class="text-xs text-warning-dark"
+          >
             {SentCopies.error_label(item.sent_copy_error)}
           </p>
           <p :if={item.error_category} class="text-xs text-warning-dark">
@@ -426,7 +436,10 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             <div class="whitespace-pre-wrap break-words mt-2">{item.body}</div>
           </details>
           <button
-            :if={item.state == "failed"}
+            :if={
+              item.state == "failed" and is_nil(item.deleted_source_message_id) and
+                is_nil(item.deleted_sent_message_id)
+            }
             type="button"
             class="btn btn-sm mail-action mt-2"
             phx-click="retry-reply"

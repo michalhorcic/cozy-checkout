@@ -6,6 +6,8 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     belongs_to :draft, CozyCheckout.Correspondence.Draft
     belongs_to :source_message, CozyCheckout.Correspondence.Message
     belongs_to :sent_message, CozyCheckout.Correspondence.Message
+    field :deleted_source_message_id, :binary_id
+    field :deleted_sent_message_id, :binary_id
     belongs_to :booking, CozyCheckout.Bookings.Booking
     field :local_time, :naive_datetime, virtual: true
     field :account, :string
