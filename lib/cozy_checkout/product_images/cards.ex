@@ -5,7 +5,7 @@ end
 
 defmodule CozyCheckout.ProductImages.Cards do
   @moduledoc "One self-contained 100 × 140 mm SVG template, also embedded verbatim in A4 PDFs."
-  @version "jd-card-1"
+  @version "jd-card-2"
   @external_resource "priv/static/fonts/inter/inter-latin-wght-normal.woff2"
   @latin Base.encode64(File.read!("priv/static/fonts/inter/inter-latin-wght-normal.woff2"))
   @external_resource "priv/static/fonts/inter/inter-latin-ext-wght-normal.woff2"
@@ -14,18 +14,21 @@ defmodule CozyCheckout.ProductImages.Cards do
 
   def svg(snapshot) do
     lines = wrap(snapshot.name)
-    size = min(40, 300 / max(length(lines), 1) / 1.25)
+    longest_line = lines |> Enum.map(&String.length/1) |> Enum.max(fn -> 1 end)
+    # Reserve room for wide letters and accents, and fit the full name above the border.
+    size =
+      Enum.min([96, 840 / (max(longest_line, 1) * 1.05), 440 / (max(length(lines), 1) * 1.15)])
 
     name =
       lines
       |> Enum.with_index()
       |> Enum.map_join(fn {line, i} ->
-        ~s(<tspan x="500" y="#{960 + i * size * 1.25}">#{escape(line)}</tspan>)
+        ~s(<tspan x="500" y="#{880 + size + i * size * 1.15}">#{escape(line)}</tspan>)
       end)
 
     image =
       if snapshot.bytes do
-        ~s(<image x="100" y="220" width="800" height="650" preserveAspectRatio="xMidYMid meet" href="data:#{snapshot.mime};base64,#{Base.encode64(snapshot.bytes)}"/>)
+        ~s(<image x="100" y="80" width="800" height="740" preserveAspectRatio="xMidYMid meet" href="data:#{snapshot.mime};base64,#{Base.encode64(snapshot.bytes)}"/>)
       else
         ~s(<g fill="none" stroke="#788178" stroke-width="12"><circle cx="450" cy="540" r="100"/><circle cx="550" cy="540" r="100"/><path d="M350 700h300"/></g>)
       end
@@ -37,12 +40,8 @@ defmodule CozyCheckout.ProductImages.Cards do
     text{font-family:Card,'DejaVu Sans',sans-serif;fill:#26352D;text-anchor:middle}</style>
     <rect width="1000" height="1400" fill="#F6F1E7"/>
     <rect x="35" y="35" width="930" height="1330" rx="12" fill="none" stroke="#B8B5A9" stroke-width="2"/>
-    <text x="500" y="113" font-size="28" font-weight="600">Jindřichův dům</text>
-    <text x="500" y="163" font-size="25" letter-spacing="3">samoobslužný bar</text>
     #{image}
     <text font-size="#{size}" font-weight="700">#{name}</text>
-    <path d="M160 1290h680" stroke="#B8B5A9" stroke-width="2"/>
-    <text x="500" y="1330" font-size="28">V tabletu vyber tuto položku</text>
     </svg>
     """
   end
@@ -140,10 +139,10 @@ defmodule CozyCheckout.ProductImages.Cards do
   # Bounded by physical space, never removes characters (including unbroken names).
   defp wrap(name), do: wrap_graphemes(String.graphemes(name))
   defp wrap_graphemes([]), do: []
-  defp wrap_graphemes(chars) when length(chars) <= 20, do: [Enum.join(chars)]
+  defp wrap_graphemes(chars) when length(chars) <= 16, do: [Enum.join(chars)]
 
   defp wrap_graphemes(chars) do
-    prefix = Enum.take(chars, 20)
+    prefix = Enum.take(chars, 16)
 
     boundary =
       prefix
@@ -154,7 +153,7 @@ defmodule CozyCheckout.ProductImages.Cards do
     count =
       case boundary do
         {_, i} when i > 0 -> i + 1
-        _ -> 20
+        _ -> 16
       end
 
     {line, rest} = Enum.split(chars, count)
