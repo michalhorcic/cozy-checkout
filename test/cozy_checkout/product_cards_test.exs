@@ -9,8 +9,9 @@ defmodule CozyCheckout.ProductCardsTest do
     name = "Nealkoholické pivo & <světlé> \"speciál\""
     svg = Cards.svg(snapshot(name))
     assert svg =~ "width=\"100mm\" height=\"140mm\""
-    assert svg =~ "V tabletu vyber tuto položku"
-    assert svg =~ "Jindřichův dům"
+    refute svg =~ "V tabletu vyber tuto položku"
+    refute svg =~ "Jindřichův dům"
+    refute svg =~ "samoobslužný bar"
     assert svg =~ "&amp;"
     assert svg =~ "&lt;světlé&gt;"
     assert svg =~ "data:font/woff2;base64,"
@@ -18,7 +19,7 @@ defmodule CozyCheckout.ProductCardsTest do
     refute svg =~ "Kč"
     refute svg =~ "1 kus"
     parsed = LazyHTML.from_document(svg)
-    title = parsed |> LazyHTML.query("text") |> Enum.at(2) |> LazyHTML.text()
+    title = parsed |> LazyHTML.query("text") |> Enum.at(0) |> LazyHTML.text()
     assert title == name
   end
 
@@ -36,6 +37,27 @@ defmodule CozyCheckout.ProductCardsTest do
       assert Enum.join(lines) == name
       assert length(lines) > 1
     end
+  end
+
+  test "names use large bold type and stay within the lower card area" do
+    for name <- ["Čaj", "Nealkoholické pivo světlé", String.duplicate("W", 150)] do
+      svg = Cards.svg(snapshot(name))
+      [_, font_size] = Regex.run(~r/<text font-size="([\d.]+)" font-weight="700">/, svg)
+      size = String.to_float(font_size)
+      assert size > 0
+      if String.length(name) < 40, do: assert(size > 40)
+
+      for [y, line] <-
+            Regex.scan(~r/<tspan x="500" y="([\d.]+)">(.*?)<\/tspan>/s, svg,
+              capture: :all_but_first
+            ) do
+        assert String.to_float(y) - size >= 880
+        assert String.to_float(y) + size * 0.25 < 1340
+        assert String.length(line) * size * 1.05 <= 840.001
+      end
+    end
+
+    assert Cards.svg(snapshot("Čaj")) =~ "font-size=\"96\""
   end
 
   test "A4 pagination preserves explicit selection and offers four or two actual-size cards" do
