@@ -5,7 +5,7 @@ end
 
 defmodule CozyCheckout.ProductImages.Cards do
   @moduledoc "One self-contained 100 × 140 mm SVG template, also embedded verbatim in A4 PDFs."
-  @version "jd-card-2"
+  @version "jd-card-3"
   @external_resource "priv/static/fonts/inter/inter-latin-wght-normal.woff2"
   @latin Base.encode64(File.read!("priv/static/fonts/inter/inter-latin-wght-normal.woff2"))
   @external_resource "priv/static/fonts/inter/inter-latin-ext-wght-normal.woff2"
@@ -14,23 +14,24 @@ defmodule CozyCheckout.ProductImages.Cards do
 
   def svg(snapshot) do
     lines = wrap(snapshot.name)
-    longest_line = lines |> Enum.map(&String.length/1) |> Enum.max(fn -> 1 end)
-    # Reserve room for wide letters and accents, and fit the full name above the border.
-    size =
-      Enum.min([96, 840 / (max(longest_line, 1) * 1.05), 440 / (max(length(lines), 1) * 1.15)])
+    # Keep type identical across products; give unusually long names more image space.
+    size = 72
+    line_height = 83
+    name_top = min(880, 1300 - length(lines) * line_height)
+    image_height = max(0, name_top - 140)
 
     name =
       lines
       |> Enum.with_index()
       |> Enum.map_join(fn {line, i} ->
-        ~s(<tspan x="500" y="#{880 + size + i * size * 1.15}">#{escape(line)}</tspan>)
+        ~s(<tspan x="500" y="#{name_top + size + i * line_height}">#{escape(line)}</tspan>)
       end)
 
     image =
       if snapshot.bytes do
-        ~s(<image x="100" y="80" width="800" height="740" preserveAspectRatio="xMidYMid meet" href="data:#{snapshot.mime};base64,#{Base.encode64(snapshot.bytes)}"/>)
+        ~s(<image x="100" y="80" width="800" height="#{image_height}" preserveAspectRatio="xMidYMid meet" href="data:#{snapshot.mime};base64,#{Base.encode64(snapshot.bytes)}"/>)
       else
-        ~s(<g fill="none" stroke="#788178" stroke-width="12"><circle cx="450" cy="540" r="100"/><circle cx="550" cy="540" r="100"/><path d="M350 700h300"/></g>)
+        ~s|<g transform="translate(100 80) scale(#{image_height / 740}) translate(-100 -80)" fill="none" stroke="#788178" stroke-width="12"><circle cx="450" cy="540" r="100"/><circle cx="550" cy="540" r="100"/><path d="M350 700h300"/></g>|
       end
 
     """
@@ -139,10 +140,10 @@ defmodule CozyCheckout.ProductImages.Cards do
   # Bounded by physical space, never removes characters (including unbroken names).
   defp wrap(name), do: wrap_graphemes(String.graphemes(name))
   defp wrap_graphemes([]), do: []
-  defp wrap_graphemes(chars) when length(chars) <= 16, do: [Enum.join(chars)]
+  defp wrap_graphemes(chars) when length(chars) <= 11, do: [Enum.join(chars)]
 
   defp wrap_graphemes(chars) do
-    prefix = Enum.take(chars, 16)
+    prefix = Enum.take(chars, 11)
 
     boundary =
       prefix
@@ -153,7 +154,7 @@ defmodule CozyCheckout.ProductImages.Cards do
     count =
       case boundary do
         {_, i} when i > 0 -> i + 1
-        _ -> 16
+        _ -> 11
       end
 
     {line, rest} = Enum.split(chars, count)

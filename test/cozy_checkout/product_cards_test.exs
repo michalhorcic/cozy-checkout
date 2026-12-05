@@ -39,25 +39,29 @@ defmodule CozyCheckout.ProductCardsTest do
     end
   end
 
-  test "names use large bold type and stay within the lower card area" do
-    for name <- ["Čaj", "Nealkoholické pivo světlé", String.duplicate("W", 150)] do
+  test "names use identical large bold type, including Exkluzivní panák and long names" do
+    for name <- [
+          "Čaj",
+          "Exkluzivní panák",
+          "Nealkoholické pivo světlé",
+          String.duplicate("W", 150)
+        ] do
       svg = Cards.svg(snapshot(name))
       [_, font_size] = Regex.run(~r/<text font-size="([\d.]+)" font-weight="700">/, svg)
-      size = String.to_float(font_size)
-      assert size > 0
-      if String.length(name) < 40, do: assert(size > 40)
+      size = String.to_integer(font_size)
+      assert size == 72
 
       for [y, line] <-
             Regex.scan(~r/<tspan x="500" y="([\d.]+)">(.*?)<\/tspan>/s, svg,
               capture: :all_but_first
             ) do
-        assert String.to_float(y) - size >= 880
-        assert String.to_float(y) + size * 0.25 < 1340
+        assert String.to_integer(y) - size >= 60
+        assert String.to_integer(y) + size * 0.25 < 1340
         assert String.length(line) * size * 1.05 <= 840.001
       end
     end
 
-    assert Cards.svg(snapshot("Čaj")) =~ "font-size=\"96\""
+    assert Cards.svg(snapshot("Exkluzivní panák")) =~ "font-size=\"72\""
   end
 
   test "A4 pagination preserves explicit selection and offers four or two actual-size cards" do
