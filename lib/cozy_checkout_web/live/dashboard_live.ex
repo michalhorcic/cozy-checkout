@@ -54,6 +54,7 @@ defmodule CozyCheckoutWeb.DashboardLive do
         <details
           :if={@overview.issues != [] || @economic_issues != []}
           id="dashboard-attention"
+          phx-mounted={JS.ignore_attributes("open")}
           aria-labelledby="attention-heading"
           class="dashboard-attention mb-7 overflow-hidden rounded-2xl border border-warning bg-white shadow-sm"
         >

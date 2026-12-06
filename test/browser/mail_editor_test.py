@@ -62,6 +62,19 @@ with sync_playwright() as p:
     stale.close()
 
     page.goto(BASE + '/admin/correspondence?scope=all')
+    # The standalone inbox leaves its pagination inside the viewport, including
+    # after resizing and expanding/collapsing mobile navigation.
+    for width, height in [(1440, 900), (1280, 850), (390, 844)]:
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_function("""() => {
+            const box = document.querySelector('.mail-workspace').getBoundingClientRect();
+            return box.height >= 384 && box.bottom <= window.innerHeight;
+        }""")
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    page.locator('#admin-mobile-navigation > summary').click()
+    page.locator('#admin-mobile-navigation > summary').click()
+    page.wait_for_function("document.querySelector('.mail-workspace').getBoundingClientRect().bottom <= window.innerHeight")
+    page.set_viewport_size({'width': 1280, 'height': 850})
     page.locator('button[phx-click=compose]').click()
     connected(page)
     body = page.get_by_role('textbox', name='Text', exact=True)
@@ -156,5 +169,20 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     expect(page.get_by_role('button', name='Tučně', exact=True).first).to_be_visible()
     settings.close()
+
+    page.goto(BASE + '/admin')
+    page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
+    attention = page.locator('#dashboard-attention')
+    expect(attention).not_to_have_attribute('open', '')
+    # The isolated fixture disables IMAP. Dispatching the regular quick-sync
+    # event still patches the LiveView and displays its disabled-status notice.
+    sync = page.locator('button[phx-click="quick-sync"]')
+    for expanded in [True, False, True]:
+        attention.locator('summary').click()
+        sync.evaluate('el => el.disabled = false')
+        sync.click()
+        expect(page.locator('#flash-info')).to_contain_text('Synchronizace není nakonfigurovaná.')
+        assert attention.evaluate('el => el.open') == expanded
+        page.locator('#flash-info button').click()
     assert not errors, errors
     browser.close()
