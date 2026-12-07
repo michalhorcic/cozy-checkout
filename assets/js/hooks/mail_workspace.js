@@ -2,8 +2,30 @@ export const MailWorkspace = {
   mounted() {
     this.selected = this.el.dataset.selected || ""
     this.assignmentOpen = this.el.dataset.assignmentOpen === "true"
+    // Only the standalone inbox fills the viewport. Booking communication
+    // keeps its embedded size. Use document coordinates so scrolling is stable.
+    const page = this.el.closest(".mail-page")
+    if (page) {
+      this.fitViewport = () => {
+        const top = this.el.getBoundingClientRect().top + window.scrollY
+        this.el.style.setProperty("--mail-available-height", `calc(100dvh - ${top + 16}px)`)
+      }
+      this.viewportObserver = new ResizeObserver(this.fitViewport)
+      this.viewportObserver.observe(page.querySelector(".mail-page-controls"))
+      const workspace = this.el.closest("#admin-workspace")
+      for (const header of workspace?.querySelectorAll(":scope > header, #admin-mobile-navigation") || []) {
+        this.viewportObserver.observe(header)
+      }
+      window.addEventListener("resize", this.fitViewport)
+      this.fitViewport()
+    }
+  },
+  destroyed() {
+    this.viewportObserver?.disconnect()
+    if (this.fitViewport) window.removeEventListener("resize", this.fitViewport)
   },
   updated() {
+    this.fitViewport?.()
     const selected = this.el.dataset.selected || ""
     const assignmentOpen = this.el.dataset.assignmentOpen === "true"
     if (selected === this.selected && assignmentOpen === this.assignmentOpen) return

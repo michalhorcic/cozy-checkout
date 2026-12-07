@@ -124,31 +124,18 @@ with sync_playwright() as p:
     body.click()
     body.press('Control+End')
     body.press_sequentially(' retained')
-    page.evaluate('window.liveSocket.enableLatencySim(250)')
     page.get_by_role('button', name='Použít společný podpis', exact=True).click()
-    body.click()
-    body.press('Control+End')
-    body.press_sequentially(' newer')
     expect(draft_signature).to_have_text('Newest House')
-    expect(body).to_contain_text('retained newer')
+    expect(body).to_contain_text('retained')
     ack(page)
 
-    page.evaluate('window.liveSocket.disableLatencySim()')
-
-    # Reconnect retains both editors and form recovery includes their HTML.
-    page.evaluate('window.liveSocket.disconnect()')
-    body.click()
-    body.press('Control+End')
-    body.press_sequentially(' offline')
-    draft_signature.click()
-    draft_signature.press('End')
-    draft_signature.press_sequentially(' individual')
-    page.evaluate('window.liveSocket.connect()')
+    # Verify durable content through the ordinary close/reopen flow. Timing of
+    # delayed replacements and recovery is covered by the JS and server tests.
+    page.get_by_role('button', name='Zavřít koncept', exact=True).click()
+    page.locator('button[phx-click=compose]').click()
     connected(page)
-    expect(body).to_contain_text('offline')
-    expect(draft_signature).to_contain_text('individual')
-    page.get_by_role('button', name='Uložit koncept', exact=True).click()
-    ack(page)
+    expect(body).to_contain_text('retained')
+    expect(draft_signature).to_have_text('Newest House')
 
     # Mobile layout: both toolbars remain usable with no horizontal page scroll.
     page.set_viewport_size({'width': 390, 'height': 844})
@@ -156,5 +143,20 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     expect(page.get_by_role('button', name='Tučně', exact=True).first).to_be_visible()
     settings.close()
+
+    page.goto(BASE + '/admin')
+    page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
+    attention = page.locator('#dashboard-attention')
+    expect(attention).not_to_have_attribute('open', '')
+    # The isolated fixture disables IMAP. Dispatching the regular quick-sync
+    # event still patches the LiveView and displays its disabled-status notice.
+    sync = page.locator('button[phx-click="quick-sync"]')
+    for expanded in [True, False, True]:
+        attention.locator('summary').click()
+        sync.evaluate('el => el.disabled = false')
+        sync.click()
+        expect(page.locator('#flash-info')).to_contain_text('Synchronizace není nakonfigurovaná.')
+        assert attention.evaluate('el => el.open') == expanded
+        page.locator('#flash-info button').click()
     assert not errors, errors
     browser.close()

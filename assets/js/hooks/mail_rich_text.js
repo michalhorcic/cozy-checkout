@@ -64,6 +64,12 @@ export const MailRichText = {
     this.input.value = this.editor.getHTML()
     this.el.querySelector("[data-editor-sequence]").value = String(this.sequence)
   },
+  beforeUpdate(toEl) {
+    // Read the incoming server tree before LiveView preserves an in-flight
+    // form input's local value. That textarea may still hold the old HTML in
+    // updated(), even though the replacement revision has already advanced.
+    this.serverHTML = toEl.querySelector("textarea").value
+  },
   updated() {
     this.input = this.el.querySelector("textarea")
     // A remounted hook starts from the DB, then receives the browser's recovered
@@ -71,7 +77,7 @@ export const MailRichText = {
     if (this.recovery !== this.el.dataset.recovery) {
       this.recovery = this.el.dataset.recovery
       if (!this.edited) {
-        this.editor.commands.setContent(this.input.value, {emitUpdate: false})
+        this.editor.commands.setContent(this.serverHTML, {emitUpdate: false})
         this.sequence = Number(this.el.dataset.sequence)
       }
     }
@@ -81,7 +87,7 @@ export const MailRichText = {
     if (this.revision !== this.el.dataset.revision) {
       this.revision = this.el.dataset.revision
       if (this.sequence === Number(this.el.dataset.sequence)) {
-        this.editor.commands.setContent(this.input.value, {emitUpdate: false})
+        this.editor.commands.setContent(this.serverHTML, {emitUpdate: false})
       }
     }
     this.sync()

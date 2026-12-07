@@ -117,6 +117,9 @@ jobs:
           mix assets.setup
           mix assets.build
 
+      - name: Verify rich text editor patch handling
+        run: node --test test/cozy_checkout_web/mail_rich_text_test.mjs
+
       - name: Verify ingredient modal and mailbox editor in WebKit
         run: |
           mix run --no-start test/browser/scroll_server.exs > /tmp/scroll-browser-server.log 2>&1 &

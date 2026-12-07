@@ -33,4 +33,15 @@ for i <- 1..70 do
     })
 end
 
+# Keep the dashboard attention disclosure available for browser regressions.
+{:ok, attention_guest} = CozyCheckout.Guests.create_guest(%{name: "Browser attention fixture"})
+
+{:ok, _} =
+  CozyCheckout.Bookings.create_booking(%{
+    guest_id: attention_guest.id,
+    check_in_date: Date.utc_today(),
+    check_out_date: Date.add(Date.utc_today(), 2),
+    meal_plan: nil
+  })
+
 Process.sleep(:infinity)

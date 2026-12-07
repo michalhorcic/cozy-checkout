@@ -106,3 +106,25 @@
 @media (min-width: 1024px) {
   .mail-message-content:has(.mail-attachment-panel) { grid-template-columns: minmax(0, 1fr) minmax(10rem, 14rem); }
 }
+
+/* Standalone inbox: prioritize the list and reader over surrounding chrome. */
+.mail-page-controls { display: grid; gap: .5rem; }
+.mail-page .mail-workspace {
+  height: max(24rem, var(--mail-available-height, calc(100dvh - 13rem)));
+  margin-block: .75rem;
+}
+.mail-page .mail-list-toolbar { gap: .5rem; padding: .625rem .75rem; }
+.mail-page .mail-search { padding: .5rem .625rem; }
+.mail-page .mail-thread-open { gap: .25rem; padding: .625rem .75rem .375rem; }
+.mail-page .mail-thread-bookings { padding: 0 .75rem .375rem; }
+.mail-page .mail-thread-footer { padding: 0 .625rem .5rem .75rem; }
+.mail-page .mail-reader-header .mail-thread-bookings { padding: 0; }
+.mail-page .mail-pagination { padding: .375rem .75rem; }
+@media (min-width: 1280px) {
+  .mail-page .mail-list-toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .mail-page .mail-list-toolbar > :first-child { display: contents; }
+  .mail-page .mail-list-toolbar h3 { display: none; }
+  .mail-page .mail-list-toolbar .mail-search { grid-column: 1; grid-row: 1; }
+  .mail-page .mail-list-toolbar [id$="-work-filter"] { grid-column: 2; grid-row: 1; }
+  .mail-page .mail-list-toolbar [role="alert"] { grid-column: 1 / -1; }
+}

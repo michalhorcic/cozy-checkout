@@ -177,80 +177,84 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
     ~H"""
     <Layouts.app
       flash={@flash}
-      main_class="px-3 py-6 sm:px-6 lg:px-8"
-      content_class="mx-auto max-w-[1600px] space-y-4"
+      main_class="px-3 py-3 sm:px-5 lg:px-6"
+      content_class="mail-page mx-auto max-w-[1600px] space-y-3"
     >
-      <header class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center gap-3">
-          <span class="flex size-11 items-center justify-center rounded-xl bg-secondary-100 text-tertiary-700"><.icon
-            name="hero-envelope"
-            class="size-6"
-          /></span>
-          <h1 class="text-2xl font-bold">Pošta</h1>
-        </div>
-        <div class="flex items-center gap-2">
-          <.link navigate={~p"/admin/correspondence/signature"} class="btn btn-sm mail-action">Společný podpis</.link>
-          <button
-            type="button"
-            phx-click="sync"
-            disabled={!@mail_sync.enabled}
-            class="btn btn-sm mail-action"
-            title="Synchronizovat nyní"
-          ><.icon name="hero-arrow-path" class="size-4" /><span class="hidden sm:inline">Synchronizovat</span><span class="sr-only sm:hidden">Synchronizovat nyní</span></button>
-          <.link navigate={~p"/admin/bookings"} class="btn btn-sm mail-action"><.icon
-            name="hero-calendar-days"
-            class="size-4"
-          />Rezervace</.link>
-        </div>
-      </header>
-      <nav class="flex flex-wrap items-center justify-between gap-3" aria-label="Přehled pošty">
-        <div class="flex flex-wrap items-center gap-2">
-          <.link
-            patch={
-              ~p"/admin/correspondence?#{%{scope: "all", unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
-            }
-            class={["btn btn-sm", if(@scope == :all, do: "btn-primary", else: "mail-action")]}
-            aria-current={if @scope == :all, do: "page", else: "false"}
-          ><.icon name="hero-inbox-stack" class="size-4" />Všechna pošta</.link>
-          <.link
-            patch={
-              ~p"/admin/correspondence?#{%{unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
-            }
-            class={["btn btn-sm", if(@scope != :all, do: "btn-primary", else: "mail-action")]}
-            aria-current={if @scope != :all, do: "page", else: "false"}
-          ><.icon name="hero-folder" class="size-4" />K přiřazení
-          <span class="badge badge-sm">{@mail_counts.unassigned}</span></.link>
-          <.link
-            id="mail-unread"
-            patch={
-              ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
-            }
-            class={["btn btn-sm", if(@unread_only, do: "btn-primary", else: "mail-action")]}
-            aria-label={"Nepřečtené příchozí zprávy: #{@mail_counts.unread}"}
-          ><.icon name="hero-envelope" class="size-4" />Nepřečtené:
-          <span class="badge badge-sm">{@mail_counts.unread}</span></.link>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <.link
-            patch={
-              ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
-            }
-            class="btn btn-sm mail-action"
-            title={
-              if @thread_view, do: "Zprávy jednotlivě a návrhy přiřazení", else: "Konverzační vlákna"
-            }
-          ><.icon
-            name={if @thread_view, do: "hero-list-bullet", else: "hero-rectangle-group"}
-            class="size-4"
-          />{if @thread_view, do: "Jednotlivé zprávy", else: "Konverzace"}</.link>
-          <button
-            type="button"
-            class="btn btn-sm btn-primary"
-            phx-click="compose"
-            phx-target={if @thread_view, do: "#mail-conversations", else: "#unassigned-messages"}
-          ><.icon name="hero-pencil-square" class="size-4" />Nový e-mail</button>
-        </div>
-      </nav>
+      <div class="mail-page-controls">
+        <header class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <span class="flex size-8 items-center justify-center rounded-lg bg-secondary-100 text-tertiary-700"><.icon
+              name="hero-envelope"
+              class="size-5"
+            /></span>
+            <h1 class="text-xl font-bold">Pošta</h1>
+          </div>
+          <div class="flex items-center gap-2">
+            <.link navigate={~p"/admin/correspondence/signature"} class="btn btn-sm mail-action">Společný podpis</.link>
+            <button
+              type="button"
+              phx-click="sync"
+              disabled={!@mail_sync.enabled}
+              class="btn btn-sm mail-action"
+              title="Synchronizovat nyní"
+            ><.icon name="hero-arrow-path" class="size-4" /><span class="hidden sm:inline">Synchronizovat</span><span class="sr-only sm:hidden">Synchronizovat nyní</span></button>
+            <.link navigate={~p"/admin/bookings"} class="btn btn-sm mail-action"><.icon
+              name="hero-calendar-days"
+              class="size-4"
+            />Rezervace</.link>
+          </div>
+        </header>
+        <nav class="flex flex-wrap items-center justify-between gap-2" aria-label="Přehled pošty">
+          <div class="flex flex-wrap items-center gap-2">
+            <.link
+              patch={
+                ~p"/admin/correspondence?#{%{scope: "all", unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+              }
+              class={["btn btn-sm", if(@scope == :all, do: "btn-primary", else: "mail-action")]}
+              aria-current={if @scope == :all, do: "page", else: "false"}
+            ><.icon name="hero-inbox-stack" class="size-4" />Všechna pošta</.link>
+            <.link
+              patch={
+                ~p"/admin/correspondence?#{%{unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+              }
+              class={["btn btn-sm", if(@scope != :all, do: "btn-primary", else: "mail-action")]}
+              aria-current={if @scope != :all, do: "page", else: "false"}
+            ><.icon name="hero-folder" class="size-4" />K přiřazení
+            <span class="badge badge-sm">{@mail_counts.unassigned}</span></.link>
+            <.link
+              id="mail-unread"
+              patch={
+                ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+              }
+              class={["btn btn-sm", if(@unread_only, do: "btn-primary", else: "mail-action")]}
+              aria-label={"Nepřečtené příchozí zprávy: #{@mail_counts.unread}"}
+            ><.icon name="hero-envelope" class="size-4" />Nepřečtené:
+            <span class="badge badge-sm">{@mail_counts.unread}</span></.link>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <.link
+              patch={
+                ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
+              }
+              class="btn btn-sm mail-action"
+              title={
+                if @thread_view,
+                  do: "Zprávy jednotlivě a návrhy přiřazení",
+                  else: "Konverzační vlákna"
+              }
+            ><.icon
+              name={if @thread_view, do: "hero-list-bullet", else: "hero-rectangle-group"}
+              class="size-4"
+            />{if @thread_view, do: "Jednotlivé zprávy", else: "Konverzace"}</.link>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              phx-click="compose"
+              phx-target={if @thread_view, do: "#mail-conversations", else: "#unassigned-messages"}
+            ><.icon name="hero-pencil-square" class="size-4" />Nový e-mail</button>
+          </div>
+        </nav>
+      </div>
       <.live_component
         :if={@thread_view}
         module={CozyCheckoutWeb.ConversationBrowser}
