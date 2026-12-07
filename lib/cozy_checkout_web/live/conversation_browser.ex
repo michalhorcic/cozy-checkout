@@ -567,15 +567,6 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 title="Seskupení vyžaduje kontrolu"
                 aria-label="Seskupení vyžaduje kontrolu"
               ><.icon name="hero-exclamation-triangle" class="size-4 text-warning-dark" /></span>
-              <button
-                :if={thread.unassigned > 0}
-                type="button"
-                phx-click="thread-assignment"
-                phx-value-id={thread.id}
-                phx-target={@myself}
-                class="btn btn-sm mail-action"
-                title="Přiřadit nepřiřazené zprávy vlákna"
-              ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit</button>
               <details
                 id={"work-controls-#{thread.id}"}
                 phx-hook="ReservationDisclosure"
@@ -583,12 +574,23 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
               >
                 <summary
                   class="mail-icon-button"
-                  aria-label={"Změnit stav a připomenutí: #{subject(thread.subject)}"}
-                  title="Stav a připomenutí"
+                  aria-label={"Další akce: #{subject(thread.subject)}"}
+                  title="Další akce"
                 >
-                  <.icon name="hero-adjustments-horizontal" class="size-4" />
+                  <.icon name="hero-ellipsis-horizontal" class="size-4" />
                 </summary>
-                <.work_form thread={thread} target={@myself} prefix="" />
+                <div class="mail-row-more">
+                  <button
+                    :if={thread.unassigned > 0}
+                    type="button"
+                    phx-click="thread-assignment"
+                    phx-value-id={thread.id}
+                    phx-target={@myself}
+                    class="btn btn-sm mail-action"
+                    title="Přiřadit nepřiřazené zprávy vlákna"
+                  ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit</button>
+                  <.work_form thread={thread} target={@myself} prefix="" />
+                </div>
               </details>
             </div>
           </article>
@@ -661,88 +663,95 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 phx-target={@myself}
                 class="btn btn-sm mail-action"
               ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
-              <.link
-                navigate={
-                  ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("conversation", @selected, @booking_id)}"
-                }
-                class="btn btn-sm mail-action"
-              >Vytvořit rezervaci</.link>
-              <button
-                type="button"
-                phx-click="thread-assignment"
-                phx-value-id={@selected}
-                phx-target={@myself}
-                disabled={@selected_thread.unassigned == 0}
-                class="btn btn-sm mail-action"
-                title="Přiřadit nepřiřazené zprávy vlákna"
-              ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit vlákno</button>
-
-              <details
-                :if={@selected_thread}
-                id={@id <> "-work-controls"}
-                phx-hook="ReservationDisclosure"
-                class="mail-thread-repair"
-              >
-                <summary
-                  class="mail-icon-button"
-                  title="Stav a připomenutí"
-                  aria-label="Stav a připomenutí"
-                >
-                  <.icon name={state_icon(@selected_thread.work_state)} class="size-5" />
+              <details id={@id <> "-more"} phx-hook="ReservationDisclosure" class="mail-more">
+                <summary class="btn btn-sm mail-action">
+                  <.icon name="hero-ellipsis-horizontal" class="size-4" />Další
                 </summary>
-                <div class="mail-repair-form">
-                  <.work_form thread={@selected_thread} target={@myself} prefix="reader-" />
-                </div>
-              </details>
-
-              <button
-                type="button"
-                phx-click="first-unread"
-                phx-target={@myself}
-                class="mail-icon-button"
-                title="Přejít na první nepřečtenou"
-                aria-label="Přejít na první nepřečtenou"
-              ><.icon name="hero-envelope" class="size-5" /><span class="sr-only">Přejít na první nepřečtenou</span></button>
-              <button
-                type="button"
-                phx-click="thread-read"
-                phx-target={@myself}
-                class="mail-icon-button"
-                title="Označit konverzaci přečtenou"
-                aria-label="Označit zobrazení konverzace přečtené"
-              ><.icon name="hero-envelope-open" class="size-5" /><span class="sr-only">Označit zobrazení konverzace přečtené</span></button>
-              <details
-                id={@id <> "-repair"}
-                phx-hook="ReservationDisclosure"
-                class="mail-thread-repair"
-              >
-                <summary
-                  class="mail-icon-button"
-                  title="Sloučit konverzace"
-                  aria-label="Sloučit konverzace"
-                >
-                  <.icon name="hero-link" class="size-5" />
-                </summary>
-                <div class="mail-repair-form">
-                  <form id={@id <> "-merge-search"} phx-change="merge-search" phx-target={@myself}>
-                    <.input
-                      name="search"
-                      value={@merge_search}
-                      label="Sloučit s konverzací"
-                      placeholder="Hledat konverzaci…"
-                      phx-debounce="300"
-                    />
-                  </form>
+                <div class="mail-more-panel">
+                  <.link
+                    navigate={
+                      ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("conversation", @selected, @booking_id)}"
+                    }
+                    class="btn btn-sm mail-action"
+                  >Vytvořit rezervaci</.link>
                   <button
-                    :for={target <- @merge_targets}
                     type="button"
-                    phx-click="merge-thread"
-                    phx-value-id={target.id}
+                    phx-click="thread-assignment"
+                    phx-value-id={@selected}
                     phx-target={@myself}
-                    class="btn btn-sm mail-action w-full justify-start mt-2"
-                  ><.icon name="hero-link" class="size-4 shrink-0" /><span class="truncate">Sloučit s: {subject(
-                    target.subject
-                  )}</span></button>
+                    disabled={@selected_thread.unassigned == 0}
+                    class="btn btn-sm mail-action"
+                    title="Přiřadit nepřiřazené zprávy vlákna"
+                  ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit vlákno</button>
+
+                  <details
+                    :if={@selected_thread}
+                    id={@id <> "-work-controls"}
+                    phx-hook="ReservationDisclosure"
+                    class="mail-thread-repair"
+                  >
+                    <summary
+                      class="mail-icon-button"
+                      title="Stav a připomenutí"
+                      aria-label="Stav a připomenutí"
+                    >
+                      <.icon name={state_icon(@selected_thread.work_state)} class="size-5" />
+                    </summary>
+                    <div class="mail-repair-form">
+                      <.work_form thread={@selected_thread} target={@myself} prefix="reader-" />
+                    </div>
+                  </details>
+
+                  <button
+                    type="button"
+                    phx-click="first-unread"
+                    phx-target={@myself}
+                    class="mail-icon-button"
+                    title="Přejít na první nepřečtenou"
+                    aria-label="Přejít na první nepřečtenou"
+                  ><.icon name="hero-envelope" class="size-5" /><span class="sr-only">Přejít na první nepřečtenou</span></button>
+                  <button
+                    type="button"
+                    phx-click="thread-read"
+                    phx-target={@myself}
+                    class="mail-icon-button"
+                    title="Označit konverzaci přečtenou"
+                    aria-label="Označit zobrazení konverzace přečtené"
+                  ><.icon name="hero-envelope-open" class="size-5" /><span class="sr-only">Označit zobrazení konverzace přečtené</span></button>
+                  <details
+                    id={@id <> "-repair"}
+                    phx-hook="ReservationDisclosure"
+                    class="mail-thread-repair"
+                  >
+                    <summary
+                      class="mail-icon-button"
+                      title="Sloučit konverzace"
+                      aria-label="Sloučit konverzace"
+                    >
+                      <.icon name="hero-link" class="size-5" />
+                    </summary>
+                    <div class="mail-repair-form">
+                      <form id={@id <> "-merge-search"} phx-change="merge-search" phx-target={@myself}>
+                        <.input
+                          name="search"
+                          value={@merge_search}
+                          label="Sloučit s konverzací"
+                          placeholder="Hledat konverzaci…"
+                          phx-debounce="300"
+                        />
+                      </form>
+                      <button
+                        :for={target <- @merge_targets}
+                        type="button"
+                        phx-click="merge-thread"
+                        phx-value-id={target.id}
+                        phx-target={@myself}
+                        class="btn btn-sm mail-action w-full justify-start mt-2"
+                      ><.icon name="hero-link" class="size-4 shrink-0" /><span class="truncate">Sloučit s: {subject(
+                        target.subject
+                      )}</span></button>
+                    </div>
+                  </details>
                 </div>
               </details>
             </div>

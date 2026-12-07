@@ -3,12 +3,12 @@ export const MailWorkspace = {
     this.selected = this.el.dataset.selected || ""
     this.assignmentOpen = this.el.dataset.assignmentOpen === "true"
     // Only the standalone inbox fills the viewport. Booking communication
-    // keeps its embedded size. Use document coordinates so scrolling is stable.
+    // keeps its embedded size. Account for the visible viewport and mobile keyboard.
     const page = this.el.closest(".mail-page")
     if (page) {
       this.fitViewport = () => {
-        const top = this.el.getBoundingClientRect().top + window.scrollY
-        this.el.style.setProperty("--mail-available-height", `calc(100dvh - ${top + 16}px)`)
+        const top = this.el.getBoundingClientRect().top
+        this.el.style.setProperty("--mail-available-height", `${Math.max(256, (window.visualViewport?.height || window.innerHeight) - top - 16)}px`)
       }
       this.viewportObserver = new ResizeObserver(this.fitViewport)
       this.viewportObserver.observe(page.querySelector(".mail-page-controls"))
@@ -17,12 +17,16 @@ export const MailWorkspace = {
         this.viewportObserver.observe(header)
       }
       window.addEventListener("resize", this.fitViewport)
+      window.visualViewport?.addEventListener("resize", this.fitViewport)
       this.fitViewport()
     }
   },
   destroyed() {
     this.viewportObserver?.disconnect()
-    if (this.fitViewport) window.removeEventListener("resize", this.fitViewport)
+    if (this.fitViewport) {
+      window.removeEventListener("resize", this.fitViewport)
+      window.visualViewport?.removeEventListener("resize", this.fitViewport)
+    }
   },
   updated() {
     this.fitViewport?.()

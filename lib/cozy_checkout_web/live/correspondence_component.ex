@@ -768,21 +768,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
             <button
               type="button"
-              phx-click="edit"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              class="btn btn-sm mail-action"
-            ><.icon name="hero-folder-arrow-down" class="size-4" />{if message.booking_id,
-              do: "Změnit přiřazení",
-              else: "Přiřadit mail"}</button>
-            <.link
-              navigate={
-                ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("message", message.id, @booking_id)}"
-              }
-              class="btn btn-sm mail-action"
-            >Vytvořit rezervaci</.link>
-            <button
-              type="button"
               phx-click="toggle"
               phx-value-id={message.id}
               phx-target={@myself}
@@ -809,42 +794,67 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               aria-label="Komunikace rezervace"
             ><.icon name="hero-building-office-2" class="size-4" /></.link>
           </div>
-          <div class="flex flex-wrap items-center gap-1 sm:ml-auto">
-            <button
-              :if={@booking_scope}
-              type="button"
-              phx-click="detach"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              class="btn btn-sm mail-action"
-            ><.icon name="hero-link-slash" class="size-4" />Odpojit</button>
-            <button
-              :if={@conversation_id}
-              type="button"
-              phx-click="split-thread"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              class="btn btn-sm mail-action"
-            ><.icon name="hero-arrows-pointing-out" class="size-4" />Oddělit do nového vlákna</button>
-            <button
-              :if={!@booking_scope}
-              type="button"
-              phx-click="irrelevant"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              class="btn btn-sm mail-action"
-            ><.icon name="hero-archive-box" class="size-4" />Nesouvisí s rezervacemi</button>
-            <button
-              type="button"
-              class="btn btn-sm mail-action text-error"
-              phx-click="delete-message"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              data-confirm="Trvale smazat tento e-mail z Cozy Checkoutu i všechny jeho známé kopie na serveru? Rozepsaná odpověď se také zahodí."
-            >
-              <.icon name="hero-trash" class="size-4" />Smazat
-            </button>
-          </div>
+          <details
+            id={@id <> "-more-" <> message.id}
+            phx-hook="ReservationDisclosure"
+            class="mail-message-menu"
+          >
+            <summary class="btn btn-sm mail-action">
+              <.icon name="hero-ellipsis-horizontal" class="size-4" />Další
+            </summary>
+            <div>
+              <button
+                type="button"
+                phx-click="edit"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-folder-arrow-down" class="size-4" />{if message.booking_id,
+                do: "Změnit přiřazení",
+                else: "Přiřadit mail"}</button>
+              <.link
+                navigate={
+                  ~p"/admin/correspondence/bookings/#{CozyCheckout.Correspondence.BookingCreations.token("message", message.id, @booking_id)}"
+                }
+                class="btn btn-sm mail-action"
+              >Vytvořit rezervaci</.link>
+
+              <button
+                :if={@booking_scope}
+                type="button"
+                phx-click="detach"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-link-slash" class="size-4" />Odpojit</button>
+              <button
+                :if={@conversation_id}
+                type="button"
+                phx-click="split-thread"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-arrows-pointing-out" class="size-4" />Oddělit do nového vlákna</button>
+              <button
+                :if={!@booking_scope}
+                type="button"
+                phx-click="irrelevant"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                class="btn btn-sm mail-action"
+              ><.icon name="hero-archive-box" class="size-4" />Nesouvisí s rezervacemi</button>
+              <button
+                type="button"
+                class="btn btn-sm mail-action text-error"
+                phx-click="delete-message"
+                phx-value-id={message.id}
+                phx-target={@myself}
+                data-confirm="Trvale smazat tento e-mail z Cozy Checkoutu i všechny jeho známé kopie na serveru? Rozepsaná odpověď se také zahodí."
+              >
+                <.icon name="hero-trash" class="size-4" />Smazat
+              </button>
+            </div>
+          </details>
         </div>
         <.proposal_picker
           :if={Map.has_key?(@proposals, message.id)}
