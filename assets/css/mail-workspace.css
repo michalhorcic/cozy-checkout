@@ -120,11 +120,60 @@
 .mail-page .mail-thread-footer { padding: 0 .625rem .5rem .75rem; }
 .mail-page .mail-reader-header .mail-thread-bookings { padding: 0; }
 .mail-page .mail-pagination { padding: .375rem .75rem; }
-@media (min-width: 1280px) {
-  .mail-page .mail-list-toolbar { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-  .mail-page .mail-list-toolbar > :first-child { display: contents; }
-  .mail-page .mail-list-toolbar h3 { display: none; }
-  .mail-page .mail-list-toolbar .mail-search { grid-column: 1; grid-row: 1; }
-  .mail-page .mail-list-toolbar [id$="-work-filter"] { grid-column: 2; grid-row: 1; }
-  .mail-page .mail-list-toolbar [role="alert"] { grid-column: 1 / -1; }
+
+
+/* Keep infrequent actions discoverable without repeating a toolbar per row. */
+.mail-more { position: relative; }
+.mail-more > summary { cursor: pointer; list-style: none; }
+.mail-more > summary::-webkit-details-marker { display: none; }
+.mail-more-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + .375rem);
+  z-index: 30;
+  display: grid;
+  gap: .5rem;
+  width: min(22rem, calc(100vw - 3rem));
+  max-height: 60dvh;
+  overflow: auto;
+  padding: .75rem;
+  border: 1px solid var(--color-secondary-200);
+  border-radius: .75rem;
+  background: white;
+  box-shadow: 0 8px 24px #00000018;
 }
+.mail-more-panel > .btn { justify-content: flex-start; white-space: normal; height: auto; min-height: 2.75rem; }
+.mail-more-panel .mail-repair-form { position: static; width: auto; box-shadow: none; margin-top: .5rem; }
+.mail-more-panel .mail-thread-repair > summary { width: auto; justify-content: flex-start; padding-inline: .75rem; gap: .5rem; }
+.mail-more-panel .mail-thread-repair > summary::after { content: attr(aria-label); font-size: .8125rem; }
+.mail-row-more { padding-block: .5rem; }
+.mail-navigation { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.mail-page :is(.mail-icon-button, .btn, select) { min-height: 2.75rem; }
+.mail-page .mail-icon-button { min-width: 2.75rem; }
+.mail-page .mail-thread-open { padding-block: .5rem .25rem; }
+.mail-page .mail-thread-footer { gap: .25rem; padding-bottom: .25rem; }
+.mail-page .mail-thread-bookings { display: flex; flex-wrap: wrap; gap: .25rem; padding-bottom: .25rem; }
+.mail-page .mail-booking-link { max-width: 100%; padding-block: .125rem; }
+.mail-page .mail-work-controls .mail-icon-button { border-color: transparent; box-shadow: none; background: transparent; }
+.mail-page .mail-workspace { min-height: 0; height: max(16rem, var(--mail-available-height, calc(100dvh - 13rem))); }
+.mail-message-menu > summary { list-style: none; cursor: pointer; }
+.mail-message-menu > summary::-webkit-details-marker { display: none; }
+.mail-message-menu > div { padding: .75rem; border: 1px solid var(--color-secondary-200); border-radius: .5rem; background: var(--color-secondary-50); }
+@media (max-width: 639px) {
+  .mail-page-controls header > div:last-child { gap: .25rem; }
+  .mail-navigation { align-items: stretch; }
+  .mail-navigation > div:first-child { flex-wrap: nowrap; gap: .25rem; width: 100%; }
+  .mail-navigation > div:first-child > a { flex: 1; padding-inline: .375rem; font-size: .75rem; gap: .25rem; }
+  .mail-navigation > div:first-child > a > [class*="hero-"] { display: none; }
+  .mail-page .mail-search input { font-size: 1rem; }
+  .mail-page .mail-list-toolbar select { font-size: 1rem; }
+  .mail-reader-actions { margin-left: 0; }
+  .mail-message-actions .btn { min-height: 2.75rem; }
+}
+.mail-page .mail-list-toolbar { grid-template-columns: minmax(0, 1fr) 8rem; align-items: center; }
+.mail-page .mail-list-toolbar > :first-child { display: contents; }
+.mail-page .mail-list-toolbar h3 { display: none; }
+.mail-page .mail-list-toolbar .mail-search { grid-column: 1; grid-row: 1; }
+.mail-page .mail-list-toolbar [id$="-work-filter"] { grid-column: 2; grid-row: 1; }
+.mail-page .mail-list-toolbar [id$="-work-filter"] select { width: 100%; }
+.mail-page .mail-list-toolbar [role="alert"] { grid-column: 1 / -1; }
