@@ -864,6 +864,46 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     end
   end
 
+  test "deletion issues stay inside the collapsed sync panel even when sync is disabled", %{
+    conn: conn
+  } do
+    previous = Application.fetch_env(:cozy_checkout, :mailbox_sync)
+    Application.put_env(:cozy_checkout, :mailbox_sync, enabled: false)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, config} -> Application.put_env(:cozy_checkout, :mailbox_sync, config)
+        :error -> Application.delete_env(:cozy_checkout, :mailbox_sync)
+      end
+    end)
+
+    deletion =
+      Repo.insert!(%CozyCheckout.Correspondence.Deletion{
+        id: Ecto.UUID.generate(),
+        state: "failed",
+        error: "delete_unverified"
+      })
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    assert has_element?(view, "#mailbox-sync-status #mail-deletions", "Smazáno místně")
+
+    assert has_element?(
+             view,
+             "#mailbox-sync-status #mail-deletions button[phx-value-id='#{deletion.id}']",
+             "Zkusit smazání znovu"
+           )
+
+    assert has_element?(view, "#mailbox-sync-status summary", "Mazání k ověření: 1")
+    assert has_element?(view, "#mailbox-sync-status button[phx-click=toggle-irrelevant]")
+    refute has_element?(view, "#mailbox-sync-status[open]")
+    refute has_element?(view, "details#mail-deletions")
+    refute has_element?(view, ".mail-page > #mail-deletions")
+
+    send(view.pid, :refresh_mail)
+    refute has_element?(view, "#mailbox-sync-status[open]")
+    assert has_element?(view, "#mailbox-sync-status #mail-deletions")
+  end
+
   test "mail errors can be hidden and restored after revisiting the mailbox", %{conn: conn} do
     previous = Application.get_env(:cozy_checkout, :mailbox_sync)
 
@@ -903,6 +943,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       })
 
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#mailbox-sync-status[open]")
+    assert has_element?(view, "#mailbox-sync-status #mail-errors")
     refute has_element?(view, "#mail-errors[open]")
     view |> element("#mail-error-#{error.id} [aria-label='Skrýt chybu']") |> render_click()
     refute has_element?(view, "#mail-error-#{error.id}")

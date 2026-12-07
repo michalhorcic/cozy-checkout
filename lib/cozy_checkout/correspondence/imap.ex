@@ -165,7 +165,7 @@ defmodule CozyCheckout.Correspondence.IMAP do
 
     with :ok <- deletion_validity(client.uid_validity, target["uid_validity"]),
          {:ok, lines} <- command(client, "CAPABILITY"),
-         true <-
+         supports_delete? =
            Enum.any?(
              lines,
              &(is_binary(&1) and
@@ -177,16 +177,22 @@ defmodule CozyCheckout.Correspondence.IMAP do
       case command(client, "UID SEARCH UID #{uid}") do
         {:ok, lines} ->
           case search_uids(lines, 0, 4_294_967_295) do
-            {:ok, []} -> :ok
-            {:ok, [^uid]} -> delete_verified(client, uid, fingerprint)
-            _ -> {:error, :delete_unverified}
+            {:ok, []} ->
+              :ok
+
+            {:ok, [^uid]} ->
+              if supports_delete?,
+                do: delete_verified(client, uid, fingerprint),
+                else: {:error, :delete_unsupported}
+
+            _ ->
+              {:error, :delete_unverified}
           end
 
         _ ->
           {:error, :delete_unverified}
       end
     else
-      false -> {:error, :delete_unsupported}
       {:error, :delete_uid_validity_changed} = error -> error
       _ -> {:error, :delete_unverified}
     end
@@ -206,7 +212,19 @@ defmodule CozyCheckout.Correspondence.IMAP do
          {:ok, []} <- search_uids(lines, 0, 4_294_967_295) do
       :ok
     else
+      # Another client may expunge the UID after SEARCH, or between the metadata
+      # and body fetch. Only a fresh, successful SEARCH can confirm it is gone.
+      {:ok, %{error: "message_unavailable"}} -> confirm_deleted(client, uid)
       false -> {:error, :delete_content_mismatch}
+      _ -> {:error, :delete_unverified}
+    end
+  end
+
+  defp confirm_deleted(client, uid) do
+    with {:ok, lines} <- command(client, "UID SEARCH UID #{uid}"),
+         {:ok, []} <- search_uids(lines, 0, 4_294_967_295) do
+      :ok
+    else
       _ -> {:error, :delete_unverified}
     end
   end

@@ -267,10 +267,10 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
 
   defp delete_target, do: %{"folder" => "Sent Items", "uid_validity" => 42, "uid" => 3}
 
-  defp deletion_opening do
+  defp deletion_opening(capabilities \\ "IMAP4rev1 UIDPLUS") do
     opening() ++
       [
-        {"CAPABILITY", ["* CAPABILITY IMAP4rev1 UIDPLUS\r\n", "C OK capabilities\r\n"]},
+        {"CAPABILITY", ["* CAPABILITY #{capabilities}\r\n", "C OK capabilities\r\n"]},
         {"SELECT \"Sent Items\"", ["* OK [UIDVALIDITY 42]\r\n", "C OK [READ-WRITE] selected\r\n"]}
       ]
   end
@@ -318,6 +318,67 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
     assert Process.get(:script) == []
   end
 
+  test "already deleted mail succeeds even if targeted expunge is unsupported" do
+    Process.put(
+      :script,
+      deletion_opening("IMAP4rev1") ++
+        [{"UID SEARCH UID 3", ["* SEARCH\r\n", "C OK absent\r\n"]}]
+    )
+
+    assert :ok = IMAP.delete_message(opts(), delete_target(), "fingerprint")
+    assert Process.get(:script) == []
+  end
+
+  test "mail deleted by another client during either fetch is confirmed without mutation" do
+    for stage <- [:metadata, :body] do
+      fetch_script =
+        case stage do
+          :metadata ->
+            [
+              {"UID SEARCH UID 3", ["* SEARCH 3\r\n", "C OK present\r\n"]},
+              {"UID FETCH 3 (UID RFC822.SIZE INTERNALDATE)", ["C OK gone\r\n"]}
+            ]
+
+          :body ->
+            Enum.drop(deletion_body(deletion_raw()), -1) ++
+              [{"UID FETCH 3 (UID BODY.PEEK[]<0.23000001>)", ["C OK gone\r\n"]}]
+        end
+
+      Process.put(
+        :script,
+        deletion_opening() ++
+          fetch_script ++
+          [{"UID SEARCH UID 3", ["* SEARCH\r\n", "C OK absent\r\n"]}]
+      )
+
+      assert :ok = IMAP.delete_message(opts(), delete_target(), "fingerprint")
+      assert Process.get(:script) == []
+    end
+  end
+
+  test "an unavailable body is not proof of deletion when the UID remains or search fails" do
+    for replies <- [
+          ["* SEARCH 3\r\n", "C OK present\r\n"],
+          ["C OK missing search result\r\n"],
+          ["C NO search failed\r\n"]
+        ] do
+      Process.put(
+        :script,
+        deletion_opening() ++
+          [
+            {"UID SEARCH UID 3", ["* SEARCH 3\r\n", "C OK present\r\n"]},
+            {"UID FETCH 3 (UID RFC822.SIZE INTERNALDATE)", ["C OK unavailable\r\n"]},
+            {"UID SEARCH UID 3", replies}
+          ]
+      )
+
+      assert {:error, :delete_unverified} =
+               IMAP.delete_message(opts(), delete_target(), "fingerprint")
+
+      assert Process.get(:script) == []
+    end
+  end
+
   test "unsupported UIDPLUS and changed UIDVALIDITY do not mutate the mailbox" do
     Process.put(:script, opening())
 
@@ -332,7 +393,8 @@ defmodule CozyCheckout.CorrespondenceIMAPTest do
 
     Process.put(
       :script,
-      opening() ++ [{"CAPABILITY", ["* CAPABILITY IMAP4rev1\r\n", "C OK capabilities\r\n"]}]
+      deletion_opening("IMAP4rev1") ++
+        [{"UID SEARCH UID 3", ["* SEARCH 3\r\n", "C OK present\r\n"]}]
     )
 
     assert {:error, :delete_unsupported} =
