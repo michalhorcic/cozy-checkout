@@ -47,7 +47,7 @@ defmodule CozyCheckout.MixProject do
       {:postgrex, "~> 0.22.4"},
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.7", only: :dev},
-      {:phoenix_live_view, "~> 1.2.13"},
+      {:phoenix_live_view, "~> 1.2.16"},
       {:lazy_html, "~> 0.1.13", only: :test},
       {:phoenix_live_dashboard, "~> 0.9.1"},
       {:esbuild, "~> 0.10.1", runtime: Mix.env() == :dev},
