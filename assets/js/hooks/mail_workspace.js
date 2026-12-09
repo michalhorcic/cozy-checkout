@@ -37,6 +37,7 @@ export const MailWorkspace = {
     this.selected = selected
     this.assignmentOpen = assignmentOpen
     requestAnimationFrame(() => {
+      if (this.el.querySelector('[phx-hook="MailReplyWorkspace"]')) return
       if (assignmentOpen) {
         this.el.querySelector("[data-assignment-heading]")?.focus({preventScroll: true})
         const reader = this.el.querySelector(".mail-reader-scroll")

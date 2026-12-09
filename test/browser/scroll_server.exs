@@ -44,4 +44,20 @@ end
     meal_plan: nil
   })
 
+# A long conversation reproduces replying to the newest message below the fold.
+for i <- 1..4 do
+  {:ok, _} =
+    CozyCheckout.Correspondence.create_message(%{
+      direction: "incoming",
+      normalized_message_id: "browser-reply-#{i}@example.org",
+      in_reply_to: if(i > 1, do: ["browser-reply-1@example.org"], else: []),
+      sender: %{"name" => "Browser guest", "address" => "browser-guest@example.org"},
+      recipients: [%{"address" => "house@example.org"}],
+      sent_at: DateTime.add(~U[2026-12-09 12:00:00.000000Z], i * 60),
+      subject: "Browser reply workspace",
+      text_body:
+        "Source question #{i}\n" <> String.duplicate("Details of the guest's question.\n", 60)
+    })
+end
+
 Process.sleep(:infinity)

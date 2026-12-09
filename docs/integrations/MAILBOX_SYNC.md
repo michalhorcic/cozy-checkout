@@ -991,6 +991,15 @@ zadavatel; na CI se nečeká a stav se nepolluje.
 
 ### Formátovaný editor a společný podpis
 
+Při odpovídání se seznam vláken a historie dočasně skryjí. Na široké obrazovce
+je vlevo konkrétní zdrojová zpráva s přílohami a vpravo koncept odpovědi;
+obě části se posouvají nezávisle. Na úzké obrazovce zůstává zdroj v samostatné
+posuvné části nad konceptem. Kurzor přejde rovnou do těla odpovědi. Zavření
+konceptu vrátí původní pozici ve vlákně a fokus na tlačítko odpovědi.
+Stejné zobrazení používá globální pošta i komunikace rezervace. Zdroj se načítá
+jen pro vybranou zprávu a ve stejném přístupovém rozsahu jako koncept;
+průběžné ukládání znovu nenačítá její tělo ani přílohy.
+
 Nový email i odpověď v globální poště a u rezervace používají jednoduchý vizuální
 editor: **tučné písmo**, *kurzívu*, odrážky, odkazy (`https`, `http`, `mailto`),
 odstranění formátování, odstavce, zalomení řádků a zpět/znovu. Fungují také

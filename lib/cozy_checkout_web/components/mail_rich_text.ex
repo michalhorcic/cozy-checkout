@@ -9,6 +9,7 @@ defmodule CozyCheckoutWeb.MailRichText do
   attr :revision, :integer, default: 0
   attr :sequence, :string, default: "0"
   attr :recovery, :integer, default: 0
+  attr :autofocus, :boolean, default: false
 
   def editor(assigns) do
     ~H"""
@@ -18,6 +19,7 @@ defmodule CozyCheckoutWeb.MailRichText do
       data-revision={@revision}
       data-recovery={@recovery}
       data-sequence={@sequence}
+      data-editor-autofocus={to_string(@autofocus)}
       class="my-3"
     >
       <label id={@id <> "-label"} class="block text-sm font-semibold mb-1">{@label}</label>
