@@ -540,22 +540,38 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               </div>
               <button
                 type="button"
-                class="btn btn-sm mail-action max-w-full truncate justify-start"
+                class="mail-message-toggle flex-col gap-1 w-full"
                 phx-click="toggle"
                 phx-value-id={message.id}
                 phx-target={@myself}
                 aria-expanded={Map.has_key?(@bodies, message.id)}
                 aria-controls={"body-#{message.id}"}
                 title="Číst zprávu"
-              >{if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}</button>
-              <p class="truncate text-xs text-primary-400" title={address(message.sender)}>
-                {Calendar.strftime(message.local_time, "%d.%m. %Y %H:%M")} · {if message.direction ==
-                                                                                   "incoming",
-                                                                                 do: "Příchozí",
-                                                                                 else: "Odchozí"} · {address(
-                  message.sender
-                )}
-              </p>
+              >
+                <span class="block max-w-full truncate font-semibold">{if message.subject in [nil, ""],
+                  do: "Bez předmětu",
+                  else: message.subject}</span>
+                <span
+                  class="block max-w-full truncate text-xs text-primary-400"
+                  title={address(message.sender)}
+                >
+                  {Calendar.strftime(message.local_time, "%d.%m. %Y %H:%M")} · {if message.direction ==
+                                                                                     "incoming",
+                                                                                   do: "Příchozí",
+                                                                                   else: "Odchozí"} · {address(
+                    message.sender
+                  )}
+                </span>
+              </button>
+              <.live_component
+                :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
+                :if={
+                  is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])
+                }
+                module={CozyCheckoutWeb.MailContactComponent}
+                id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
+                person={person}
+              />
             </div>
             <p :if={hd(@proposals[message.id]).total == 1} class="min-w-0 text-sm">
               {candidate_label(hd(@proposals[message.id]))}
@@ -651,13 +667,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               </details>
             </div>
           </div>
-          <.live_component
-            :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
-            :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
-            module={CozyCheckoutWeb.MailContactComponent}
-            id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
-            person={person}
-          />
           <div
             :if={Map.has_key?(@bodies, message.id)}
             class="space-y-2 border-t border-secondary-100 bg-secondary-50 p-3"
@@ -713,50 +722,70 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         class={["mail-message space-y-3", message.direction == "outgoing" && "is-outgoing"]}
       >
         <header class="mail-message-header">
-          <span
-            class="mail-message-avatar"
-            title={if message.direction == "incoming", do: "Příchozí", else: "Odchozí"}
+          <button
+            type="button"
+            phx-click="toggle"
+            phx-value-id={message.id}
+            phx-target={@myself}
+            aria-expanded={Map.has_key?(@bodies, message.id)}
+            aria-controls={"body-#{message.id}"}
+            class="mail-message-toggle"
           >
+            <span
+              class="mail-message-avatar"
+              title={if message.direction == "incoming", do: "Příchozí", else: "Odchozí"}
+            >
+              <.icon
+                name={
+                  if message.direction == "incoming",
+                    do: "hero-arrow-down-left",
+                    else: "hero-arrow-up-right"
+                }
+                class="size-4"
+              />
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="block break-words text-sm font-semibold">
+                {if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}
+              </span>
+              <span
+                class="block text-sm text-primary-400"
+                title={
+                  Enum.map_join(
+                    CozyCheckout.Correspondence.Contacts.people(message),
+                    ", ",
+                    &address/1
+                  )
+                }
+              >
+                {if message.direction == "incoming", do: "Od: ", else: "Komu: "}{Enum.map_join(
+                  CozyCheckout.Correspondence.Contacts.people(message),
+                  ", ",
+                  &CozyCheckout.Correspondence.Contacts.label(&1, @contacts)
+                )}
+              </span>
+              <span :if={message.has_draft} class="badge badge-sm badge-warning">Rozepsaný koncept</span>
+              <time class="mt-1 block text-xs text-primary-400">{Calendar.strftime(
+                message.local_time,
+                "%d.%m. %Y %H:%M"
+              )}</time>
+            </span>
+            <span :if={message.unread} class="mail-unread-dot mt-2" title="Nepřečtená"><span class="sr-only">Nepřečtená</span></span>
             <.icon
               name={
-                if message.direction == "incoming",
-                  do: "hero-arrow-down-left",
-                  else: "hero-arrow-up-right"
+                if Map.has_key?(@bodies, message.id), do: "hero-chevron-up", else: "hero-chevron-down"
               }
-              class="size-4"
+              class="size-4 shrink-0"
             />
-          </span>
-          <div class="min-w-0 flex-1">
-            <p class="break-words text-sm font-semibold">
-              {if message.subject in [nil, ""], do: "Bez předmětu", else: message.subject}
-            </p>
-            <p
-              class="text-sm text-primary-400"
-              title={
-                Enum.map_join(CozyCheckout.Correspondence.Contacts.people(message), ", ", &address/1)
-              }
-            >
-              {if message.direction == "incoming", do: "Od: ", else: "Komu: "}{Enum.map_join(
-                CozyCheckout.Correspondence.Contacts.people(message),
-                ", ",
-                &CozyCheckout.Correspondence.Contacts.label(&1, @contacts)
-              )}
-            </p>
-            <span :if={message.has_draft} class="badge badge-sm badge-warning">Rozepsaný koncept</span>
-            <time class="mt-1 block text-xs text-primary-400">{Calendar.strftime(
-              message.local_time,
-              "%d.%m. %Y %H:%M"
-            )}</time>
-          </div>
-          <span :if={message.unread} class="mail-unread-dot mt-2" title="Nepřečtená"><span class="sr-only">Nepřečtená</span></span>
+          </button>
+          <.live_component
+            :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
+            :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
+            module={CozyCheckoutWeb.MailContactComponent}
+            id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
+            person={person}
+          />
         </header>
-        <.live_component
-          :for={person <- CozyCheckout.Correspondence.Contacts.people(message)}
-          :if={is_nil(@contacts[CozyCheckout.Correspondence.Contacts.normalize(person["address"])])}
-          module={CozyCheckoutWeb.MailContactComponent}
-          id={@id <> "-contact-" <> message.id <> "-" <> Base.url_encode64(person["address"] || "")}
-          person={person}
-        />
         <div class="mail-message-actions">
           <div class="flex flex-wrap items-center gap-1">
             <button
@@ -766,24 +795,6 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               phx-target={@myself}
               class="btn btn-sm mail-action"
             ><.icon name="hero-arrow-uturn-left" class="size-4" />Odpovědět</button>
-            <button
-              type="button"
-              phx-click="toggle"
-              phx-value-id={message.id}
-              phx-target={@myself}
-              aria-expanded={Map.has_key?(@bodies, message.id)}
-              aria-controls={"body-#{message.id}"}
-              class="btn btn-sm mail-action"
-            >
-              <.icon
-                name={
-                  if Map.has_key?(@bodies, message.id),
-                    do: "hero-chevron-up",
-                    else: "hero-envelope-open"
-                }
-                class="size-4"
-              />{if Map.has_key?(@bodies, message.id), do: "Skrýt text", else: "Číst zprávu"}
-            </button>
             <.link
               :if={@booking_id == :all && message.booking_id}
               navigate={
@@ -794,15 +805,22 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
               aria-label="Komunikace rezervace"
             ><.icon name="hero-building-office-2" class="size-4" /></.link>
           </div>
-          <details
+          <div
             id={@id <> "-more-" <> message.id}
-            phx-hook="ReservationDisclosure"
+            phx-hook="MailActionMenu"
             class="mail-message-menu"
           >
-            <summary class="btn btn-sm mail-action">
-              <.icon name="hero-ellipsis-horizontal" class="size-4" />Další
-            </summary>
-            <div>
+            <button
+              type="button"
+              class="mail-icon-button"
+              popovertarget={@id <> "-menu-" <> message.id}
+              aria-expanded="false"
+              aria-label="Další možnosti zprávy"
+              title="Další možnosti zprávy"
+            >
+              <.icon name="hero-ellipsis-horizontal" class="size-4" />
+            </button>
+            <div id={@id <> "-menu-" <> message.id} popover class="mail-action-panel">
               <button
                 type="button"
                 phx-click="edit"
@@ -854,7 +872,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
                 <.icon name="hero-trash" class="size-4" />Smazat
               </button>
             </div>
-          </details>
+          </div>
         </div>
         <.proposal_picker
           :if={Map.has_key?(@proposals, message.id)}

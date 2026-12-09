@@ -117,7 +117,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(global, "#body-#{own.id} em", "House")
     {:ok, booking_view, _} = live(conn, "/admin/bookings/#{stay.id}?communication=true")
     booking_view |> element("#thread-#{own.conversation_id} [data-open-thread]") |> render_click()
-    booking_view |> element("#message-#{own.id} button", "Číst zprávu") |> render_click()
+    booking_view |> element("#message-#{own.id} button[phx-click=toggle]") |> render_click()
     assert has_element?(booking_view, "#body-#{own.id} strong", "Hello")
     assert Correspondence.get_body!(own.id, stay.id) == "Hello House"
   end
@@ -481,7 +481,20 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       })
 
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&view=messages")
+
+    assert has_element?(
+             view,
+             "#message-#{mail.id} header button[phx-click=toggle][aria-expanded=false]"
+           )
+
+    assert has_element?(view, "#message-#{mail.id} header .mail-contact button[phx-click=open]")
     view |> element("button[phx-click=toggle][phx-value-id='#{mail.id}']") |> render_click()
+
+    assert has_element?(
+             view,
+             "#message-#{mail.id} header button[phx-click=toggle][aria-expanded=true]"
+           )
+
     view |> element("button[phx-click=open]") |> render_click()
     view |> form("form[id*='-contact-'][id$='-search']", query: "Propojený") |> render_change()
     view |> element("button[phx-click=link][phx-value-id='#{guest.id}']") |> render_click()
@@ -1057,7 +1070,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     {:ok, view, _} = live_messages(conn, "/admin/bookings/#{booking.id}")
 
     for message <- Repo.all(Message) do
-      assert view |> element("#message-#{message.id} button", "Číst zprávu") |> render_click() =~
+      assert view |> element("#message-#{message.id} button[phx-click=toggle]") |> render_click() =~
                message.text_body
     end
 
@@ -1102,7 +1115,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     send(inbox.pid, :refresh_sync)
     assert has_element?(inbox, "#message-#{new_message.id}")
     assert has_element?(inbox, "#correspondence-search[value='Nově']")
-    inbox |> element("#message-#{new_message.id} button", "Číst zprávu") |> render_click()
+    inbox |> element("#message-#{new_message.id} button[phx-click=toggle]") |> render_click()
 
     Repo.update!(
       Ecto.Changeset.change(mailbox, last_success_at: DateTime.add(DateTime.utc_now(), 2))
@@ -1339,12 +1352,12 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     refute html =~ "Příjezd v 10."
     assert has_element?(view, "#booking-email-history")
     assert has_element?(view, "#booking-email-history", "E-maily odeslané z aplikace")
-    html = view |> element("#message-#{incoming.id} button", "Číst zprávu") |> render_click()
+    html = view |> element("#message-#{incoming.id} button[phx-click=toggle]") |> render_click()
     assert html =~ "&lt;script&gt;alert(1)&lt;/script&gt;"
     refute has_element?(view, "#body-#{incoming.id} img")
     refute has_element?(view, "#body-#{incoming.id} script")
 
-    assert view |> element("#message-#{outgoing.id} button", "Číst zprávu") |> render_click() =~
+    assert view |> element("#message-#{outgoing.id} button[phx-click=toggle]") |> render_click() =~
              "Dobrý den, příjezd potvrzujeme."
 
     view |> element("#message-#{incoming.id} button", "Změnit přiřazení") |> render_click()
@@ -1355,7 +1368,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(second_view, "#message-#{incoming.id}")
 
     assert second_view
-           |> element("#message-#{incoming.id} button", "Číst zprávu")
+           |> element("#message-#{incoming.id} button[phx-click=toggle]")
            |> render_click() =~ "Příjezd v 10."
 
     second_view |> element("#message-#{incoming.id} button", "Odpojit") |> render_click()
@@ -1544,7 +1557,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     refute has_element?(inbox, "#message-#{outgoing.id}")
     refute has_element?(inbox, "#message-#{ignored.id}")
     refute render(inbox) =~ "Soukromý text"
-    inbox |> element("#message-#{incoming.id} button", "Číst zprávu") |> render_click()
+    inbox |> element("#message-#{incoming.id} button[phx-click=toggle]") |> render_click()
     assert has_element?(inbox, "#body-#{incoming.id}", "Soukromý text")
     assert has_element?(inbox, "#mail-unread", "Nepřečtené: 1")
     refute Repo.get!(Message, incoming.id).unread
@@ -1587,7 +1600,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(detail, "#booking-email-history[open]")
     assert has_element?(detail, "a[href='/admin/bookings?show_all=true']", "Zpět")
     assert Repo.get!(Message, mail.id).unread
-    detail |> element("#message-#{mail.id} button", "Číst zprávu") |> render_click()
+    detail |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
     refute Repo.get!(Message, mail.id).unread
     refute has_element?(detail, "#message-#{mail.id} button", "Označit nepřečtené")
     send(index.pid, :refresh_mail)

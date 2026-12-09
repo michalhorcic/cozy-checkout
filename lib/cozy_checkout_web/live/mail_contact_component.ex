@@ -55,14 +55,18 @@ defmodule CozyCheckoutWeb.MailContactComponent do
   @impl true
   def render(assigns) do
     ~H"""
-    <div id={@id} class="text-sm">
+    <div id={@id} class="mail-contact text-sm">
       <button
         :if={!@open && !@linked}
         type="button"
-        class="btn btn-sm mail-action max-w-full whitespace-normal h-auto py-2 break-all text-left"
+        class="btn btn-sm mail-action max-w-full h-auto py-1.5 text-left"
+        title={@person["address"]}
+        aria-label={"Propojit s hostem: #{@person["address"]}"}
         phx-click="open"
         phx-target={@myself}
-      ><.icon name="hero-user-plus" class="size-4" />Propojit s hostem · {@person["address"]}</button>
+      ><.icon name="hero-user-plus" class="size-4 shrink-0" /><span class="min-w-0"><span class="block">Propojit s hostem</span><span class="block truncate text-xs font-normal text-primary-400">{@person[
+        "address"
+      ]}</span></span></button>
       <div :if={@open} class="mail-assignment-panel space-y-3">
         <div class="flex justify-between gap-2">
           <h4 class="font-semibold">Host pro {@person["address"]}</h4><button
