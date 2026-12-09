@@ -1349,7 +1349,15 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert html =~ "Odchozí"
     assert html =~ "škola@example.com"
     assert html =~ "02.12. 2026 13:00"
-    refute html =~ "Příjezd v 10."
+    assert has_element?(view, "#message-#{incoming.id} .mail-message-preview", "Příjezd v 10.")
+
+    assert has_element?(
+             view,
+             "#message-#{outgoing.id} .mail-message-preview",
+             "Dobrý den, příjezd potvrzujeme."
+           )
+
+    refute has_element?(view, "#body-#{incoming.id}")
     assert has_element?(view, "#booking-email-history")
     assert has_element?(view, "#booking-email-history", "E-maily odeslané z aplikace")
     html = view |> element("#message-#{incoming.id} button[phx-click=toggle]") |> render_click()
@@ -1417,9 +1425,10 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Correspondence.list_messages(nil).entries |> Enum.any?(&(&1.id == mail.id))
   end
 
-  test "stable pagination excludes bodies and uses one SQL query regardless of row count" do
-    message("incoming", "První", "Secret body")
+  test "stable pagination includes bounded previews without full bodies or per-row queries" do
+    message("incoming", "První", " \n\tDobrý den\r\n  " <> String.duplicate("ž", 600))
     assert {one, 1} = query_count(fn -> Correspondence.list_messages(nil) end)
+    assert hd(one.entries).preview == "Dobrý den " <> String.duplicate("ž", 390)
     refute Map.has_key?(hd(one.entries), :text_body)
     refute Map.has_key?(hd(one.entries), :html_body)
     for _ <- 1..21, do: message("outgoing", "Další", "Secret body")
@@ -1436,10 +1445,39 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
            )
   end
 
+  test "collapsed thread messages show escaped previews without marking them read", %{conn: conn} do
+    mail = message("incoming", "Náhled ve vlákně", "Dobrý den\n  <script>alert(1)</script>")
+    assert {:ok, _} = Correspondence.set_unread(mail.id, :all, true)
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+
+    selector = "#message-#{mail.id} .mail-message-preview"
+    assert has_element?(view, selector, "Dobrý den <script>alert(1)</script>")
+    refute has_element?(view, "#{selector} script")
+    refute has_element?(view, "#body-#{mail.id}")
+    assert Repo.get!(Message, mail.id).unread
+
+    view |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
+    refute has_element?(view, selector)
+    assert has_element?(view, "#body-#{mail.id}", "Dobrý den")
+    refute Repo.get!(Message, mail.id).unread
+
+    view |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
+    assert has_element?(view, selector, "Dobrý den")
+  end
+
+  test "empty messages do not show an empty preview", %{conn: conn} do
+    mail = message("outgoing", "Bez textu", " \n\t ")
+    assert hd(Correspondence.list_messages(:all).entries).preview == ""
+    {:ok, view, _} = live_messages(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#message-#{mail.id} .mail-message-preview")
+  end
+
   test "inbox paginates and searches metadata and Prague dates", %{conn: conn} do
     for _ <- 1..21, do: message("incoming", "Stránkování", "Skryté tělo")
-    {:ok, view, html} = live_messages(conn, "/admin/correspondence")
-    refute html =~ "Skryté tělo"
+    {:ok, view, _} = live_messages(conn, "/admin/correspondence")
+    assert has_element?(view, ".mail-message-preview", "Skryté tělo")
+    refute has_element?(view, "[id^=body-]")
 
     assert Enum.count(
              view
@@ -1556,7 +1594,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(inbox, "#message-#{other.id}")
     refute has_element?(inbox, "#message-#{outgoing.id}")
     refute has_element?(inbox, "#message-#{ignored.id}")
-    refute render(inbox) =~ "Soukromý text"
+    assert has_element?(inbox, "#message-#{incoming.id} .mail-message-preview", "Soukromý text")
+    refute has_element?(inbox, "#body-#{incoming.id}")
     inbox |> element("#message-#{incoming.id} button[phx-click=toggle]") |> render_click()
     assert has_element?(inbox, "#body-#{incoming.id}", "Soukromý text")
     assert has_element?(inbox, "#mail-unread", "Nepřečtené: 1")

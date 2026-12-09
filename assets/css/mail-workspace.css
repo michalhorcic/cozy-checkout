@@ -221,6 +221,7 @@
 /* Message metadata is the disclosure control; contact actions remain independent. */
 .mail-message-toggle { display: flex; align-items: flex-start; gap: .75rem; flex: 1 1 14rem; min-width: 0; padding: .375rem; margin: -.375rem; border-radius: .5rem; text-align: left; cursor: pointer; }
 .mail-message-toggle:hover { background: var(--color-secondary-50); }
+.mail-message-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; white-space: normal; }
 .mail-message-toggle > [class*="hero-chevron"] { margin-top: .5rem; }
 .mail-message-header > .mail-contact { flex: 0 1 14rem; min-width: 0; margin-left: auto; }
 .mail-message-header > .mail-contact:has(.mail-assignment-panel) { flex-basis: 100%; }
