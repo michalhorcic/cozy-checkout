@@ -41,7 +41,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     assert has_element?(view, "#message-#{unread.id}")
     refute has_element?(view, "pre")
     assert Repo.get!(Message, unread.id).unread
-    view |> element("#message-#{unread.id} button", "Číst zprávu") |> render_click()
+    view |> element("#message-#{unread.id} header button[phx-click=toggle]") |> render_click()
     assert has_element?(view, "#body-#{unread.id}", "Quoted original")
     refute Repo.get!(Message, unread.id).unread
     refute has_element?(view, "#mail-conversations-open img")

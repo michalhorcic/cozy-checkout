@@ -544,7 +544,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
                 phx-click="toggle"
                 phx-value-id={message.id}
                 phx-target={@myself}
-                aria-expanded={Map.has_key?(@bodies, message.id)}
+                aria-expanded={to_string(Map.has_key?(@bodies, message.id))}
                 aria-controls={"body-#{message.id}"}
                 title="Číst zprávu"
               >
@@ -727,7 +727,7 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             phx-click="toggle"
             phx-value-id={message.id}
             phx-target={@myself}
-            aria-expanded={Map.has_key?(@bodies, message.id)}
+            aria-expanded={to_string(Map.has_key?(@bodies, message.id))}
             aria-controls={"body-#{message.id}"}
             class="mail-message-toggle"
           >
