@@ -28,6 +28,7 @@ import {initScrollLock, ScrollLock} from "./scroll_lock"
 import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
 import {MailRichText, mailDraftConnectParams} from "./hooks/mail_rich_text"
+import {MailActionMenu} from "./hooks/mail_action_menu"
 import {MailWorkspace} from "./hooks/mail_workspace"
 import {MailReplyWorkspace} from "./hooks/mail_reply_workspace"
 import {ConversationFocus} from "./hooks/conversation_focus"
@@ -76,6 +77,7 @@ const Hooks = {
   ReservationDisclosure,
   ConversationFocus,
   MailWorkspace,
+  MailActionMenu,
   MailReplyWorkspace,
   MailRichText,
   DesignSwitcher,

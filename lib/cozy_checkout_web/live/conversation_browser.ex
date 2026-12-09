@@ -397,26 +397,33 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           options={Workflow.states()}
         />
       </form>
-      <form
+      <details
         :if={@thread.work_state != "done"}
-        id={@prefix <> "reminder-#{@thread.id}"}
-        phx-submit="reminder"
-        phx-target={@target}
+        id={@prefix <> "reminder-options-#{@thread.id}"}
+        phx-hook="ReservationDisclosure"
+        class="mail-reminder-options"
       >
-        <input type="hidden" name="conversation" value={@thread.id} />
-        <.input
-          type="datetime-local"
-          id={@prefix <> "reminder-at-#{@thread.id}"}
-          name="at"
-          value=""
-          label="Připomenout (Praha)"
-          required
-        />
-        <button class="btn btn-sm mail-action mt-2" type="submit"><.icon
-          name="hero-bell"
-          class="size-4"
-        />Připomenout</button>
-      </form>
+        <summary><.icon name="hero-bell" class="size-4" />Nastavit připomenutí</summary>
+        <form
+          id={@prefix <> "reminder-#{@thread.id}"}
+          phx-submit="reminder"
+          phx-target={@target}
+        >
+          <input type="hidden" name="conversation" value={@thread.id} />
+          <.input
+            type="datetime-local"
+            id={@prefix <> "reminder-at-#{@thread.id}"}
+            name="at"
+            value=""
+            label="Připomenout (Praha)"
+            required
+          />
+          <button class="btn btn-sm mail-action mt-2" type="submit"><.icon
+            name="hero-bell"
+            class="size-4"
+          />Připomenout</button>
+        </form>
+      </details>
       <button
         :if={@thread.remind_at}
         type="button"
@@ -567,19 +574,22 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 title="Seskupení vyžaduje kontrolu"
                 aria-label="Seskupení vyžaduje kontrolu"
               ><.icon name="hero-exclamation-triangle" class="size-4 text-warning-dark" /></span>
-              <details
+              <div
                 id={"work-controls-#{thread.id}"}
-                phx-hook="ReservationDisclosure"
+                phx-hook="MailActionMenu"
                 class="mail-work-controls"
               >
-                <summary
+                <button
+                  type="button"
+                  popovertarget={"work-menu-#{thread.id}"}
+                  aria-expanded="false"
                   class="mail-icon-button"
                   aria-label={"Další akce: #{subject(thread.subject)}"}
                   title="Další akce"
                 >
                   <.icon name="hero-ellipsis-horizontal" class="size-4" />
-                </summary>
-                <div class="mail-row-more">
+                </button>
+                <div id={"work-menu-#{thread.id}"} popover class="mail-action-panel mail-row-more">
                   <button
                     :if={thread.unassigned > 0}
                     type="button"
@@ -591,7 +601,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                   ><.icon name="hero-folder-arrow-down" class="size-4" />Přiřadit</button>
                   <.work_form thread={thread} target={@myself} prefix="" />
                 </div>
-              </details>
+              </div>
             </div>
           </article>
         </div>
