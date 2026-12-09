@@ -29,6 +29,7 @@ import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
 import {MailRichText, mailDraftConnectParams} from "./hooks/mail_rich_text"
 import {MailWorkspace} from "./hooks/mail_workspace"
+import {MailReplyWorkspace} from "./hooks/mail_reply_workspace"
 import {ConversationFocus} from "./hooks/conversation_focus"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
 import {CalculationEditor} from "./hooks/calculation_editor"
@@ -75,6 +76,7 @@ const Hooks = {
   ReservationDisclosure,
   ConversationFocus,
   MailWorkspace,
+  MailReplyWorkspace,
   MailRichText,
   DesignSwitcher,
   AdventureHelp,

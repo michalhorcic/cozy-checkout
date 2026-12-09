@@ -45,6 +45,18 @@ defmodule CozyCheckout.CorrespondenceDraftsTest do
     assert Repo.aggregate(Draft, :count) == 0
   end
 
+  test "reply preview uses the same visibility scope and has no standalone source" do
+    source = message()
+    assert %{id: id, text: "Original"} = Drafts.preview(source.id, nil)
+    assert id == source.id
+    assert is_nil(Drafts.preview(source.id, Ecto.UUID.generate()))
+    assert is_nil(Drafts.preview("new", :all))
+    assert is_nil(Drafts.preview(nil, :all))
+    assert is_nil(Drafts.preview(Ecto.UUID.generate(), :all))
+    assert {:ok, _} = Correspondence.mark_irrelevant(source.id)
+    assert is_nil(Drafts.preview(source.id, :all))
+  end
+
   test "thread indicator tracks drafts and reopening prefers an older saved draft" do
     first = message(%{normalized_message_id: "first@example.org"})
 

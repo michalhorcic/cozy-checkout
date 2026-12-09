@@ -59,6 +59,12 @@ export const MailRichText = {
     this.el.addEventListener("mousedown", this.pointer)
     this.el.addEventListener("click", this.click)
     this.updateButtons()
+    if (this.el.dataset.editorAutofocus === "true") {
+      this.focusFrame = requestAnimationFrame(() => {
+        this.editor.view.dom.focus({preventScroll: true})
+        this.editor.view.dom.scrollIntoView({block: "nearest"})
+      })
+    }
   },
   sync() {
     this.input.value = this.editor.getHTML()
@@ -109,6 +115,7 @@ export const MailRichText = {
     })
   },
   destroyed() {
+    cancelAnimationFrame(this.focusFrame)
     this.el.removeEventListener("mousedown", this.pointer)
     this.el.removeEventListener("click", this.click)
     this.editor.destroy()

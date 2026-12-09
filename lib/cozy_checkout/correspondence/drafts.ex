@@ -54,6 +54,25 @@ defmodule CozyCheckout.Correspondence.Drafts do
     )
   end
 
+  @doc "The selected reply source, including its body, checked against the current scope."
+  def preview(id, _scope) when id in [nil, "new"], do: nil
+
+  def preview(id, scope) do
+    source_query(id, scope)
+    |> exclude(:select)
+    |> select([m], %{
+      id: m.id,
+      sender: m.sender,
+      recipients: m.recipients,
+      subject: m.subject,
+      local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", m.sent_at),
+      text: m.text_body,
+      html: m.html_body,
+      has_attachments: m.has_attachments
+    })
+    |> Repo.one()
+  end
+
   defp visible_for_scope(scope) do
     query =
       from m in Message,

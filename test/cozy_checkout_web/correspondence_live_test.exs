@@ -153,6 +153,55 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
       {:ok, view, _} = live(recovered, path)
       assert has_element?(view, "##{owner}-draft-#{mail.id}-form")
+      assert has_element?(view, ".mail-reply-source", "Source")
+    end
+  end
+
+  test "reply workspace previews the selected source and keeps the existing draft identity", %{
+    conn: conn
+  } do
+    stay = booking("Odpověď vedle zprávy")
+    first = message("incoming", "Reply workspace", "Older source question")
+
+    {:ok, latest} =
+      Correspondence.create_message(%{
+        direction: "incoming",
+        subject: "Re: Reply workspace",
+        text_body: "Latest source question",
+        sent_at: ~U[2026-12-03 12:00:00.000000Z],
+        sender: first.sender,
+        recipients: first.recipients
+      })
+
+    assert first.conversation_id == latest.conversation_id
+    Correspondence.assign_message(first.id, stay.id)
+    Correspondence.assign_message(latest.id, stay.id)
+
+    for path <- [
+          "/admin/correspondence?scope=all",
+          "/admin/bookings/#{stay.id}?communication=true"
+        ] do
+      {:ok, view, _} = live(conn, path)
+      view |> element("[data-open-thread]") |> render_click()
+      view |> element("#message-#{latest.id} button[phx-click=reply]") |> render_click()
+
+      assert has_element?(
+               view,
+               ".mail-reply-workspace > .mail-reply-source",
+               "Latest source question"
+             )
+
+      assert has_element?(view, ".mail-reply-source time", "03.12. 2026 13:00")
+      refute has_element?(view, ".mail-reply-source", "Older source question")
+      assert has_element?(view, ".mail-reply-editor [data-editor-autofocus=true]")
+
+      view |> element("button[phx-click=close-reply]") |> render_click()
+      refute has_element?(view, ".mail-reply-workspace")
+      assert has_element?(view, "#message-#{latest.id}")
+
+      view |> element("#message-#{first.id} button[phx-click=reply]") |> render_click()
+      assert has_element?(view, ".mail-reply-source", "Older source question")
+      refute has_element?(view, ".mail-reply-source", "Latest source question")
     end
   end
 
