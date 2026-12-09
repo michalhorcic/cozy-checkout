@@ -22,7 +22,7 @@ defmodule CozyCheckout.Correspondence do
     end)
   end
 
-  # Only metadata is projected. There are no per-row association queries or body loads.
+  # Only metadata and a bounded plain-text preview are projected, with no per-row queries.
   def list_messages(
         booking_id,
         page \\ 1,
@@ -51,6 +51,11 @@ defmodule CozyCheckout.Correspondence do
           sender: m.sender,
           recipients: m.recipients,
           subject: m.subject,
+          preview:
+            fragment(
+              "left(btrim(regexp_replace(left(coalesce(?, ''), 2000), '[[:space:]]+', ' ', 'g')), 400)",
+              m.text_body
+            ),
           has_draft:
             exists(
               from d in CozyCheckout.Correspondence.Draft,

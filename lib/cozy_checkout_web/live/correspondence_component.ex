@@ -769,6 +769,12 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
                 message.local_time,
                 "%d.%m. %Y %H:%M"
               )}</time>
+              <span
+                :if={!Map.has_key?(@bodies, message.id) && message.preview != ""}
+                class="mail-message-preview mt-2 text-sm font-normal text-primary-400"
+              >
+                {message.preview}
+              </span>
             </span>
             <span :if={message.unread} class="mail-unread-dot mt-2" title="Nepřečtená"><span class="sr-only">Nepřečtená</span></span>
             <.icon
