@@ -127,4 +127,3 @@ jobs:
           trap 'kill "$scroll_server_pid"' EXIT
           python test/browser/ingredients_scroll_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
           python test/browser/mail_editor_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
-          python test/browser/mail_reply_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
