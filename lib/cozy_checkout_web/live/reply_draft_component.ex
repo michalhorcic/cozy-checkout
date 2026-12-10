@@ -534,9 +534,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     <section
       id={@id}
       phx-hook="MailReplyWorkspace"
-      class={
-        if @message_id == "new", do: "mail-assignment-panel min-w-0", else: "mail-reply-workspace"
-      }
+      class={if @message_id == "new", do: "mail-compose-workspace", else: "mail-reply-workspace"}
       aria-label={if @message_id == "new", do: "Nový e-mail", else: "Koncept odpovědi"}
     >
       <article :if={@source} class="mail-reply-source" aria-label="Zpráva, na kterou odpovídáte">
@@ -579,7 +577,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           ><.icon name="hero-x-mark" class="size-4" /></button>
         </div>
         <p :if={@error} role="alert" class="text-error text-sm">{@error}</p>
-        <div :if={@draft}>
+        <div :if={@draft} class="mail-draft-content">
           <CozyCheckoutWeb.MailAttachments.files
             :if={@frozen}
             items={@attachments}
@@ -704,6 +702,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             :if={!@frozen}
             for={@form}
             id={@id <> "-form"}
+            class={if @message_id == "new", do: "mail-compose-form"}
             data-mail-draft
             data-draft-owner={@owner_id}
             data-draft-source={@message_id}
@@ -713,175 +712,215 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
             phx-submit="save-draft"
             phx-target={@myself}
           >
-            <p class="text-xs text-primary-400 mb-2">
-              Od: {@from_address || "SMTP není nakonfigurované"}
-            </p>
-            <input type="hidden" name="draft[lock_version]" value={@draft.lock_version} />
-            <.input field={@form[:to]} label="Komu" />
-            <.input field={@form[:cc]} label="Kopie" />
-            <button
-              :if={@message_id != "new"}
-              type="button"
-              class="btn btn-sm mail-action"
-              phx-click="reply-all"
-              phx-target={@myself}
-              data-confirm="Nahradit adresáty odpovědí všem?"
-            >Odpovědět všem</button>
-            <.input field={@form[:subject]} label="Předmět" />
-            <details :if={@message_id != "new"} class="my-2">
-              <summary class="text-sm cursor-pointer">Šablony</summary>
-              <button
-                :for={{id, label, _} <- Drafts.templates()}
-                type="submit"
-                class="btn btn-sm mail-action m-1"
-                name="intent"
-                value={"template:" <> id}
-                data-confirm="Nahradit text konceptu šablonou?"
-              >{label}</button>
-            </details>
-            <CozyCheckoutWeb.MailRichText.editor
-              id={@id <> "-body-" <> @draft.id}
-              field={@form[:body_html]}
-              text={Phoenix.HTML.Form.input_value(@form, :body)}
-              label="Text"
-              autofocus={true}
-              recovery={@editor_recovery}
-              revision={@body_revision}
-              sequence={@editor_sequences["body_html_sequence"] || "0"}
-            />
-            <div :if={ReplyAI.enabled?() and not is_nil(@draft.message_id)} class="my-2">
-              <button
-                type="button"
-                class="text-sm cursor-pointer inline-flex items-center gap-1"
-                phx-click="toggle-ai"
-                phx-target={@myself}
-                aria-expanded={to_string(@ai_open)}
+            <div class="mail-draft-scroll">
+              <div class="mail-compose-headers">
+                <p class="text-xs text-primary-400 mb-2">
+                  Od: {@from_address || "SMTP není nakonfigurované"}
+                </p>
+                <input type="hidden" name="draft[lock_version]" value={@draft.lock_version} />
+                <.input field={@form[:to]} label="Komu" />
+                <details
+                  id={@id <> "-cc"}
+                  phx-hook="ReservationDisclosure"
+                  class="mail-compose-cc"
+                  open={
+                    @message_id != "new" || Phoenix.HTML.Form.input_value(@form, :cc) not in [nil, ""]
+                  }
+                  data-force-open={to_string(@form[:cc].errors != [])}
+                >
+                  <summary class="text-sm cursor-pointer">Kopie</summary>
+                  <.input field={@form[:cc]} label="Kopie" />
+                </details>
+                <button
+                  :if={@message_id != "new"}
+                  type="button"
+                  class="btn btn-sm mail-action"
+                  phx-click="reply-all"
+                  phx-target={@myself}
+                  data-confirm="Nahradit adresáty odpovědí všem?"
+                >Odpovědět všem</button>
+                <.input field={@form[:subject]} label="Předmět" />
+              </div>
+              <details :if={@message_id != "new"} class="my-2">
+                <summary class="text-sm cursor-pointer">Šablony</summary>
+                <button
+                  :for={{id, label, _} <- Drafts.templates()}
+                  type="submit"
+                  class="btn btn-sm mail-action m-1"
+                  name="intent"
+                  value={"template:" <> id}
+                  data-confirm="Nahradit text konceptu šablonou?"
+                >{label}</button>
+              </details>
+              <div class="mail-compose-body">
+                <CozyCheckoutWeb.MailRichText.editor
+                  id={@id <> "-body-" <> @draft.id}
+                  field={@form[:body_html]}
+                  text={Phoenix.HTML.Form.input_value(@form, :body)}
+                  label="Text"
+                  autofocus={true}
+                  recovery={@editor_recovery}
+                  revision={@body_revision}
+                  sequence={@editor_sequences["body_html_sequence"] || "0"}
+                />
+              </div>
+              <div :if={ReplyAI.enabled?() and not is_nil(@draft.message_id)} class="my-2">
+                <button
+                  type="button"
+                  class="text-sm cursor-pointer inline-flex items-center gap-1"
+                  phx-click="toggle-ai"
+                  phx-target={@myself}
+                  aria-expanded={to_string(@ai_open)}
+                >
+                  <.icon
+                    name={if @ai_open, do: "hero-chevron-up", else: "hero-chevron-down"}
+                    class="size-3"
+                  /> AI návrh odpovědi
+                </button>
+                <div :if={@ai_open}>
+                  <.input
+                    type="textarea"
+                    name="ai_intent"
+                    value={@ai_intent}
+                    label="Záměr odpovědi (nepovinné)"
+                    rows="2"
+                    maxlength="1000"
+                  />
+                  <button
+                    type="submit"
+                    name="intent"
+                    value="suggest"
+                    class="btn btn-sm mail-action"
+                    disabled={not is_nil(@ai_request) or @conflict}
+                  >
+                    {if @ai_request, do: "Navrhuji…", else: "Navrhnout odpověď"}
+                  </button>
+                  <p class="text-xs text-primary-400 mt-2">
+                    AI dostane omezený výřez tohoto vlákna a termín, stav a počty přiřazeného pobytu. Bez příloh a fakturace.
+                  </p>
+                  <p :if={@ai_error} role="alert" class="text-sm text-warning-dark">{@ai_error}</p>
+                  <div :if={@ai_suggestion} class="mt-2 text-sm">
+                    <p class="text-warning-dark">
+                      Návrh AI z neúplného kontextu. Ověřte termíny, údaje a sliby před odesláním.
+                    </p>
+                    <p :for={warning <- @ai_suggestion.warnings} class="text-warning-dark">
+                      {warning}
+                    </p>
+                    <p :if={@ai_suggestion.version != @draft.lock_version} class="text-warning-dark">
+                      Koncept se mezitím změnil. Vytvořte nový návrh.
+                    </p>
+                    <div class="whitespace-pre-wrap break-words my-2" data-ai-preview>
+                      {@ai_suggestion.body}
+                    </div>
+                    <button
+                      type="submit"
+                      name="intent"
+                      value="adopt"
+                      class="btn btn-sm mail-action"
+                      disabled={@conflict or @ai_suggestion.version != @draft.lock_version}
+                    >Převzít do konceptu</button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      phx-click="dismiss-suggestion"
+                      phx-target={@myself}
+                    >Zahodit návrh</button>
+                  </div>
+                </div>
+              </div>
+              <details
+                id={@id <> "-signature-details"}
+                phx-hook="ReservationDisclosure"
+                class="mail-compose-signature"
+                open={@message_id != "new"}
+                data-force-open={to_string(@form[:signature_html].errors != [])}
               >
-                <.icon
-                  name={if @ai_open, do: "hero-chevron-up", else: "hero-chevron-down"}
-                  class="size-3"
-                /> AI návrh odpovědi
-              </button>
-              <div :if={@ai_open}>
-                <.input
-                  type="textarea"
-                  name="ai_intent"
-                  value={@ai_intent}
-                  label="Záměr odpovědi (nepovinné)"
-                  rows="2"
-                  maxlength="1000"
+                <summary class="text-sm cursor-pointer">Upravit podpis</summary>
+                <CozyCheckoutWeb.MailRichText.editor
+                  id={@id <> "-signature-" <> @draft.id}
+                  field={@form[:signature_html]}
+                  text={Phoenix.HTML.Form.input_value(@form, :signature)}
+                  label="Podpis"
+                  recovery={@editor_recovery}
+                  revision={@signature_revision}
+                  sequence={@editor_sequences["signature_html_sequence"] || "0"}
                 />
                 <button
                   type="submit"
                   name="intent"
-                  value="suggest"
+                  value="shared-signature"
                   class="btn btn-sm mail-action"
-                  disabled={not is_nil(@ai_request) or @conflict}
+                  disabled={@conflict}
+                  data-confirm="Nahradit podpis aktuálním společným podpisem?"
+                >Použít společný podpis</button>
+              </details>
+              <details
+                id={@id <> "-attachment-details"}
+                phx-hook="ReservationDisclosure"
+                class="mail-compose-attachments my-3"
+                open={@message_id != "new" || @attachments != []}
+                data-force-open={to_string(@uploads.mail_attachments.entries != [])}
+              >
+                <summary class="text-sm cursor-pointer">
+                  Přílohy{if @attachments != [], do: " (#{length(@attachments)})"}
+                </summary>
+                <CozyCheckoutWeb.MailAttachments.files items={@attachments} scope={@booking_id} />
+                <button
+                  :for={file <- @attachments}
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  phx-click="remove-attachment"
+                  phx-value-id={file.id}
+                  phx-target={@myself}
+                  disabled={@conflict}
                 >
-                  {if @ai_request, do: "Navrhuji…", else: "Navrhnout odpověď"}
+                  Odebrat {file.filename}
                 </button>
-                <p class="text-xs text-primary-400 mt-2">
-                  AI dostane omezený výřez tohoto vlákna a termín, stav a počty přiřazeného pobytu. Bez příloh a fakturace.
+                <p :if={@attachments != []} class="text-xs">Přílohy uloženy ke konceptu.</p>
+                <label :if={@attachments_enabled && !@conflict} class="block text-sm my-2">
+                  Přiložit soubory (celkem nejvýše 15 MB, 20 souborů)
+                  <.live_file_input upload={@uploads.mail_attachments} />
+                </label>
+                <p :if={!@attachments_enabled} class="text-xs">
+                  Přikládání souborů není zapnuté nebo není dostupné úložiště příloh.
                 </p>
-                <p :if={@ai_error} role="alert" class="text-sm text-warning-dark">{@ai_error}</p>
-                <div :if={@ai_suggestion} class="mt-2 text-sm">
-                  <p class="text-warning-dark">
-                    Návrh AI z neúplného kontextu. Ověřte termíny, údaje a sliby před odesláním.
-                  </p>
-                  <p :for={warning <- @ai_suggestion.warnings} class="text-warning-dark">{warning}</p>
-                  <p :if={@ai_suggestion.version != @draft.lock_version} class="text-warning-dark">
-                    Koncept se mezitím změnil. Vytvořte nový návrh.
-                  </p>
-                  <div class="whitespace-pre-wrap break-words my-2" data-ai-preview>
-                    {@ai_suggestion.body}
-                  </div>
-                  <button
-                    type="submit"
-                    name="intent"
-                    value="adopt"
-                    class="btn btn-sm mail-action"
-                    disabled={@conflict or @ai_suggestion.version != @draft.lock_version}
-                  >Převzít do konceptu</button>
+                <div :for={entry <- @uploads.mail_attachments.entries} class="text-sm my-1">
+                  {entry.client_name} · {entry.progress} %
+                  <span
+                    :for={_error <- upload_errors(@uploads.mail_attachments, entry)}
+                    class="text-error"
+                  >Soubor nelze nahrát (limit 15 MB).</span>
                   <button
                     type="button"
-                    class="btn btn-sm btn-ghost"
-                    phx-click="dismiss-suggestion"
+                    phx-click="cancel-attachment-upload"
                     phx-target={@myself}
-                  >Zahodit návrh</button>
+                    phx-value-ref={entry.ref}
+                    class="btn btn-sm btn-ghost"
+                  >Zrušit upload</button>
                 </div>
-              </div>
-            </div>
-            <CozyCheckoutWeb.MailRichText.editor
-              id={@id <> "-signature-" <> @draft.id}
-              field={@form[:signature_html]}
-              text={Phoenix.HTML.Form.input_value(@form, :signature)}
-              label="Podpis"
-              recovery={@editor_recovery}
-              revision={@signature_revision}
-              sequence={@editor_sequences["signature_html_sequence"] || "0"}
-            />
-            <button
-              type="submit"
-              name="intent"
-              value="shared-signature"
-              class="btn btn-sm mail-action"
-              disabled={@conflict}
-              data-confirm="Nahradit podpis aktuálním společným podpisem?"
-            >Použít společný podpis</button>
-            <div class="my-3">
-              <CozyCheckoutWeb.MailAttachments.files items={@attachments} scope={@booking_id} />
-              <button
-                :for={file <- @attachments}
-                type="button"
-                class="btn btn-sm btn-ghost"
-                phx-click="remove-attachment"
-                phx-value-id={file.id}
-                phx-target={@myself}
-                disabled={@conflict}
-              >
-                Odebrat {file.filename}
-              </button>
-              <p :if={@attachments != []} class="text-xs">Přílohy uloženy ke konceptu.</p>
-              <label :if={@attachments_enabled && !@conflict} class="block text-sm my-2">
-                Přiložit soubory (celkem nejvýše 15 MB, 20 souborů)
-                <.live_file_input upload={@uploads.mail_attachments} />
-              </label>
-              <p :if={!@attachments_enabled} class="text-xs">
-                Přikládání souborů není zapnuté nebo není dostupné úložiště příloh.
-              </p>
-              <div :for={entry <- @uploads.mail_attachments.entries} class="text-sm my-1">
-                {entry.client_name} · {entry.progress} %
-                <span
-                  :for={_error <- upload_errors(@uploads.mail_attachments, entry)}
-                  class="text-error"
-                >Soubor nelze nahrát (limit 15 MB).</span>
-                <button
-                  type="button"
-                  phx-click="cancel-attachment-upload"
-                  phx-target={@myself}
-                  phx-value-ref={entry.ref}
-                  class="btn btn-sm btn-ghost"
-                >Zrušit upload</button>
-              </div>
-              <p :for={_error <- upload_errors(@uploads.mail_attachments)} class="text-error text-sm">
-                Vyberte nejvýše 20 souborů do 15 MB.
+                <p
+                  :for={_error <- upload_errors(@uploads.mail_attachments)}
+                  class="text-error text-sm"
+                >
+                  Vyberte nejvýše 20 souborů do 15 MB.
+                </p>
+              </details>
+              <details class="my-3">
+                <summary class="text-sm cursor-pointer">Náhled zprávy</summary>
+                <CozyCheckoutWeb.MailRichText.content
+                  text={Phoenix.HTML.Form.input_value(@form, :body)}
+                  html={Phoenix.HTML.Form.input_value(@form, :body_html)}
+                />
+                <CozyCheckoutWeb.MailRichText.content
+                  text={Phoenix.HTML.Form.input_value(@form, :signature)}
+                  html={Phoenix.HTML.Form.input_value(@form, :signature_html)}
+                />
+              </details>
+              <p :if={missing_values?(@form)} class="text-warning-dark text-xs">
+                Doplňte označené údaje v textu, podpisu a předmětu.
               </p>
             </div>
-            <details class="my-3">
-              <summary class="text-sm cursor-pointer">Náhled zprávy</summary>
-              <CozyCheckoutWeb.MailRichText.content
-                text={Phoenix.HTML.Form.input_value(@form, :body)}
-                html={Phoenix.HTML.Form.input_value(@form, :body_html)}
-              />
-              <CozyCheckoutWeb.MailRichText.content
-                text={Phoenix.HTML.Form.input_value(@form, :signature)}
-                html={Phoenix.HTML.Form.input_value(@form, :signature_html)}
-              />
-            </details>
-            <p :if={missing_values?(@form)} class="text-warning-dark text-xs">
-              Doplňte označené údaje v textu, podpisu a předmětu.
-            </p>
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="mail-draft-actions flex flex-wrap items-center gap-2">
               <button
                 type="submit"
                 name="intent"

@@ -67,6 +67,25 @@ with sync_playwright() as p:
     body = page.get_by_role('textbox', name='Text', exact=True)
     draft_signature = page.get_by_role('textbox', name='Podpis', exact=True)
     expect(draft_signature).to_have_text('Updated House')
+    compose = page.locator('.mail-compose-workspace')
+    workspace = page.locator('#mail-conversations')
+    actions = compose.locator('.mail-draft-actions')
+
+    def compose_layout():
+        expect(workspace.locator('.mail-list-pane')).not_to_be_visible()
+        expect(compose.locator('.mail-compose-signature')).not_to_have_attribute('open', '')
+        expect(compose.locator('.mail-compose-cc')).not_to_have_attribute('open', '')
+        frame = workspace.bounding_box()
+        editor = body.bounding_box()
+        footer = actions.bounding_box()
+        assert editor['width'] >= frame['width'] * .85
+        assert editor['height'] >= 240
+        assert footer['y'] >= frame['y']
+        assert footer['y'] + footer['height'] <= frame['y'] + frame['height'] + 1
+        expect(page.get_by_role('button', name='Odeslat', exact=True)).to_be_in_viewport()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+    compose_layout()
     replace(body, 'First line')
     body.press('Control+a')
     body.press('Control+b')
@@ -124,10 +143,12 @@ with sync_playwright() as p:
     body.click()
     body.press('Control+End')
     body.press_sequentially(' retained')
+    compose.locator('.mail-compose-signature > summary').click()
     page.get_by_role('button', name='Použít společný podpis', exact=True).click()
     expect(draft_signature).to_have_text('Newest House')
     expect(body).to_contain_text('retained')
     ack(page)
+    expect(compose.locator('.mail-compose-signature')).to_have_attribute('open', '')
 
     # Verify durable content through the ordinary close/reopen flow. Timing of
     # delayed replacements and recovery is covered by the JS and server tests.
@@ -137,12 +158,16 @@ with sync_playwright() as p:
     expect(body).to_contain_text('retained')
     expect(draft_signature).to_have_text('Newest House')
 
-    # Mobile layout: both toolbars remain usable with no horizontal page scroll.
+    # Mobile layout: the body stays spacious and send actions stay in view.
     page.set_viewport_size({'width': 390, 'height': 844})
+    compose_layout()
     body.scroll_into_view_if_needed()
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
     expect(page.get_by_role('button', name='Tučně', exact=True).first).to_be_visible()
     settings.close()
+
+    page.get_by_role('button', name='Zavřít koncept', exact=True).click()
+    expect(workspace.locator('.mail-list-pane')).to_be_visible()
 
     page.goto(BASE + '/admin')
     page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
