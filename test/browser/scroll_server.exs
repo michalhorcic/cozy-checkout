@@ -44,4 +44,10 @@ end
     meal_plan: nil
   })
 
+{:ok, _} =
+  CozyCheckout.Guests.create_guest(%{
+    name: "Recipient Browser Guest",
+    email: "recipient-browser@example.cz"
+  })
+
 Process.sleep(:infinity)

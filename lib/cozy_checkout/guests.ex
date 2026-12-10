@@ -81,6 +81,28 @@ defmodule CozyCheckout.Guests do
 
   def search_guests(_), do: []
 
+  @doc "Searches non-deleted guests with an email for mail recipient suggestions (3 characters, 10 results)."
+  def search_email_recipients(query) when is_binary(query) do
+    query = String.trim(query)
+
+    if String.length(query) in 3..200 do
+      pattern = "%" <> String.replace(query, ["\\", "%", "_"], &"\\#{&1}") <> "%"
+
+      Guest
+      |> where([g], is_nil(g.deleted_at) and not is_nil(g.email))
+      |> where([g], fragment("btrim(?)", g.email) != "")
+      |> where([g], ilike(g.name, ^pattern) or ilike(g.email, ^pattern))
+      |> order_by([g], asc: g.name, asc: g.id)
+      |> limit(10)
+      |> select([g], %{name: g.name, email: g.email})
+      |> Repo.all()
+    else
+      []
+    end
+  end
+
+  def search_email_recipients(_), do: []
+
   @doc """
   Returns an `%Ecto.Changeset{}` for tracking guest changes.
   """

@@ -117,8 +117,8 @@ jobs:
           mix assets.setup
           mix assets.build
 
-      - name: Verify rich text editor patch handling
-        run: node --test test/cozy_checkout_web/mail_rich_text_test.mjs
+      - name: Verify mailbox editor patch handling and recipient helpers
+        run: node --test test/cozy_checkout_web/mail_rich_text_test.mjs test/cozy_checkout_web/mail_recipients_test.mjs
 
       - name: Verify ingredient modal and mailbox editor in WebKit
         run: |
