@@ -31,6 +31,7 @@ import {MailRichText, mailDraftConnectParams} from "./hooks/mail_rich_text"
 import {MailActionMenu} from "./hooks/mail_action_menu"
 import {MailWorkspace} from "./hooks/mail_workspace"
 import {MailReplyWorkspace} from "./hooks/mail_reply_workspace"
+import {MailRecipients} from "./hooks/mail_recipients"
 import {ConversationFocus} from "./hooks/conversation_focus"
 import {ReservationDisclosure} from "./hooks/reservation_disclosure"
 import {CalculationEditor} from "./hooks/calculation_editor"
@@ -79,6 +80,7 @@ const Hooks = {
   MailWorkspace,
   MailActionMenu,
   MailReplyWorkspace,
+  MailRecipients,
   MailRichText,
   DesignSwitcher,
   AdventureHelp,

@@ -137,6 +137,16 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
   @impl true
   def handle_event(_, _, %{assigns: %{draft: nil}} = socket), do: {:noreply, socket}
 
+  def handle_event("search-recipients", %{"query" => query}, socket) do
+    matches =
+      if socket.assigns.message_id == "new" and not socket.assigns.frozen and
+           not socket.assigns.conflict,
+         do: CozyCheckout.Guests.search_email_recipients(query),
+         else: []
+
+    {:reply, %{matches: matches}, socket}
+  end
+
   def handle_event("save-draft", %{"intent" => "suggest", "draft" => attrs} = params, socket) do
     if socket.assigns.ai_request || socket.assigns.frozen || socket.assigns.conflict do
       {:noreply, socket}
@@ -528,6 +538,40 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     end)
   end
 
+  attr :field, Phoenix.HTML.FormField, required: true
+  attr :label, :string, required: true
+  attr :enabled, :boolean, required: true
+
+  defp recipient_input(assigns) do
+    ~H"""
+    <div id={@field.id <> "-recipients"} phx-hook={@enabled && "MailRecipients"}>
+      <.input
+        field={@field}
+        label={@label}
+        autocomplete={@enabled && "off"}
+        role={@enabled && "combobox"}
+        aria-autocomplete={@enabled && "list"}
+        aria-expanded={@enabled && "false"}
+        aria-controls={@enabled && @field.id <> "-suggestions"}
+        aria-describedby={@enabled && @field.id <> "-recipient-help"}
+      />
+      <div :if={@enabled} id={@field.id <> "-recipient-results"} phx-update="ignore">
+        <div
+          id={@field.id <> "-suggestions"}
+          data-recipient-options
+          role="listbox"
+          aria-label={@label}
+          hidden
+        />
+        <p data-recipient-status role="status" class="text-xs text-primary-400" />
+      </div>
+      <p :if={@enabled} id={@field.id <> "-recipient-help"} class="text-xs text-primary-400 mb-2">
+        Hledejte hosta podle jména nebo e-mailu (alespoň 3 znaky). Více adres oddělte čárkou.
+      </p>
+    </div>
+    """
+  end
+
   @impl true
   def render(assigns) do
     ~H"""
@@ -718,7 +762,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
                   Od: {@from_address || "SMTP není nakonfigurované"}
                 </p>
                 <input type="hidden" name="draft[lock_version]" value={@draft.lock_version} />
-                <.input field={@form[:to]} label="Komu" />
+                <.recipient_input field={@form[:to]} label="Komu" enabled={@message_id == "new"} />
                 <details
                   id={@id <> "-cc"}
                   phx-hook="ReservationDisclosure"
@@ -729,7 +773,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
                   data-force-open={to_string(@form[:cc].errors != [])}
                 >
                   <summary class="text-sm cursor-pointer">Kopie</summary>
-                  <.input field={@form[:cc]} label="Kopie" />
+                  <.recipient_input field={@form[:cc]} label="Kopie" enabled={@message_id == "new"} />
                 </details>
                 <button
                   :if={@message_id != "new"}
