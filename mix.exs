@@ -65,7 +65,7 @@ defmodule CozyCheckout.MixProject do
       {:codepagex, "~> 0.3.0"},
       {:html_entities, "~> 0.5"},
       {:html_sanitize_ex, "~> 1.5.6"},
-      {:chromic_pdf, "~> 1.17"},
+      {:chromic_pdf, "~> 1.18"},
       {:req, "~> 0.7.5"},
       {:qr_code, "~> 3.2"},
       {:flop, "~> 0.29.2"},
