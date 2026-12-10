@@ -65,7 +65,8 @@ with sync_playwright() as p:
     page.locator('button[phx-click=compose]').click()
     connected(page)
     body = page.get_by_role('textbox', name='Text', exact=True)
-    draft_signature = page.get_by_role('textbox', name='Podpis', exact=True)
+    # The collapsed signature stays mounted; check its content without opening it.
+    draft_signature = page.get_by_role('textbox', name='Podpis', exact=True, include_hidden=True)
     expect(draft_signature).to_have_text('Updated House')
     compose = page.locator('.mail-compose-workspace')
     workspace = page.locator('#mail-conversations')
