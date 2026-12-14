@@ -1,0 +1,1520 @@
+{
+  "recipes": [
+    {
+      "name": "Chilli sin carne",
+      "source_key": "kitchen:vegetarian-2026:01:v1",
+      "base_servings": "4",
+      "notes": "Postup: Cibuli a papriku restuj 5 min, přidej česnek a koření na 30 sekund. Přidej rajčata, vývar, fazole a kukuřici; dus 25–30 min, případně část fazolí rozmačkej. Dochuť.\nKonvektomat: Hotový základ s ostatními surovinami v zakryté GN, kombinace 150 °C / 40 % / 35–45 min, promíchat.\nMasová varianta: 400 g mletého hovězího místo 240 g černých fazolí, orestovat zvlášť a dusit v omáčce.\nPříloha: 280 g suché rýže nebo chléb. Mražení: ano. Čas: 40 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Fazole červené konzervované",
+          "quantity": "480",
+          "unit": "g",
+          "notes": "480 g červených fazolí"
+        },
+        {
+          "ingredient_name": "Fazole černé konzervované",
+          "quantity": "240",
+          "unit": "g",
+          "notes": "240 g černých fazolí"
+        },
+        {
+          "ingredient_name": "Kukuřice konzervovaná",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g kukuřice"
+        },
+        {
+          "ingredient_name": "Rajčata konzervovaná",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g drcených rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Paprika čerstvá červená",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g papriky"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml vývaru"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Paprika sladká",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g sladké papriky"
+        },
+        {
+          "ingredient_name": "Oregano sušené",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g oregana"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Čočková boloňská",
+      "source_key": "kitchen:vegetarian-2026:02:v1",
+      "base_servings": "4",
+      "notes": "Postup: Nadrobno krájenou zeleninu restuj 8 min. Přidej česnek, propláchnutou čočku, rajčata, vývar a bylinky. Vař 25–30 min, míchej a případně dolij vodu.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 40 % / 35–45 min; kontroluj čočku a hustotu.\nMasová varianta: Nahraď čočku 400 g mletého hovězího, orestuj; vývar sniž na 150 ml, dus 40 min.\nPříloha: 350 g fusilli. Mražení: omáčka ano. Čas: 40 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Čočka červená",
+          "quantity": "220",
+          "unit": "g",
+          "notes": "220 g červené čočky"
+        },
+        {
+          "ingredient_name": "Rajčata konzervovaná",
+          "quantity": "700",
+          "unit": "g",
+          "notes": "700 g drcených rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Mrkev",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g mrkve"
+        },
+        {
+          "ingredient_name": "Celer řapíkatý",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g řapíkatého celeru"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "400",
+          "unit": "ml",
+          "notes": "400 ml vývaru"
+        },
+        {
+          "ingredient_name": "Oregano sušené",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g oregana"
+        },
+        {
+          "ingredient_name": "Bazalka sušená",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g bazalky"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Cizrna na paprice",
+      "source_key": "kitchen:vegetarian-2026:03:v1",
+      "base_servings": "4",
+      "notes": "Postup: Restuj cibuli, stáhni teplotu a vmíchej papriku. Ihned zalij vývarem, přidej cizrnu, vař 15 min. Smetanu rozmíchej s moukou, přidej a provař 10 min. Alternativně zahusti rozmixováním části cizrny bez mouky.\nKonvektomat: Základ s cizrnou v zakryté GN, kombinace 145 °C / 40 % / 25–35 min; smetanu přidej na závěr a provař.\nMasová varianta: 600 g kuřecích stehenních řízků místo cizrny; podus do měkka před zjemněním.\nPříloha: 350 g těstovin nebo knedlík. Mražení: nejlépe bez smetany. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "720",
+          "unit": "g",
+          "notes": "720 g cizrny"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "180",
+          "unit": "g",
+          "notes": "180 g cibule"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Paprika sladká",
+          "quantity": "12",
+          "unit": "g",
+          "notes": "12 g sladké papriky"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "400",
+          "unit": "ml",
+          "notes": "400 ml vývaru"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml smetany 30 %"
+        },
+        {
+          "ingredient_name": "Mouka hladká",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g hladké mouky"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Bramborový guláš s hlívou",
+      "source_key": "kitchen:vegetarian-2026:04:v1",
+      "base_servings": "4",
+      "notes": "Postup: Restuj cibuli a hlívu 8 min, přidej papriku a ihned vývar, brambory a kmín. Dus 25 min; přidej fazole, česnek a majoránku, provař 5 min. Část brambor rozmačkej.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 50 % / 40–50 min; fazole a majoránku přidej na konci.\nMasová varianta: 350 g klobásy místo hlívy, orestuj na začátku.\nPříloha: volitelně chléb. Mražení: nevhodné kvůli bramborám. Čas: 45 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Brambory",
+          "quantity": "800",
+          "unit": "g",
+          "notes": "800 g brambor"
+        },
+        {
+          "ingredient_name": "Hlíva ústřičná",
+          "quantity": "350",
+          "unit": "g",
+          "notes": "350 g hlívy"
+        },
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "240",
+          "unit": "g",
+          "notes": "240 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "180",
+          "unit": "g",
+          "notes": "180 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "30",
+          "unit": "ml",
+          "notes": "30 ml oleje"
+        },
+        {
+          "ingredient_name": "Paprika sladká",
+          "quantity": "12",
+          "unit": "g",
+          "notes": "12 g sladké papriky"
+        },
+        {
+          "ingredient_name": "Kmín celý",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g kmínu"
+        },
+        {
+          "ingredient_name": "Majoránka sušená",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g majoránky"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "600",
+          "unit": "ml",
+          "notes": "600 ml vývaru"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Butter chickpeas",
+      "source_key": "kitchen:vegetarian-2026:05:v1",
+      "base_servings": "4",
+      "notes": "Postup: Na másle restuj cibuli, česnek, zázvor a koření. Přidej passatu, vař 15 min a případně rozmixuj. Přidej cizrnu, dus 10 min, vmíchej smetanu a prohřej.\nKonvektomat: Omáčka s cizrnou zakrytá, kombinace 145 °C / 40 % / 30 min; smetanu přidej nakonec.\nMasová varianta: 600 g kuřecích stehenních řízků místo cizrny, samostatně opéct a podusit v omáčce.\nPříloha: 280 g basmati. Mražení: nejlépe bez smetany. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "720",
+          "unit": "g",
+          "notes": "720 g cizrny"
+        },
+        {
+          "ingredient_name": "Passata (hmotnost)",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g passaty"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Máslo",
+          "quantity": "40",
+          "unit": "g",
+          "notes": "40 g másla"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml smetany"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "6",
+          "unit": "g",
+          "notes": "6 g garam masaly"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Paprika sladká",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g sladké papriky"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Kokosový dhal",
+      "source_key": "kitchen:vegetarian-2026:06:v1",
+      "base_servings": "4",
+      "notes": "Postup: Restuj cibuli, česnek, zázvor a koření. Přidej propláchnutou čočku, rajčata, kokosové mléko a vodu. Vař 25 min, občas promíchej. Dochuť citronem.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 50 % / 35–45 min; promíchat a kontrolovat hustotu.\nMasová varianta: Přidej 400 g samostatně uvařeného kuřecího masa, čočku lze snížit na 220 g.\nPříloha: 240 g basmati nebo chléb. Mražení: ano. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Čočka červená",
+          "quantity": "300",
+          "unit": "g",
+          "notes": "300 g červené čočky"
+        },
+        {
+          "ingredient_name": "Mléko kokosové",
+          "quantity": "400",
+          "unit": "ml",
+          "notes": "400 ml kokosového mléka"
+        },
+        {
+          "ingredient_name": "Rajčata konzervovaná",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g drcených rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Voda",
+          "quantity": "350",
+          "unit": "ml",
+          "notes": "350 ml vody"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Kurkuma mletá",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g kurkumy"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g garam masaly"
+        },
+        {
+          "ingredient_name": "Citronová šťáva",
+          "quantity": "20",
+          "unit": "ml",
+          "notes": "20 ml citronové šťávy"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Chana masala",
+      "source_key": "kitchen:vegetarian-2026:07:v1",
+      "base_servings": "4",
+      "notes": "Postup: Restuj cibuli, česnek, zázvor a koření. Přidej rajčata, vývar a cizrnu, dus 25 min; dochuť citronem.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 40 % / 35 min.\nMasová varianta: 450 g kuřecích stehenních řízků místo poloviny cizrny; podus v oddělené části omáčky.\nPříloha: 280 g rýže. Mražení: ano. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "720",
+          "unit": "g",
+          "notes": "720 g cizrny"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "180",
+          "unit": "g",
+          "notes": "180 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml vývaru"
+        },
+        {
+          "ingredient_name": "Koriandr mletý",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g mletého koriandru"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g garam masaly"
+        },
+        {
+          "ingredient_name": "Kurkuma mletá",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g kurkumy"
+        },
+        {
+          "ingredient_name": "Citronová šťáva",
+          "quantity": "20",
+          "unit": "ml",
+          "notes": "20 ml citronové šťávy"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Pasta e fagioli",
+      "source_key": "kitchen:vegetarian-2026:08:v1",
+      "base_servings": "4",
+      "notes": "Postup: Restuj zeleninu, přidej rajčata, fazole a vývar, vař 15 min. Část fazolí rozmačkej. Přidej těstoviny a vař podle obalu, míchej a dolij vývar podle potřeby.\nKonvektomat: Základ bez těstovin zakrytý, kombinace 150 °C / 40 % / 30 min; těstoviny nejlépe uvař v základu na sporáku těsně před výdejem.\nMasová varianta: Přidej 250 g orestované pancetty nebo 350 g klobásy.\nPříloha: žádná. Mražení: základ bez těstovin. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "480",
+          "unit": "g",
+          "notes": "480 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Těstoviny polévkové",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g drobných těstovin"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "120",
+          "unit": "g",
+          "notes": "120 g cibule"
+        },
+        {
+          "ingredient_name": "Mrkev",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g mrkve"
+        },
+        {
+          "ingredient_name": "Celer řapíkatý",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g řapíkatého celeru"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "10",
+          "unit": "g",
+          "notes": "10 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "850",
+          "unit": "ml",
+          "notes": "850 ml vývaru"
+        },
+        {
+          "ingredient_name": "Rozmarýn sušený",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g rozmarýnu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Houbové rizoto",
+      "source_key": "kitchen:vegetarian-2026:09:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj houby, přidej cibuli a rýži, krátce restuj. Postupně přilévej horký vývar a míchej 18–22 min. Na závěr přidej hrášek, máslo a sýr.\nKonvektomat: Orestovaný základ s rýží a přibližně 750 ml horkého vývaru do zakryté GN, kombinace 150 °C / 50 % / 25–30 min; promíchej, případně dolij, dokonči máslem a sýrem. Výsledek se liší od klasického míchaného rizota.\nMasová varianta: Přidej 350 g opečeného kuřecího masa.\nPříloha: žádná. Mražení: nedoporučeno. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Rýže arborio",
+          "quantity": "320",
+          "unit": "g",
+          "notes": "320 g arborio rýže"
+        },
+        {
+          "ingredient_name": "Žampiony",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g žampionů"
+        },
+        {
+          "ingredient_name": "Hrášek mražený",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g hrášku"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "120",
+          "unit": "g",
+          "notes": "120 g cibule"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "30",
+          "unit": "ml",
+          "notes": "30 ml oleje"
+        },
+        {
+          "ingredient_name": "Máslo",
+          "quantity": "30",
+          "unit": "g",
+          "notes": "30 g másla"
+        },
+        {
+          "ingredient_name": "Tvrdý sýr s mikrobiálním syřidlem",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g tvrdého vegetariánského sýra"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "950",
+          "unit": "ml",
+          "notes": "950 ml horkého vývaru (orientačně)"
+        },
+        {
+          "ingredient_name": "Tymián sušený",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g tymiánu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Gnocchi s rajčaty a špenátem",
+      "source_key": "kitchen:vegetarian-2026:10:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj česnek, přidej rajčata, vývar, fazole a špenát. Provař 10 min, přidej smetanu a gnocchi, vař dle obalu do změknutí. Vmíchej sýr.\nKonvektomat: Omáčka bez gnocchi zakrytá, kombinace 145 °C / 40 % / 25 min; gnocchi přidej těsně před dokončením a kontroluj dle výrobku, případně dokonči na sporáku.\nMasová varianta: 350 g opečeného kuřecího masa místo fazolí.\nPříloha: žádná. Mražení: pouze omáčka. Čas: 25 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Gnocchi",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g gnocchi"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g rajčat"
+        },
+        {
+          "ingredient_name": "Špenát listový čerstvý",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g listového špenátu"
+        },
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "240",
+          "unit": "g",
+          "notes": "240 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml smetany"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml vývaru"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "10",
+          "unit": "g",
+          "notes": "10 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "20",
+          "unit": "ml",
+          "notes": "20 ml oleje"
+        },
+        {
+          "ingredient_name": "Tvrdý sýr s mikrobiálním syřidlem",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g vegetariánského tvrdého sýra"
+        },
+        {
+          "ingredient_name": "Bazalka sušená",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g bazalky"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Aloo gobi s cizrnou",
+      "source_key": "kitchen:vegetarian-2026:11:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, česnek, zázvor a koření. Přidej brambory na kostky, rajčata a vodu. Dus 10–15 min, přidej květák a cizrnu, dus dalších 15–20 min do změknutí.\nKonvektomat: Brambory se základem zakryté, kombinace 150 °C / 50 % / 25 min; přidej květák a cizrnu, pokračuj 20–25 min.\nMasová varianta: 450 g kuřecích stehenních řízků místo cizrny a části brambor; orestuj zvlášť a přidej na začátku dušení.\nPříloha: žádná, případně naan. Mražení: spíše ne. Čas: 45 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Brambory",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g brambor"
+        },
+        {
+          "ingredient_name": "Květák",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g květáku"
+        },
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g cizrny"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Voda",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml vody"
+        },
+        {
+          "ingredient_name": "Kurkuma mletá",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g kurkumy"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g garam masaly"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Palak paneer",
+      "source_key": "kitchen:vegetarian-2026:12:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, česnek, zázvor a koření. Přidej špenát, dus 15 min, částečně rozmixuj. Přidej smetanu a paneer na kostky, prohřej 5 min.\nKonvektomat: Špenát se základem v zakryté GN, kombinace 145 °C / 50 % / 25–35 min dle výchozí teploty; rozmixuj, přidej smetanu a paneer a prohřej.\nMasová varianta: 600 g kuřecích stehenních řízků místo paneeru; podus v omáčce do bezpečné teploty.\nPříloha: 280 g basmati. Mražení: samotný špenátový základ. Čas: 30 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Špenát listový mražený",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g mraženého listového špenátu"
+        },
+        {
+          "ingredient_name": "Paneer",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g paneeru"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml smetany"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g garam masaly"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        },
+        {
+          "ingredient_name": "Voda",
+          "quantity": "100",
+          "unit": "ml",
+          "notes": "100 ml vody dle potřeby"
+        }
+      ]
+    },
+    {
+      "name": "Rajma masala",
+      "source_key": "kitchen:vegetarian-2026:13:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, česnek, zázvor a koření. Přidej rajčata, fazole a vodu. Dus 25–30 min, část fazolí rozmačkej.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 40 % / 35–45 min.\nMasová varianta: 400 g mletého hovězího místo 200 g fazolí; orestuj zvlášť a podus v omáčce.\nPříloha: 280 g rýže. Mražení: ano. Čas: 40 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Fazole červené konzervované",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g červených fazolí"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "200",
+          "unit": "g",
+          "notes": "200 g cibule"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "30",
+          "unit": "ml",
+          "notes": "30 ml oleje"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Voda",
+          "quantity": "150",
+          "unit": "ml",
+          "notes": "150 ml vody"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Koriandr mletý",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g koriandru"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g garam masaly"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Zeleninová korma",
+      "source_key": "kitchen:vegetarian-2026:14:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, česnek, zázvor a koření. Přidej kokosové mléko, mrkev a květák, dus 15 min. Přidej hrášek a cizrnu, dus 5–10 min, zjemni smetanou.\nKonvektomat: Zakrytá GN, kombinace 145 °C / 50 % / 30–40 min; hrášek a smetanu přidej v závěru.\nMasová varianta: 500 g kuřecích stehenních řízků místo cizrny a části zeleniny; orestuj a podus v omáčce.\nPříloha: 280 g basmati. Mražení: možné, nejlépe bez smetany. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Květák",
+          "quantity": "350",
+          "unit": "g",
+          "notes": "350 g květáku"
+        },
+        {
+          "ingredient_name": "Mrkev",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g mrkve"
+        },
+        {
+          "ingredient_name": "Hrášek mražený",
+          "quantity": "200",
+          "unit": "g",
+          "notes": "200 g hrášku"
+        },
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g cizrny"
+        },
+        {
+          "ingredient_name": "Mléko kokosové",
+          "quantity": "400",
+          "unit": "ml",
+          "notes": "400 ml kokosového mléka"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "100",
+          "unit": "ml",
+          "notes": "100 ml smetany"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Zázvor",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g zázvoru"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Kurkuma mletá",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g kurkumy"
+        },
+        {
+          "ingredient_name": "Garam masala",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g garam masaly"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "4",
+          "unit": "g",
+          "notes": "4 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Zeleninové pulao",
+      "source_key": "kitchen:vegetarian-2026:15:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, koření a propláchnutou rýži. Přidej zeleninu, cizrnu a vývar, přiveď k varu, zakryj a vař na mírném ohni 15–20 min. Nech 10 min dojít.\nKonvektomat: Orestovaný základ a rýže s horkým vývarem do zakryté GN; pára 100 °C / 100 % / 25–35 min, nechat 10 min dojít. Množství tekutiny dolaď podle rýže a vody ze zeleniny.\nMasová varianta: 450 g kuřecích stehenních řízků místo cizrny, předem orestuj a přidej před vařením rýže; ověř teplotu jádra masa.\nPříloha: žádná. Mražení: možné po rychlém zchlazení, preferuj čerstvé. Čas: 35 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Rýže basmati",
+          "quantity": "300",
+          "unit": "g",
+          "notes": "300 g basmati"
+        },
+        {
+          "ingredient_name": "Zeleninová směs mražená",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g mražené zeleninové směsi"
+        },
+        {
+          "ingredient_name": "Cizrna konzervovaná",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g cizrny"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "550",
+          "unit": "ml",
+          "notes": "550 ml vývaru"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Máslo",
+          "quantity": "30",
+          "unit": "g",
+          "notes": "30 g másla"
+        },
+        {
+          "ingredient_name": "Kurkuma mletá",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g kurkumy"
+        },
+        {
+          "ingredient_name": "Kmín římský mletý",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g římského kmínu"
+        },
+        {
+          "ingredient_name": "Kardamom mletý",
+          "quantity": "1",
+          "unit": "g",
+          "notes": "1 g kardamomu"
+        },
+        {
+          "ingredient_name": "Skořice mletá",
+          "quantity": "1",
+          "unit": "g",
+          "notes": "1 g skořice"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Krémové těstoviny s houbami",
+      "source_key": "kitchen:vegetarian-2026:16:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli a houby, přidej česnek, těstoviny, vývar a smetanu. Vař za míchání dle obalu, dolévej tekutinu dle potřeby. Přidej hrášek posledních 5 min, dokonči sýrem.\nKonvektomat: Houby lze opéct na mělké GN horkým vzduchem 190 °C / 10–15 min, bez přidané páry. Těstoviny doporučuji dokončit v hrnci, kde lze lépe řídit hustotu.\nMasová varianta: 400 g kuřecího masa nebo 200 g slaniny, orestuj zvlášť a přidej před dokončením.\nPříloha: žádná. Mražení: pouze houbový základ. Čas: 30 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Těstoviny fusilli",
+          "quantity": "350",
+          "unit": "g",
+          "notes": "350 g fusilli"
+        },
+        {
+          "ingredient_name": "Žampiony",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g žampionů"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml smetany"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "600",
+          "unit": "ml",
+          "notes": "600–750 ml vývaru"
+        },
+        {
+          "ingredient_name": "Hrášek mražený",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g hrášku"
+        },
+        {
+          "ingredient_name": "Tvrdý sýr s mikrobiálním syřidlem",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g vegetariánského tvrdého sýra"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "120",
+          "unit": "g",
+          "notes": "120 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "10",
+          "unit": "g",
+          "notes": "10 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Tymián sušený",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g tymiánu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Těstoviny alla Norma s fazolemi",
+      "source_key": "kitchen:vegetarian-2026:17:v1",
+      "base_servings": "4",
+      "notes": "Postup: Lilek na kostky opeč na oleji dozlatova. Přidej česnek, rajčata a fazole, dus 20 min. Smíchej s uvařenými těstovinami, bazalkou a sýrem.\nKonvektomat: Lilek promíchaný s olejem v jedné vrstvě, horký vzduch 195 °C / 15–22 min; omáčku s lilkem lze poté dusit zakrytou při kombinaci 150 °C / 40 % / 25 min.\nMasová varianta: 400 g mletého hovězího nebo italské klobásy místo fazolí, orestuj a provař v omáčce.\nPříloha: žádná. Mražení: samotná omáčka. Čas: 40 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Těstoviny",
+          "quantity": "350",
+          "unit": "g",
+          "notes": "350 g těstovin"
+        },
+        {
+          "ingredient_name": "Lilek",
+          "quantity": "500",
+          "unit": "g",
+          "notes": "500 g lilku"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g rajčat"
+        },
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Ricotta s mikrobiálním syřidlem",
+          "quantity": "100",
+          "unit": "g",
+          "notes": "100 g ricotty nebo vegetariánského tvrdého sýra"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej olivový",
+          "quantity": "40",
+          "unit": "ml",
+          "notes": "40 ml olivového oleje"
+        },
+        {
+          "ingredient_name": "Bazalka sušená",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g bazalky"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Toskánské bílé fazole se špenátem",
+      "source_key": "kitchen:vegetarian-2026:18:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, česnek a nakrájená sušená rajčata. Přidej fazole, vývar a smetanu, vař 15 min. Vmíchej špenát, provař 5 min a část fazolí rozmačkej.\nKonvektomat: Fazole se základem a vývarem zakryté, kombinace 145 °C / 40 % / 25–30 min; smetanu a špenát přidej na konci a prohřej.\nMasová varianta: 500 g kuřecích stehenních řízků nebo 350 g klobásy místo části fazolí; orestuj a podus ve zvláštní nádobě.\nPříloha: volitelně chléb nebo rýže. Mražení: nejlépe bez smetany. Čas: 30 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "650",
+          "unit": "g",
+          "notes": "650 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Špenát listový čerstvý",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g listového špenátu"
+        },
+        {
+          "ingredient_name": "Smetana ke šlehání",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml smetany"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "200",
+          "unit": "ml",
+          "notes": "200 ml vývaru"
+        },
+        {
+          "ingredient_name": "Rajčata sušená",
+          "quantity": "80",
+          "unit": "g",
+          "notes": "80 g sušených rajčat"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "120",
+          "unit": "g",
+          "notes": "120 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "20",
+          "unit": "ml",
+          "notes": "20 ml oleje"
+        },
+        {
+          "ingredient_name": "Oregano sušené",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g oregana"
+        },
+        {
+          "ingredient_name": "Tymián sušený",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g tymiánu"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Orzo s rajčaty a mozzarellou",
+      "source_key": "kitchen:vegetarian-2026:19:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli a česnek, přidej orzo a krátce restuj. Zalij rajčaty a vývarem, přidej fazole, vař 12–15 min dle obalu za míchání. Vmíchej natrhanou mozzarellu a bazalku.\nKonvektomat: Orestovaný základ s orzo, rajčaty a horkým vývarem do zakryté GN, kombinace 145 °C / 50 % / 20–25 min; v polovině promíchej, kontroluj tekutinu, nakonec vmíchej mozzarellu. Sporák je spolehlivější pro malé dávky.\nMasová varianta: 400 g kuřecího nebo mletého hovězího místo fazolí, samostatně orestuj a důkladně provař.\nPříloha: žádná. Mražení: pouze základ bez orzo a sýra. Čas: 25 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Těstoviny orzo",
+          "quantity": "300",
+          "unit": "g",
+          "notes": "300 g orzo"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g rajčat"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "500",
+          "unit": "ml",
+          "notes": "500–650 ml vývaru"
+        },
+        {
+          "ingredient_name": "Mozzarella",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g mozzarelly"
+        },
+        {
+          "ingredient_name": "Fazole bílé konzervované",
+          "quantity": "250",
+          "unit": "g",
+          "notes": "250 g bílých fazolí"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "120",
+          "unit": "g",
+          "notes": "120 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "10",
+          "unit": "g",
+          "notes": "10 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Bazalka sušená",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g bazalky"
+        },
+        {
+          "ingredient_name": "Oregano sušené",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g oregana"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "3",
+          "unit": "g",
+          "notes": "3 g soli"
+        }
+      ]
+    },
+    {
+      "name": "Italské bramborové ragú s čočkou",
+      "source_key": "kitchen:vegetarian-2026:20:v1",
+      "base_servings": "4",
+      "notes": "Postup: Orestuj cibuli, mrkev, celer a česnek. Přidej propláchnutou čočku, vývar a bylinky, vař 15–20 min. Přidej brambory, vař do téměř úplného změknutí čočky, teprve poté rajčata (kyselost může zpomalit měknutí). Provař 10 min, vyjmi bobkový list.\nKonvektomat: Zakrytá GN, kombinace 150 °C / 50 % / 25–30 min čočka se základem a vývarem, poté přidej brambory a pokračuj 25–35 min do změknutí; rajčata nakonec na dalších 10 min. Kontroluj tekutinu.\nMasová varianta: 350 g klobásy nebo 200 g pancetty, orestuj zvlášť a přidej do základu. Alternativně 500 g vepřové plece, kterou předem podus do téměř měkkého stavu.\nPříloha: žádná. Mražení: spíše ne kvůli bramborám. Čas: 50–65 min na sporáku.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+      "lines": [
+        {
+          "ingredient_name": "Brambory",
+          "quantity": "600",
+          "unit": "g",
+          "notes": "600 g brambor"
+        },
+        {
+          "ingredient_name": "Čočka",
+          "quantity": "200",
+          "unit": "g",
+          "notes": "200 g zelené nebo hnědé čočky"
+        },
+        {
+          "ingredient_name": "Rajčata čerstvá",
+          "quantity": "400",
+          "unit": "g",
+          "notes": "400 g rajčat"
+        },
+        {
+          "ingredient_name": "Mrkev",
+          "quantity": "200",
+          "unit": "g",
+          "notes": "200 g mrkve"
+        },
+        {
+          "ingredient_name": "Celer řapíkatý",
+          "quantity": "100",
+          "unit": "g",
+          "notes": "100 g řapíkatého celeru"
+        },
+        {
+          "ingredient_name": "Cibule",
+          "quantity": "150",
+          "unit": "g",
+          "notes": "150 g cibule"
+        },
+        {
+          "ingredient_name": "Česnek",
+          "quantity": "15",
+          "unit": "g",
+          "notes": "15 g česneku"
+        },
+        {
+          "ingredient_name": "Olej slunečnicový",
+          "quantity": "25",
+          "unit": "ml",
+          "notes": "25 ml oleje"
+        },
+        {
+          "ingredient_name": "Vývar zeleninový",
+          "quantity": "850",
+          "unit": "ml",
+          "notes": "850 ml vývaru"
+        },
+        {
+          "ingredient_name": "Rozmarýn sušený",
+          "quantity": "2",
+          "unit": "g",
+          "notes": "2 g rozmarýnu"
+        },
+        {
+          "ingredient_name": "Bobkový list",
+          "quantity": "1",
+          "unit": "ks",
+          "notes": "1 bobkový list"
+        },
+        {
+          "ingredient_name": "Sůl",
+          "quantity": "5",
+          "unit": "g",
+          "notes": "5 g soli"
+        }
+      ]
+    }
+  ]
+}
