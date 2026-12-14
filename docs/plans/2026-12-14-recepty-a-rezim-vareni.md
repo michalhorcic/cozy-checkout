@@ -207,3 +207,11 @@ Plný offline režim, současná spolupráce více kuchařů a hlasové ovládá
 První běh CI pro PR #214 dokončil 1 668 z 1 673 testů úspěšně. Všech pět selhání mělo jednu příčinu: ochrana dokončené session používala `finished_at and ...`, přestože `finished_at` je `nil` nebo `DateTime`, nikoli boolean. Oprava testuje výslovně `not is_nil(finished_at)`. Chování zámků, převzetí a povolených poznámek zůstává stejné.
 
 Pád byl reprodukován lokálně. Přidán test aktivní i dokončené session, povolené poznámky a převzetí a odmítnutí dalšího vaření. Po opravě lokálně prošlo všech 28 testů v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs` na PostgreSQL 17 bez placeného API. Ostatní části celé sady a navazující browser testy tím nejsou označeny za znovu ověřené. Provozní přejímka uvedená výše zůstává otevřená.
+
+### Následné rozšíření: veřejné webové zdroje a lokální HTTP
+
+Na výslovný požadavek uživatele bylo původně odložené čtení webových odkazů doplněno samostatným PR. Webový podklad se stahuje v Oban úloze s kontrolou DNS/IP, připnutím spojení, kontrolovanými přesměrováními a limity času i velikosti. Ukládá se oddělený textový snapshot zdroje pro kontrolu AI návrhu; normy se nepřepisují. Podrobnosti viz `docs/features/COOKING.md`.
+
+Reprodukována také klientská chyba na lokální HTTP síti: společné parametry LiveView vyžadovaly `crypto.randomUUID`, které bez bezpečného kontextu není dostupné. Výjimka zabránila připojení všech LiveView, včetně inline změn rezervací, a ponechala počáteční modrou lištu. Opraven fallback ID i stavové události indikátoru. Skutečný prohlížečový test ověřuje připojení bez tohoto API a trvalé uložení inline počtů i při blokovaném úložišti. HTTPS není podmínkou běžného provozu; volitelný Wake Lock se nabízí pouze při podpoře prohlížeče.
+
+Ověření tohoto rozšíření: 45 cílených backendových testů, 5 klientských testů a prohlížečový test v Chromium prošly lokálně. Do CI jsou přidány klientské i prohlížečové regrese; celý CI běh a WebKit varianta tohoto nového testu zůstávají k ověření uživateli. Bez placených volání a bez nové migrace.

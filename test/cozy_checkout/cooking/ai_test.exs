@@ -128,4 +128,73 @@ defmodule CozyCheckout.Cooking.AITest do
     Application.put_env(:cozy_checkout, :recipe_ai, Keyword.put(cfg, :daily_runs, 1))
     assert {:error, :limit} = AI.enqueue(r, nil, "missing", "c")
   end
+
+  test "web reading happens in the worker and stores a separate source snapshot before AI" do
+    recipe = recipe_fixture()
+    previous_web = Application.get_env(:cozy_checkout, :recipe_web_sources)
+
+    Application.put_env(:cozy_checkout, :recipe_web_sources,
+      resolver: fn _ -> {:ok, [{93, 184, 216, 34}]} end,
+      req_options: [plug: {Req.Test, __MODULE__}]
+    )
+
+    on_exit(fn ->
+      if previous_web,
+        do: Application.put_env(:cozy_checkout, :recipe_web_sources, previous_web),
+        else: Application.delete_env(:cozy_checkout, :recipe_web_sources)
+    end)
+
+    Req.Test.stub(__MODULE__, fn _ -> flunk("enqueue must not perform HTTP in LiveView") end)
+
+    {:ok, run} =
+      AI.enqueue(
+        recipe,
+        nil,
+        "organize",
+        "Použij webový podklad.",
+        nil,
+        "https://recipe.example/dish"
+      )
+
+    assert run.status == "queued"
+    Phoenix.PubSub.subscribe(CozyCheckout.PubSub, "recipe-ai:#{recipe.id}")
+
+    Req.Test.stub(__MODULE__, fn conn ->
+      if conn.request_path == "/v1/responses" do
+        {:ok, body, conn} = Plug.Conn.read_body(conn)
+        input = body |> Jason.decode!() |> Map.fetch!("input") |> Jason.decode!()
+        assert input["web_source"]["text"] =~ "Orestujte zeleninu"
+        assert hd(input["lines"])["quantity"] == "2"
+        Req.Test.json(conn, output(doc()))
+      else
+        conn
+        |> Plug.Conn.put_resp_content_type("text/html")
+        |> Plug.Conn.send_resp(
+          200,
+          "<article><p>Orestujte zeleninu, zalijte vývarem a vařte doměkka. Nakonec dochuťte podle chuti.</p></article>"
+        )
+      end
+    end)
+
+    assert :ok = perform_job(AIWorker, %{id: run.id})
+    saved = Repo.get!(AIRun, run.id)
+    assert saved.status == "ready"
+    assert saved.input["web_source"]["url"] == "https://recipe.example/dish"
+    assert saved.metadata["web_source"]["sha256"]
+    assert saved.metadata["prompt_version"] == 2
+    assert Recipes.get_recipe!(recipe.id).notes == recipe.notes
+    assert Recipes.procedures(Recipes.get_recipe!(recipe.id)).methods == []
+    assert_receive {:recipe_ai_changed, _}
+  end
+
+  test "a blocked web source fails without calling the paid API" do
+    recipe = recipe_fixture()
+    Req.Test.stub(__MODULE__, fn _ -> flunk("internal URLs must never reach HTTP or AI") end)
+    {:ok, run} = AI.enqueue(recipe, nil, "organize", "", nil, "http://127.0.0.1/recipe")
+    assert :ok = perform_job(AIWorker, %{id: run.id})
+    saved = Repo.get!(AIRun, run.id)
+    assert saved.status == "failed"
+    assert saved.error =~ "veřejný"
+    assert Recipes.get_recipe!(recipe.id).notes == recipe.notes
+  end
 end

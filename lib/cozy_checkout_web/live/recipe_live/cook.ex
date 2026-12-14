@@ -7,7 +7,6 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
 
   @impl true
   def mount(params, _, socket) do
-    if connected?(socket), do: Process.send_after(self(), :clock, 5000)
     device = if connected?(socket), do: get_connect_params(socket)["cooking_device"], else: nil
 
     socket =
@@ -27,7 +26,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
     case params do
       %{"session_id" => id} ->
         if connected?(socket), do: Phoenix.PubSub.subscribe(CozyCheckout.PubSub, "cooking:#{id}")
-        {:ok, load(socket, Cooking.get!(id))}
+        session = Cooking.get!(id)
+
+        if connected?(socket) and is_nil(session.finished_at),
+          do: Process.send_after(self(), :clock, 5000)
+
+        {:ok, load(socket, session)}
 
       %{"item_id" => id} ->
         case Consumption.for_booking_item(id) do
@@ -233,8 +237,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   def handle_event("waiting", _, socket), do: {:noreply, assign(socket, :waiting, true)}
   @impl true
   def handle_info(:clock, socket) do
-    Process.send_after(self(), :clock, 5000)
-    {:noreply, if(socket.assigns.session, do: load(socket, socket.assigns.session), else: socket)}
+    if socket.assigns.session && is_nil(socket.assigns.session.finished_at) do
+      Process.send_after(self(), :clock, 5000)
+      {:noreply, load(socket, socket.assigns.session)}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_info({:cooking_changed, id}, socket), do: {:noreply, load(socket, Cooking.get!(id))}

@@ -1,14 +1,37 @@
-export function cookingDevice() {
-  try {
-    let id = sessionStorage.getItem("cooking-device")
-    if (!id) { id = crypto.randomUUID(); sessionStorage.setItem("cooking-device", id) }
-    return id
-  } catch (_) { return crypto.randomUUID() }
+// This identifies a browser tab, not a person; admin PIN remains the authority.
+// Connect params must work over HTTP and when browser storage is unavailable.
+export function createCookingDevice(environment = globalThis) {
+  let cached
+  return () => {
+    if (cached) return cached
+    try { cached = environment.sessionStorage?.getItem("cooking-device") } catch (_) { /* private browsing */ }
+    if (cached) return cached
+    try { cached = environment.crypto?.randomUUID?.() } catch (_) { /* use older Web Crypto API */ }
+    if (!cached) {
+      const bytes = new Uint8Array(16)
+      try {
+        if (!environment.crypto?.getRandomValues) throw new Error("unsupported")
+        environment.crypto.getRandomValues(bytes)
+      } catch (_) {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
+      }
+      bytes[6] = (bytes[6] & 15) | 64
+      bytes[8] = (bytes[8] & 63) | 128
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
+      cached = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+    }
+    try { environment.sessionStorage?.setItem("cooking-device", cached) } catch (_) { /* retain in memory */ }
+    return cached
+  }
 }
+
+export const cookingDevice = createCookingDevice()
 
 export const CookingWorkspace = {
   mounted() {
     this.sound = false
+    const wakeButton = this.el.querySelector("[data-cooking-wake]")
+    if (wakeButton) wakeButton.hidden = !globalThis.navigator?.wakeLock
     this.syncOffset = () => {
       const target = this.el.querySelector('input[name="cooking[target]"]')
       const offset = this.el.querySelector('input[name="cooking[target_offset]"]')
@@ -56,7 +79,11 @@ export const CookingWorkspace = {
     this.interval = setInterval(this.tick, 500)
     this.tick()
   },
-  updated() { this.syncOffset(); this.tick() },
+  updated() {
+    const wakeButton = this.el.querySelector("[data-cooking-wake]")
+    if (wakeButton) wakeButton.hidden = !globalThis.navigator?.wakeLock
+    this.syncOffset(); this.tick()
+  },
   beep() {
     if (!this.audio) return
     const oscillator = this.audio.createOscillator()
