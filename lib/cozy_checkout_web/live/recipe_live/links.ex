@@ -57,4 +57,28 @@ defmodule CozyCheckoutWeb.RecipeLive.Links do
        )}
     end
   end
+
+  @impl true
+  def handle_event("add_side", %{"id" => id}, socket) do
+    item = socket.assigns.item
+
+    valid =
+      socket.assigns.result &&
+        Enum.any?(socket.assigns.result.recipes, &(&1.recommended_side_id == id))
+
+    if valid do
+      extras = Enum.uniq(Links.supplement_ids(item) ++ [id])
+
+      case Links.save("booking", item.id, item.recipe_id, extras, Links.version(item)) do
+        {:ok, item} ->
+          {:ok, result} = Consumption.for_booking_item(item.id)
+          {:noreply, assign(socket, item: item, result: result)}
+
+        _ ->
+          {:noreply, put_flash(socket, :error, "Menu se změnilo. Otevřete jej znovu.")}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
 end

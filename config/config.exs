@@ -85,6 +85,7 @@ config :cozy_checkout, Oban,
     billing: 2,
     incoming_extraction: 2,
     kitchen_prices: 1,
+    recipe_ai: 1,
     economics_sync: 1,
     product_images: 1,
     adventure: 1

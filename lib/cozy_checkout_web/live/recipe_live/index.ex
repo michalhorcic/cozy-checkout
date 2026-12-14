@@ -10,6 +10,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Index do
       {:ok,
        socket
        |> assign(:search, "")
+       |> assign(:procedure_filter, "")
        |> assign(:quick_ingredient_open, false)}
 
   @impl true
@@ -33,7 +34,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Index do
         )
       )
 
-    all = Recipes.list_recipes(socket.assigns.search)
+    all = filtered_recipes(socket.assigns.search, socket.assigns.procedure_filter)
 
     {:noreply,
      socket
@@ -48,12 +49,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Index do
   end
 
   @impl true
-  def handle_event("search", %{"search" => search}, socket) do
-    recipes = Recipes.list_recipes(search)
+  def handle_event("search", %{"search" => search} = params, socket) do
+    filter = params["procedure_filter"] || socket.assigns.procedure_filter
+    recipes = filtered_recipes(search, filter)
 
     {:noreply,
      socket
      |> assign(:search, search)
+     |> assign(:procedure_filter, filter)
      |> assign(:result_count, length(recipes))
      |> stream(:recipes, recipes, reset: true)}
   end
@@ -231,6 +234,11 @@ defmodule CozyCheckoutWeb.RecipeLive.Index do
       {:error, cs} ->
         {:noreply, assign(socket, :quick_ingredient_form, to_form(cs))}
     end
+  end
+
+  defp filtered_recipes(search, filter) do
+    Recipes.list_recipes(search)
+    |> Enum.filter(&(filter == "" or &1.procedure_status == filter))
   end
 
   defp line_params(socket) do

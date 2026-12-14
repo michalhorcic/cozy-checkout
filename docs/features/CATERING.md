@@ -465,3 +465,7 @@ souhlas se z nich nepřebírá. Nové služby ani secrets nejsou potřeba.
 Před návratem ke staré aplikaci zastavte nové převody; stará opravná cesta jejich
 snapshot nepřenáší. Down migrace odstraňuje pravidla i snapshoty, proto ji
 s převodovými daty provádějte pouze po záloze.
+
+## Pracovní režim receptů
+
+Strukturované postupy, vaření podání, obnovení session, časovače a volitelné AI návrhy popisuje [Recepty a režim vaření](COOKING.md). Nákupní normy a ruční odepisování mrazáku zůstávají samostatné.

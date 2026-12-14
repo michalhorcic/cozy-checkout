@@ -52,3 +52,5 @@ jako [HTML web s menu a vyhledáváním](docs/development/DOCUMENTATION_WEB.md).
   [testů](config/test.exs) a [runtime / prostředí nasazení](config/runtime.exs)
 - [CI aplikace](.github/workflows/tests.yml) a [CI dokumentace](.github/workflows/documentation.yml)
 - [Instrukce pro agenty](AGENTS.md)
+
+Receptové postupy, pracovní vaření, plánování podání a konfigurace AI: [docs/features/COOKING.md](docs/features/COOKING.md).

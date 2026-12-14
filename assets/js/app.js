@@ -19,6 +19,7 @@
 
 // Include phoenix_html to handle method=PUT/DELETE in forms and buttons.
 import "phoenix_html"
+import {CookingWorkspace, ProcedureOrder, cookingDevice} from "./hooks/cooking_workspace"
 // Establish Phoenix Socket and LiveView configuration.
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
@@ -69,6 +70,8 @@ function liveViewStorage(name) {
 
 // Custom hooks
 const Hooks = {
+  CookingWorkspace,
+  ProcedureOrder,
   ProductIllustration,
   ScrollLock,
   BillingActions,
@@ -277,7 +280,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
   localStorage: liveViewStorage("localStorage"),
   sessionStorage: liveViewStorage("sessionStorage"),
   longPollFallbackMs: 2500,
-  params: () => ({_csrf_token: csrfToken, mail_editor: mailDraftConnectParams()}),
+  params: () => ({cooking_device: cookingDevice(), _csrf_token: csrfToken, mail_editor: mailDraftConnectParams()}),
   hooks: {...colocatedHooks, ...Hooks},
   dom: {
     onPatchStart: () => initScrollLock().beforePatch(),

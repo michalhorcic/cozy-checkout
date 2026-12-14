@@ -49,6 +49,52 @@ defmodule CozyCheckout.Recipes.Consumption do
     }
   end
 
+  @doc "A source range is advisory; it never replaces the catalogue quantity."
+  def source_range_max(line) do
+    case Regex.named_captures(
+           ~r/^(?<minimum>[0-9]+(?:[.,][0-9]+)?)[–-](?<maximum>[0-9]+(?:[.,][0-9]+)?)\s*(?<unit>kg|g|ml|l|ks)\b/u,
+           line.notes || ""
+         ) do
+      %{"minimum" => low, "maximum" => high, "unit" => unit} when unit == line.unit ->
+        low = Decimal.new(String.replace(low, ",", "."))
+        high = Decimal.new(String.replace(high, ",", "."))
+
+        if Decimal.equal?(low, line.quantity) and Decimal.compare(high, low) != :lt do
+          {:ok, amount} = Recipes.to_base(high, unit, line.ingredient.base_unit)
+          amount
+        end
+
+      _ ->
+        nil
+    end
+  end
+
+  @doc "Unrounded quantities keyed by recipe line, preserving repeated ingredients."
+  def by_line(recipe, adults, children, factor) do
+    # Reuse the public calculator's validation, including child-factor bounds.
+    result = calculate([recipe], adults, children, factor)
+
+    Map.new(recipe.lines, fn line ->
+      {:ok, quantity} = Recipes.to_base(line.quantity, line.unit, line.ingredient.base_unit)
+
+      {line.id,
+       %{
+         quantity:
+           quantity |> Decimal.mult(result.effective) |> Decimal.div(recipe.base_servings),
+         range_max:
+           if(source_range_max(line),
+             do:
+               source_range_max(line)
+               |> Decimal.mult(result.effective)
+               |> Decimal.div(recipe.base_servings)
+           ),
+         unit: line.ingredient.base_unit,
+         name: line.ingredient.name,
+         notes: line.notes
+       }}
+    end)
+  end
+
   def for_booking_item(id) do
     item = Links.load!("booking", id)
     booking = item.booking_menu.booking

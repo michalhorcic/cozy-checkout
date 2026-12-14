@@ -16,7 +16,6 @@
         }
         back={if @recipe, do: @editor_back}
         back_label="Zpět na recept"
-        subtitle="Všechny receptury na jednom místě. Najděte jídlo, upravte suroviny a přepočítejte množství pro svou skupinu."
       >
         <:actions>
           <.link
@@ -55,7 +54,20 @@
               aria-label="Hledat recept"
               class="w-full rounded-lg border border-secondary-200 bg-white py-3 pl-12 pr-4 text-sm outline-none transition focus:border-tertiary-400 focus:ring-4 focus:ring-tertiary-50"
             />
-          </div><span id="recipe-count" class="text-sm text-primary-400">{@result_count} receptů</span>
+          </div>
+          <.input
+            type="select"
+            name="procedure_filter"
+            value={@procedure_filter}
+            options={[
+              {"Všechny postupy", ""},
+              {"Bez postupu", "missing"},
+              {"Návrh postupu", "draft"},
+              {"Zkontrolováno", "reviewed"},
+              {"Vyzkoušeno", "tried"}
+            ]}
+          />
+          <span id="recipe-count" class="text-sm text-primary-400">{@result_count} receptů</span>
         </.form>
         <div
           id="recipe-cards"
@@ -94,6 +106,12 @@
                     class="transition hover:text-tertiary-700"
                   >{recipe.name}</.link>
                 </h2>
+                <span class="text-xs text-primary-400">{case recipe.procedure_status do
+                  "tried" -> "Vyzkoušeno"
+                  "reviewed" -> "Zkontrolováno"
+                  "draft" -> "Návrh"
+                  _ -> "Bez postupu"
+                end}</span>
               </div>
               <div class="flex shrink-0 items-center gap-4">
                 <.link
@@ -147,6 +165,10 @@
           </article>
         </div>
       </div>
+      <nav :if={@recipe && @recipe.id} class="mb-4 flex gap-3">
+        <span class="font-semibold">Suroviny</span>
+        <.link navigate={~p"/admin/recipes/#{@recipe.id}/procedure"} class="underline">Postup a další informace</.link>
+      </nav>
       <.form
         :if={@recipe}
         for={@form}

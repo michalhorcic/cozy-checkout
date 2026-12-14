@@ -10,6 +10,13 @@ defmodule CozyCheckout.Recipes.Recipe do
     field :source_reference, :string
     field :notes, :string
     field :source_key, :string
+    field :procedure_status, :string, virtual: true, default: "missing"
+    field :procedure_active, :integer, virtual: true
+    field :procedure_wait, :integer, virtual: true
+    field :cooking_notes, :map, default: %{}
+    belongs_to :variant_of, __MODULE__
+    belongs_to :recommended_side, __MODULE__
+    has_many :methods, CozyCheckout.Recipes.Method
     field :archived_at, :utc_datetime
     field :lock_version, :integer, default: 1
     has_many :lines, CozyCheckout.Recipes.RecipeLine, on_replace: :delete
@@ -18,7 +25,18 @@ defmodule CozyCheckout.Recipes.Recipe do
 
   def changeset(recipe, attrs, validate_line \\ fn line -> line end) do
     recipe
-    |> cast(attrs, [:name, :base_servings, :source_reference, :notes, :pictogram])
+    |> cast(attrs, [
+      :name,
+      :base_servings,
+      :source_reference,
+      :notes,
+      :pictogram,
+      :cooking_notes,
+      :variant_of_id,
+      :recommended_side_id
+    ])
+    |> foreign_key_constraint(:variant_of_id)
+    |> foreign_key_constraint(:recommended_side_id)
     |> validate_required([:name, :base_servings])
     |> validate_length(:name, max: 250)
     |> validate_inclusion(:pictogram, CozyCheckout.Recipes.Pictograms.keys())

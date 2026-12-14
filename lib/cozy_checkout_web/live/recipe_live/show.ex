@@ -8,7 +8,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
   @impl true
   def handle_params(%{"id" => id} = params, _, socket) do
     socket = assign(socket, :food_context, CozyCheckoutWeb.FoodNavigation.context(params))
-    recipe = Recipes.get_recipe!(id)
+
+    recipe =
+      Recipes.get_recipe!(id)
+      |> Recipes.procedures()
+      |> CozyCheckout.Repo.preload([:variant_of, :recommended_side])
+
     factor = Recipes.settings().hot_child_factor
 
     defaults = %{
@@ -31,6 +36,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
      |> assign(:back_label, CozyCheckoutWeb.FoodNavigation.back_label(params, "Zpět na recepty"))
      |> assign(:page_title, recipe.name)
      |> assign(:recipe, recipe)
+     |> assign(:timings, Map.new(recipe.methods, &{&1.id, Recipes.method_timing(&1)}))
      |> assign_costs(recipe)
      |> assign(:error, nil)
      |> assign(
@@ -81,6 +87,9 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
          )}
     end
   end
+
+  defp time_label(nil), do: "nezadaná"
+  defp time_label(seconds), do: "#{ceil(seconds / 60)} min"
 
   defp parse_calculator(params) do
     with {adults, ""} when adults >= 0 <- Integer.parse(params["adults"] || ""),
