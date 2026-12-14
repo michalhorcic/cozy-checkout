@@ -52,7 +52,7 @@ with sync_playwright() as p:
     expect(preview).to_have_js_property('open', True)
 
     visit(f'/admin/recipes/{recipe_id}')
-    toggle(page.locator('#recipe-dose'), True)
+    expect(page.locator('#recipe-calculator')).to_be_visible()
     # The single method starts open; a deliberate collapse must also survive.
     for opened, adults in [(False, '11'), (True, '12'), (False, '13')]:
         set_all(opened)
@@ -63,12 +63,16 @@ with sync_playwright() as p:
         check_all(opened)
 
     visit(f'/admin/recipes/{recipe_id}/edit')
-    panel = page.locator('details[id^="recipe-line-notes-"]')
-    toggle(panel, True)
+    notes = page.locator('#recipe-form input[name$="[notes]"]').first
+    expect(notes).to_be_visible()
+    notes.fill('Poznámka zůstává při přepočtu')
+    notes.press('Tab')
+    settled()
     page.locator('#recipe-form input[name$="[quantity]"]').fill('3')
     page.locator('#recipe-form input[name$="[quantity]"]').press('Tab')
     settled()
-    expect(panel).to_have_js_property('open', True)
+    expect(notes).to_be_visible()
+    expect(notes).to_have_value('Poznámka zůstává při přepočtu')
 
     visit(f'/admin/recipes/{recipe_id}/procedure')
     for opened, name in [(True, 'Konvektomat'), (False, 'Sporák')]:

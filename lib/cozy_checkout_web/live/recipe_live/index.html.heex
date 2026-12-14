@@ -6,7 +6,7 @@
   main_class=""
   content_class=""
 >
-  <div class="food-page">
+  <div class="food-page recipe-workspace">
     <div class="w-full">
       <.kitchen_header
         title={
@@ -22,14 +22,14 @@
             :if={is_nil(@recipe)}
             id="portion-settings"
             navigate={CozyCheckoutWeb.FoodNavigation.path(:settings, @food_context)}
-            class="rounded-lg border border-secondary-300 bg-white px-4 py-2.5 text-sm text-primary-500"
+            class="btn"
           >Porce dětí</.link><.link
             :if={is_nil(@recipe)}
             id="new-recipe"
             patch={
               CozyCheckoutWeb.FoodNavigation.with_context(~p"/admin/recipes/new", @food_context)
             }
-            class="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-600"
+            class="btn btn-primary"
           ><.icon name="hero-plus" class="h-4 w-4" />Nový recept</.link>
         </:actions>
       </.kitchen_header>
@@ -55,27 +55,33 @@
               class="w-full rounded-lg border border-secondary-200 bg-white py-3 pl-12 pr-4 text-sm outline-none transition focus:border-tertiary-400 focus:ring-4 focus:ring-tertiary-50"
             />
           </div>
-          <details id="recipe-filter" phx-mounted={JS.ignore_attributes("open")}>
-            <summary class="cursor-pointer min-h-12 p-3">Filtr postupů</summary>
-            <.input
-              type="select"
-              name="procedure_filter"
-              value={@procedure_filter}
-              options={[
-                {"Všechny postupy", ""},
+          <fieldset id="recipe-filter" class="recipe-filters">
+            <legend class="sr-only">Filtr postupů</legend>
+            <label :for={
+              {label, value} <- [
+                {"Vše", ""},
                 {"Bez postupu", "missing"},
-                {"Návrh postupu", "draft"},
+                {"Návrhy", "draft"},
                 {"Zkontrolováno", "reviewed"},
                 {"Vyzkoušeno", "tried"}
-              ]}
-            />
-          </details>
+              ]
+            }>
+              <input
+                type="radio"
+                name="procedure_filter"
+                value={value}
+                checked={@procedure_filter == value}
+                class="peer sr-only"
+              />
+              <span>{label}</span>
+            </label>
+          </fieldset>
           <span id="recipe-count" class="text-sm text-primary-400">{@result_count} receptů</span>
         </.form>
         <div
           id="recipe-cards"
           phx-update="stream"
-          class="divide-y divide-secondary-200 rounded-lg border border-secondary-200 bg-white"
+          class="recipe-library"
         >
           <div
             id="recipes-empty"
@@ -86,11 +92,11 @@
           <article
             :for={{id, recipe} <- @streams.recipes}
             id={id}
-            class="px-4 py-2.5 transition hover:bg-secondary-50/50"
+            class="recipe-card"
           >
-            <div class="flex items-center justify-between gap-3">
-              <div class="flex min-w-0 items-center gap-2">
-                <span class="shrink-0 text-tertiary-600">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex min-w-0 flex-wrap items-center gap-3">
+                <span class="recipe-card-icon">
                   <.recipe_pictogram
                     :if={recipe.pictogram}
                     pictogram={recipe.pictogram}
@@ -98,7 +104,7 @@
                   />
                   <.icon :if={is_nil(recipe.pictogram)} name="hero-book-open" class="h-5 w-5" />
                 </span>
-                <h2 class="min-w-0 break-words text-sm font-semibold text-primary-500">
+                <h2 class="min-w-0 flex-1 break-words text-lg font-semibold text-primary-500">
                   <.link
                     navigate={
                       CozyCheckoutWeb.FoodNavigation.with_context(
@@ -109,7 +115,7 @@
                     class="transition hover:text-tertiary-700"
                   >{recipe.name}</.link>
                 </h2>
-                <span class="text-xs text-primary-400">{if recipe.procedure_count == 0,
+                <span class="w-full text-xs text-primary-400">{if recipe.procedure_count == 0,
                   do: "Bez postupu",
                   else:
                     "#{recipe.procedure_count} postupů · #{recipe.tried_method_count} vyzkoušených"}</span>
@@ -122,11 +128,18 @@
                       @food_context
                     )
                   }
-                  class="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-tertiary-600"
+                  class="btn btn-sm"
                   aria-label={"Upravit recept: #{recipe.name}"}
                 ><.icon name="hero-pencil-square" class="h-4 w-4" />Upravit</.link>
               </div>
             </div>
+            <p class="my-4 line-clamp-2 text-sm leading-relaxed text-primary-400">
+              {recipe.lines
+              |> Enum.sort_by(& &1.position)
+              |> Enum.take(4)
+              |> Enum.map_join(" · ", & &1.ingredient.name)}
+              <span :if={length(recipe.lines) > 4}> · +{length(recipe.lines) - 4} dalších</span>
+            </p>
             <details
               id={"recipe-ingredients-#{recipe.id}"}
               phx-hook="MenuPreview"
@@ -274,17 +287,13 @@
                     aria-label="Odebrat surovinu"
                     class="mb-2 rounded-lg p-2 text-primary-300 hover:bg-red-50 hover:text-red-700"
                   ><.icon name="hero-trash" class="h-5 w-5" /></button>
-                </div><details
-                  id={"recipe-line-notes-#{line[:id].value || line.index}"}
-                  phx-mounted={JS.ignore_attributes("open")}
-                  class="mt-2 text-xs text-primary-400"
-                >
-                  <summary class="cursor-pointer">Poznámka nebo pracovní odhad</summary><.input
+                </div><div class="mt-2">
+                  <.input
                     field={line[:notes]}
                     label="Poznámka k množství"
                     class={field_class()}
                   />
-                </details>
+                </div>
               </div>
             </.inputs_for>
           </div>
@@ -308,7 +317,7 @@
             type="submit"
             id="save-recipe"
             phx-disable-with="Ukládám…"
-            class="rounded-lg bg-primary-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-primary-600"
+            class="btn btn-primary"
           >Uložit recept</button>
         </div>
       </.form>
@@ -324,7 +333,12 @@
     <p class="mb-5 text-sm text-primary-400">
       Rozpracovaný recept zůstane zachovaný. Surovinu rovnou přidáme do receptu.
     </p>
-    <.form for={@quick_ingredient_form} id="quick-ingredient-form" phx-submit="save_ingredient">
+    <.form
+      for={@quick_ingredient_form}
+      id="quick-ingredient-form"
+      class="recipe-workspace"
+      phx-submit="save_ingredient"
+    >
       <.input
         field={@quick_ingredient_form[:name]}
         label="Název suroviny"
@@ -348,7 +362,7 @@
       <button
         type="submit"
         phx-disable-with="Ukládám…"
-        class="mt-5 rounded-lg bg-primary-500 px-5 py-2.5 font-semibold text-white"
+        class="btn btn-primary mt-5"
       >Přidat do receptu</button>
     </.form>
   </.modal>

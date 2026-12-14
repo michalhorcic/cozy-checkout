@@ -6,7 +6,7 @@
   main_class=""
   content_class=""
 >
-  <div class="food-page">
+  <div class="food-page recipe-workspace">
     <div class="w-full">
       <.kitchen_header
         title={@recipe.name}
@@ -37,7 +37,7 @@
                 @food_context
               )
             }
-            class="inline-flex items-center gap-2 rounded-lg border border-secondary-200 bg-white px-4 py-2.5 text-sm font-semibold text-primary-500 hover:border-tertiary-300"
+            class="btn"
           ><.icon name="hero-pencil-square" class="h-4 w-4" />Upravit recept</.link>
         </:actions>
       </.kitchen_header>
@@ -58,14 +58,10 @@
       </p>
       <div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
         <aside class="space-y-5 lg:sticky lg:top-6">
-          <details
+          <section
             id="recipe-dose"
-            phx-mounted={JS.ignore_attributes("open")}
             class="rounded-lg border border-secondary-200 bg-white p-4 shadow-sm"
           >
-            <summary class="cursor-pointer min-h-12">
-              Dávka: {@calculator[:adults].value} dospělých + {@calculator[:children].value} dětí · upravit
-            </summary>
             <span class="inline-flex rounded-lg bg-secondary-50 p-3 text-tertiary-600"><.icon
               name="hero-calculator"
               class="h-6 w-6"
@@ -111,16 +107,15 @@
                 {@result.actual} <span class="text-base font-medium">porcí</span>
               </p>
             </div>
-          </details>
-          <details
+          </section>
+          <section
             :if={@recipe.source_reference || @recipe.notes}
             id="recipe-source-notes"
-            phx-mounted={JS.ignore_attributes("open")}
             class="rounded-lg border border-secondary-200 bg-white p-5"
           >
-            <summary class="text-sm font-bold text-primary-500 cursor-pointer">
+            <h2 class="text-sm font-bold text-primary-500">
               Zdroj a poznámky
-            </summary>
+            </h2>
             <p
               :if={@recipe.source_reference && is_nil(CozyCheckout.Recipes.source_url(@recipe))}
               id="recipe-source-attribution"
@@ -139,7 +134,7 @@
               rel="noopener noreferrer"
               class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-tertiary-600"
             >Původní recept <.icon name="hero-arrow-top-right-on-square" class="h-4 w-4" /></a>
-          </details>
+          </section>
         </aside>
         <div class="space-y-6">
           <.consumption_table result={@result} />
