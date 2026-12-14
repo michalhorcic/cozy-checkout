@@ -634,7 +634,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} food_section={:recipes}>
-      <div class="mx-auto max-w-4xl space-y-5">
+      <div class="recipe-workspace mx-auto max-w-4xl space-y-6">
         <.link navigate={~p"/admin/recipes/#{@recipe.id}"}>← {@recipe.name}</.link>
         <h1 class="text-2xl font-bold">Postup</h1>
         <div class="flex flex-wrap gap-2">

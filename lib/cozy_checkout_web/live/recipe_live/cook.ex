@@ -636,7 +636,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
         id="cooking-workspace"
         data-active={to_string(!is_nil(@session))}
         phx-hook="CookingWorkspace"
-        class="mx-auto w-full min-w-0 max-w-4xl space-y-5 break-words [&_.label]:whitespace-normal [&_.btn]:whitespace-normal [&_.btn]:h-auto [&_.btn]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0"
+        class="recipe-workspace mx-auto w-full min-w-0 max-w-4xl space-y-5 break-words [&_.label]:whitespace-normal [&_.btn]:whitespace-normal [&_.btn]:h-auto [&_.btn]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0"
       >
         <p :if={@error} role="alert" class="text-red-700">{@error}</p>
         <div :if={!@session} class="space-y-5">

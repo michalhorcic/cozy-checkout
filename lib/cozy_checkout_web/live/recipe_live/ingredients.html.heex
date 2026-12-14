@@ -6,7 +6,7 @@
   main_class=""
   content_class=""
 >
-  <div class="food-page">
+  <div class="food-page recipe-workspace">
     <div class="w-full">
       <.kitchen_header
         title="Suroviny"
@@ -27,7 +27,7 @@
                 @food_context
               )
             }
-            class="inline-flex items-center gap-2 rounded-lg bg-primary-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-primary-600"
+            class="btn btn-primary"
           ><.icon name="hero-plus" class="h-4 w-4" />Nová surovina</.link>
         </:actions>
       </.kitchen_header>
@@ -108,7 +108,13 @@
   >
     <h2 class="mb-5 text-xl font-bold text-primary-500">
       {if @ingredient.id, do: "Upravit surovinu", else: "Nová surovina"}
-    </h2><.form for={@form} id="ingredient-form" phx-change="validate" phx-submit="save">
+    </h2><.form
+      for={@form}
+      id="ingredient-form"
+      class="recipe-workspace"
+      phx-change="validate"
+      phx-submit="save"
+    >
       <.input field={@form[:name]} label="Název suroviny" class={field_class()} required /><div class="mt-4 grid grid-cols-2 gap-4">
         <.live_component
           module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
@@ -151,7 +157,7 @@
         <button
           type="submit"
           phx-disable-with="Ukládám…"
-          class="rounded-lg bg-primary-500 px-5 py-2.5 font-semibold text-white"
+          class="btn btn-primary"
         >Uložit surovinu</button>
       </div>
     </.form>
