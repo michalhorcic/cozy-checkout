@@ -28,9 +28,9 @@ Teď / Mezitím / Potom ukazuje skutečný stav. Co stihnu během čekání nab�
 
 Session obsahuje neměnný základ receptur, řádků, koeficientu a zvolených metod. Její URL `/admin/cooking/:session_id` umožňuje návrat. Rozvařené plány jsou dostupné také před startem dalšího vaření. Změna katalogu, rezervace nebo menu snapshot nepřepíše. Výslovné přeplánování používá základní množství ze snapshotu a zachová stavy i historii zahájených a dokončených množství. Nelze odstranit várku s běžící prací nebo časovačem; nejprve ji dokončete nebo časovač zrušte.
 
-Zápisy vyžadují aktuální revizi a ovládající zařízení. Jiné zařízení může číst a výslovně převzít ovládání. ID zařízení je uloženo v sessionStorage prohlížeče; nejde o osobní účet. Sdílený admin PIN nadále chrání všechny receptové, pracovní i tiskové cesty. Neexistuje režim spolupráce více kuchařů ani plný offline provoz.
+Zápisy vyžadují aktuální revizi a ovládající zařízení. Jiné zařízení může číst a výslovně převzít ovládání. ID zařízení je uloženo v sessionStorage prohlížeče; při blokovaném úložišti zůstává stejné alespoň po dobu otevřené stránky. Vytvoření ID funguje i na běžném HTTP bez `crypto.randomUUID`; nejde o osobní účet ani náhradu PINu. Sdílený admin PIN nadále chrání všechny receptové, pracovní i tiskové cesty. Neexistuje režim spolupráce více kuchařů ani plný offline provoz.
 
-Odpočet se počítá z deadline, nezávisí na počtu tiků prohlížeče. Wake Lock je volitelný. Zvuk se aktivuje a otestuje po interakci. Prohlížeč na pozadí nebo zamčený telefon neposkytuje spolehlivý alarm; tato funkce neslibuje notifikace mimo aktivní stránku.
+Odpočet se počítá z deadline, nezávisí na počtu tiků prohlížeče. Wake Lock je volitelný a tlačítko se nabízí jen v podporovaném prohlížeči. Běžné vaření, časovače, inline úpravy a websocketové spojení fungují v lokální síti po HTTP bez HTTPS. Zvuk se aktivuje a otestuje po interakci. Prohlížeč na pozadí nebo zamčený telefon neposkytuje spolehlivý alarm; tato funkce neslibuje notifikace mimo aktivní stránku.
 
 ## Nasazení a převod podkladů
 
@@ -60,8 +60,24 @@ Tři akce: uspořádat poznámky, doplnit chybějící postup, zpřesnit metodu 
 
 HTTP používá Req bez automatických retry; Oban má jediný pokus. Timeout může být zpoplatněn, proto má nové volání samostatnou výslovnou akci a podléhá limitům i deduplikaci. Refusal, nevalidní ID, cykly, přebytečné podíly, 429/5xx a změna podkladů nevymění platný postup. Nedokončený běh se při obnovení výsledků po třech minutách označí za neúspěšný. API dostává pouze recept a vybavení, žádné hosty nebo rezervace, `store: false`; to není tvrzení o retenci poskytovatele.
 
+## Postup z webového odkazu
+
+V editoru **Postup → AI návrh** je pole **Odkaz na recept**. Pokud má recept uložený webový zdroj, odkaz se předvyplní; lze vložit jinou adresu. Vyberte uspořádání podkladu nebo doplnění postupu a stiskněte **Navrhnout**. Stránku načte úloha Oban na pozadí a předá její text AI. Formulář na stahování ani generování nečeká. Výsledek se v editoru oznámí přes PubSub; automaticky se nepřebírá ani nepřepíše rozpracovanou editaci.
+
+Čtečka přednostně používá `Recipe` ve strukturovaných datech JSON-LD, včetně sekcí a kroků. Jinak získá viditelný text článku nebo hlavního obsahu. Skripty, navigaci a formuláře neprovádí. V detailu návrhu lze rozbalit **Podklad z webu** s přesným textem a výslednou adresou; ukládá se také otisk a čas načtení. Normy aplikace mají přednost před množstvími na webu. Převzetí postupu nadále vyžaduje kontrolu; zdrojový text ani původní poznámky se automaticky nepřepisují.
+
+Bez další konfigurace fungují veřejné HTTP/HTTPS adresy na standardních portech. Soukromé, lokální, rezervované, metadata a tunelované IP adresy jsou odmítnuté. Všechny výsledky DNS se kontrolují, HTTP spojení se připne ke zkontrolované IP a zachová původní Host i TLS hostname s ověřením certifikátu. Každé přesměrování se kontroluje znovu. Do požadavku se neposílá API klíč, přihlašovací údaje ani cookies. Server čte veřejné zdroje, nikoli vlastní intranet.
+
+Limity: URL 2 048 bajtů, odpověď 1 MB načítaná s průběžnou kontrolou velikosti, nejvýše tři přesměrování, celkem nejvýše 15 sekund pro web, extrahovaný text nejvýše 24 000 bajtů. Nadále platí limit 40 000 bajtů celého AI podkladu a denní limity běhů i tokenů. Neúspěšné načtení nespustí placené volání. PDF, komprimovaná odpověď navzdory požadovanému `identity`, neplatné UTF-8 a obsah dostupný až po přihlášení či spuštění JavaScriptu vyžadují ruční vložení postupu. Čtečka neobchází ochrany webu.
+
+### HTTP a indikace načítání
+
+Společné připojovací parametry LiveView nesmí záviset na HTTPS API. ID zařízení používá dostupné Web Crypto API a má funkční zálohu i pro zablokované úložiště. Chybová událost LiveView není otevřené načítání stránky: modrá lišta se při chybě nebo odpojení ukončí a běžné operace čekají na odpovídající dokončení. Výběr receptu a dokončená session již nespouštějí periodický přepočet; aktivní vaření jej používá pro aktuální pořadí a časování. Websocket heartbeat je normální udržování spojení a nespouští modrou lištu.
+
 ## Ověření a omezení přejímky
 
 Regresní testy jsou v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs`. Pokrývají výpočty, opakované řádky, rozsahy a várky, závislosti, kapacity, čekání, snapshot, CAS a převzetí, časovače, import, dotazové počty, AI přes Req.Test a chráněné LiveView cesty. Při původní implementaci byly testy podle AGENTS.md ponechány CI. Při opravě selhání CI 14.12. 2026 bylo lokálně reprodukováno pět původních pádů a ověřena celá sada pro vaření: 28 testů prošlo, včetně nové regrese dokončené session. Celá aplikační sada a navazující browser testy zůstávají k ověření v GitHub CI.
 
 Kompilace, sestavení assetů a kontrola formátu se ověřují samostatně. Skutečné podání, velká várka, telefon/tablet, usínání zařízení a produkční kvalita AI dosud neprošly provozní přejímkou. Neznámé časy a převedené texty proto zůstávají návrhy k ověření.
+
+Rozšíření o web a oprava HTTP připojení byly ověřeny 45 cílenými backendovými testy (včetně Req.Test), pěti klientskými testy a reálným Chromium prohlížečem: připojení bez `randomUUID`, blokované sessionStorage, inline počty stravování zachované po reloadu a ukončení lišty při chybě spojení. Placené volání ani dostupnost všech externích receptových webů tím nejsou označeny za ověřené.

@@ -5,6 +5,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
 
   @impl true
   def mount(%{"id" => id}, _, socket) do
+    if connected?(socket), do: Phoenix.PubSub.subscribe(CozyCheckout.PubSub, "recipe-ai:#{id}")
     recipe = Recipes.get_recipe!(id) |> Recipes.procedures()
 
     method = List.first(recipe.methods)
@@ -26,6 +27,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
        name: if(method, do: method.name, else: "Sporák"),
        status: if(method, do: method.status, else: "draft"),
        ai_instruction: "",
+       web_url: Recipes.source_url(recipe) || "",
        ai_scope: nil
      )}
   end
@@ -256,10 +258,22 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
            socket.assigns.method,
            params["intent"],
            "Metoda: " <> socket.assigns.name <> ". " <> (params["instruction"] || ""),
-           socket.assigns.ai_scope
+           socket.assigns.ai_scope,
+           String.trim(params["url"] || "")
          ) do
       {:ok, _} ->
         {:noreply, assign(socket, :runs, AI.runs(socket.assigns.recipe.id))}
+
+      {:error, :unsafe_url} ->
+        {:noreply, assign(socket, :error, CozyCheckout.Recipes.WebSource.message(:unsafe_url))}
+
+      {:error, :input_limit} ->
+        {:noreply,
+         assign(
+           socket,
+           :error,
+           "Podklady jsou příliš dlouhé. Zkraťte zadání nebo poznámky receptu."
+         )}
 
       {:error, _} ->
         {:noreply, assign(socket, :error, "AI není dostupná nebo byl dosažen limit.")}
@@ -291,6 +305,13 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
       {:noreply,
        assign(socket, :error, "Návrh je zastaralý nebo máte neuložené změny. Nejprve je uložte.")}
     end
+  end
+
+  @impl true
+  def handle_info({:recipe_ai_changed, id}, socket) do
+    if id == socket.assigns.recipe.id,
+      do: {:noreply, assign(socket, :runs, AI.runs(id))},
+      else: {:noreply, socket}
   end
 
   defp update_metadata(socket, attrs) do
@@ -666,6 +687,13 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               ]}
             />
             <.input
+              type="url"
+              name="ai[url]"
+              value={@web_url}
+              label="Odkaz na recept"
+              placeholder="https://…"
+            />
+            <.input
               type="textarea"
               name="ai[instruction]"
               value=""
@@ -674,8 +702,25 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
             <button type="submit" class="btn">Navrhnout</button>
           </.form>
           <button type="button" class="btn" phx-click="refresh">Obnovit výsledky</button>
-          <div :for={run <- @runs} class="flex items-center gap-3 py-2">
-            <span>{run.status}</span>
+          <div :for={run <- @runs} class="flex flex-wrap items-start gap-3 py-2">
+            <span>{case run.status do
+              "queued" -> "Čeká"
+              "running" -> "Připravuji návrh"
+              "ready" -> "Připraveno"
+              "stale" -> "Podklad se změnil"
+              "accepted" -> "Převzato"
+              _ -> "Nepodařilo se"
+            end}</span>
+            <details :if={run.input["web_source"]} class="w-full min-w-0 text-sm">
+              <summary>Podklad z webu</summary>
+              <a
+                href={run.input["web_source"]["url"]}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="underline"
+              >Zdroj receptu</a>
+              <p class="whitespace-pre-line break-words">{run.input["web_source"]["text"]}</p>
+            </details>
             <button
               :if={run.status == "failed"}
               type="button"

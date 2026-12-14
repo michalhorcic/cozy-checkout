@@ -17,8 +17,31 @@ defmodule CozyCheckout.Recipes.AIWorker do
 
     case claimed do
       {:ok, run} ->
-        result =
-          if AI.enabled?(), do: AI.generate(run), else: {:error, "AI není nakonfigurována."}
+        notify(run)
+
+        {prepared, result} =
+          if AI.enabled?() do
+            case AI.prepare_source(run) do
+              {:ok, prepared} ->
+                {count, _} =
+                  Repo.update_all(
+                    from(r in AIRun, where: r.id == ^run.id and r.status == "running"),
+                    set: [input: prepared.input, metadata: prepared.metadata]
+                  )
+
+                result =
+                  if count == 1,
+                    do: AI.generate(prepared),
+                    else: {:error, "Běh již není aktivní."}
+
+                {prepared, result}
+
+              {:error, error} ->
+                {run, {:error, error}}
+            end
+          else
+            {run, {:error, "AI není nakonfigurována."}}
+          end
 
         Repo.transaction(fn ->
           current = Repo.one!(from r in AIRun, where: r.id == ^id, lock: "FOR UPDATE")
@@ -31,7 +54,7 @@ defmodule CozyCheckout.Recipes.AIWorker do
                 {:ok, document, usage} ->
                   %{
                     result: document,
-                    metadata: Map.put(run.metadata, "usage", usage),
+                    metadata: Map.put(prepared.metadata, "usage", usage),
                     status:
                       if(recipe.lock_version == run.input["recipe_revision"],
                         do: "ready",
@@ -47,10 +70,19 @@ defmodule CozyCheckout.Recipes.AIWorker do
           end
         end)
 
+        notify(run)
         :ok
 
       _ ->
         :ok
     end
+  end
+
+  defp notify(run) do
+    Phoenix.PubSub.broadcast(
+      CozyCheckout.PubSub,
+      "recipe-ai:#{run.recipe_id}",
+      {:recipe_ai_changed, run.recipe_id}
+    )
   end
 end
