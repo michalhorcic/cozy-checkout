@@ -581,12 +581,12 @@ h1, h2, h3, h4, h5, h6,
   border-color: var(--color-tertiary-400);
 }
 .recipe-workspace .btn.btn-primary {
-  background: var(--color-tertiary-600);
-  border-color: var(--color-tertiary-600);
+  background: var(--color-tertiary-700);
+  border-color: var(--color-tertiary-700);
   color: white;
 }
 .recipe-workspace .btn.btn-primary:hover:not(:disabled) {
-  background: var(--color-tertiary-700);
+  background: var(--color-tertiary-800);
 }
 .recipe-workspace .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .recipe-workspace :is(a, button, summary, input, select, textarea):focus-visible {
@@ -683,4 +683,84 @@ h1, h2, h3, h4, h5, h6,
   .recipe-workspace .btn { box-shadow: none; }
   .recipe-library { display: block; }
   .recipe-card { break-inside: avoid; margin-bottom: 1rem; }
+}
+
+/* A single disclosure contains flat, labelled groups rather than more drawers. */
+.recipe-workspace .recipe-disclosure,
+.recipe-workspace details[id^="procedure-step-options-"] {
+  border: 1px solid var(--color-secondary-200);
+  border-radius: 1rem;
+  background: white;
+  padding: 0.25rem 1.25rem;
+}
+.recipe-workspace .recipe-panel-hint {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--color-primary-400);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.recipe-workspace .recipe-panel-stack { display: grid; gap: 1.5rem; padding-bottom: 1rem; }
+.recipe-workspace .recipe-panel-title {
+  margin-block: 0.75rem;
+  color: var(--color-primary-500);
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.recipe-workspace .recipe-panel-stack > section {
+  padding: 0.5rem 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.recipe-workspace .recipe-panel-stack > section + section,
+.recipe-workspace section[id^="ingredient-add-"],
+.recipe-workspace section[id^="dependencies-"],
+.recipe-workspace #procedure-checks,
+.recipe-workspace #procedure-ordering,
+.recipe-workspace section[id^="proposal-step-"] {
+  border-top: 1px solid var(--color-secondary-200);
+  padding-top: 1rem;
+  margin-top: 1rem;
+}
+.recipe-workspace section[id^="cooking-step-actions-"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.recipe-workspace section[id^="recipe-method-"] + section {
+  border-top: 1px solid var(--color-secondary-200);
+  padding-top: 1rem;
+}
+@media screen {
+  /* Noir is a light content theme; secondary buttons must keep dark ink. */
+  [data-theme="noir"] .food-layout .recipe-workspace .btn {
+    color: var(--noir-charcoal);
+    background: var(--color-base-100);
+    border-color: var(--color-secondary-300);
+  }
+  [data-theme="noir"] .food-layout .recipe-workspace .btn:hover:not(:disabled) {
+    background: var(--noir-chalk);
+    border-color: var(--noir-slate);
+  }
+  [data-theme="noir"] .food-layout .recipe-workspace .btn.btn-primary {
+    color: var(--color-primary-content);
+    background: var(--noir-charcoal);
+    border-color: var(--noir-charcoal);
+  }
+  [data-theme="noir"] .food-layout .recipe-workspace .btn.btn-primary:hover:not(:disabled) {
+    background: var(--color-primary-700);
+  }
+  [data-theme="noir"] .recipe-workspace :is(.recipe-card, .recipe-disclosure, details[id^="procedure-step-options-"]) {
+    border-radius: 0.5rem;
+    box-shadow: none;
+  }
+  [data-theme="noir"] .recipe-workspace .recipe-card-icon {
+    background: var(--noir-chalk);
+    color: var(--noir-slate);
+  }
+  [data-theme="noir"] .recipe-workspace :is(.recipe-panel-title, h1, h2, h3) {
+    color: var(--noir-charcoal);
+  }
 }

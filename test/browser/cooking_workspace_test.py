@@ -27,6 +27,34 @@ with sync_playwright() as p:
         page.goto(BASE + path)
         page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
 
+    def check_button_contrast():
+        # Theme changes must preserve readable primary and secondary actions.
+        for theme in ['light', 'noir']:
+            page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
+            failures = page.locator('.recipe-workspace .btn:visible:not(:disabled)').evaluate_all("""buttons => {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 1;
+                const ctx = canvas.getContext('2d', {willReadFrequently: true});
+                const luminance = color => {
+                    ctx.clearRect(0, 0, 1, 1);
+                    ctx.fillStyle = color;
+                    ctx.fillRect(0, 0, 1, 1);
+                    const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(v => {
+                        v /= 255;
+                        return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+                    });
+                    return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722;
+                };
+                return buttons.flatMap(button => {
+                    const style = getComputedStyle(button);
+                    const fg = luminance(style.color), bg = luminance(style.backgroundColor);
+                    const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+                    return ratio < 4.5 ? [{text: button.textContent.trim(), ratio}] : [];
+                });
+            }""")
+            assert not failures, (theme, failures)
+        page.evaluate("document.documentElement.dataset.theme = 'light'")
+
     page.goto(BASE + '/admin/recipes')
     page.locator('#admin-pin').fill('654321')
     page.locator('#admin-pin-form button').click()
@@ -34,6 +62,7 @@ with sync_playwright() as p:
     page.locator('#recipe-search').fill('Cooking workspace browser fixture')
     row = page.locator('article[id^="recipes-"]').filter(has_text='Cooking workspace browser fixture').last
     recipe_id = row.get_attribute('id').removeprefix('recipes-')
+    check_button_contrast()
     visit(f'/admin/recipes/{recipe_id}/procedure')
     page.get_by_role('button', name='Použít tuto metodu jako výchozí').click()
     settled()
@@ -50,6 +79,7 @@ with sync_playwright() as p:
     page.locator('#start-cooking button[type="submit"]').click()
     page.wait_for_url('**/admin/cooking/*')
     session_path = page.url.removeprefix(BASE)
+    check_button_contrast()
     expect(page.get_by_text('Připojeno', exact=True)).to_be_visible()
     expect(page.get_by_text('Spojení přerušeno.', exact=False)).not_to_be_visible()
     expect(page.locator('article[id^="cooking-step-"]')).to_have_count(1)
@@ -98,8 +128,8 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), page.evaluate('Array.from(document.querySelectorAll("body *")).filter(el => el.getBoundingClientRect().right > innerWidth && el.getBoundingClientRect().width > 0).slice(-12).map(el => [el.tagName, el.id, el.className, el.textContent.slice(0,80)])')
     page.evaluate("document.documentElement.style.fontSize = ''")
 
-    proposal = page.locator('article[id^="cooking-step-"] details[id^="proposal-step-"]')
-    proposal.locator(':scope > summary').click()
+    proposal = page.locator('article[id^="cooking-step-"] section[id^="proposal-step-"]')
+    expect(proposal).to_be_visible()
     page.locator('article[id^="cooking-step-"] select[name="note[field]"]').select_option('tip')
     page.locator('article[id^="cooking-step-"] input[name="note[value]"]').fill(advice)
     page.locator('article[id^="cooking-step-"] button', has_text='Uložit poznámku a návrh').click()
@@ -128,10 +158,10 @@ with sync_playwright() as p:
     # A norm proposal is expressed for the source dose, never for this batch.
     page.locator('article[id^="cooking-step-"] details[id^="note-step-"] > summary').click()
     page.locator('article[id^="cooking-step-"] textarea[name="note[text]"]').fill('Pro základní dávku stačí méně.')
-    page.locator('article[id^="cooking-step-"] details[id^="proposal-step-"] > summary').click()
+    expect(page.locator('article[id^="cooking-step-"] select[name="note[field]"]')).to_be_visible()
     page.locator('article[id^="cooking-step-"] select[name="note[field]"]').select_option('quantity')
     page.locator('article[id^="cooking-step-"] input[name="note[value]"]').fill(norm_value)
-    page.locator('article[id^="cooking-step-"] details[id^="norm-proposal-"] > summary').click()
+    expect(page.locator('article[id^="cooking-step-"] input[name="note[line_id]"]')).to_be_visible()
     page.locator('article[id^="cooking-step-"] input[name="note[line_id]"]').check()
     page.locator('article[id^="cooking-step-"] button', has_text='Uložit poznámku a návrh').click()
     settled()

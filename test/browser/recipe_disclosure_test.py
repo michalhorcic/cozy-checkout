@@ -53,7 +53,7 @@ with sync_playwright() as p:
 
     visit(f'/admin/recipes/{recipe_id}')
     expect(page.locator('#recipe-calculator')).to_be_visible()
-    # The single method starts open; a deliberate collapse must also survive.
+    # Optional reference panels keep their state while visible methods recalculate.
     for opened, adults in [(False, '11'), (True, '12'), (False, '13')]:
         set_all(opened)
         page.locator('[name="calculator[adults]"]').fill(adults)

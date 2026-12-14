@@ -796,14 +796,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               class="btn btn-primary"
             >Začít vařit</button>
           </.form>
-          <details :if={@recent != []} id="cooking-recent" phx-mounted={JS.ignore_attributes("open")}>
-            <summary>Rozvařené plány</summary>
+          <section :if={@recent != []} id="cooking-recent">
+            <h3 class="recipe-panel-title">Rozvařené plány</h3>
             <.link
               :for={s <- @recent}
               navigate={~p"/admin/cooking/#{s.id}"}
               class="block py-3 underline"
             >{Enum.map_join(s.snapshot["components"], " + ", & &1["name"])}</.link>
-          </details>
+          </section>
         </div>
         <div :if={@session} class="space-y-5">
           <.link navigate={@session.snapshot["back"] || "/admin/recipes"}>← Zpět</.link>
@@ -981,13 +981,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                     label="Zkušenost v této dávce"
                     required
                   />
-                  <details
-                    id={"proposal-step-#{step["id"]}"}
-                    phx-mounted={JS.ignore_attributes("open")}
-                  >
-                    <summary class="min-h-12 p-3 cursor-pointer">
+                  <section id={"proposal-step-#{step["id"]}"}>
+                    <h3 class="recipe-panel-title">
                       Navrhnout konkrétní změnu pro příště
-                    </summary>
+                    </h3>
                     <.input
                       name="note[field]"
                       value={get_in(@note_drafts, [step["id"], "field"]) || ""}
@@ -1000,12 +997,11 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                       value={get_in(@note_drafts, [step["id"], "value"]) || ""}
                       label="Navrhovaná hodnota (u časů minuty, např. 0,5 = 30 s)"
                     />
-                    <details
+                    <section
                       :if={norm_available?(@session, step)}
                       id={"norm-proposal-#{step["id"]}"}
-                      phx-mounted={JS.ignore_attributes("open")}
                     >
-                      <summary>Pro změnu normy vyberte řádek základní dávky</summary>
+                      <h3 class="recipe-panel-title">Pro změnu normy vyberte řádek základní dávky</h3>
                       <label
                         :for={line <- component_lines(@session, step)}
                         class="flex min-h-12 items-center gap-3"
@@ -1023,8 +1019,8 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                       <p>
                         Změna normy ovlivní příští nákup a náklady, také opětovný přepočet starších menu. Toto vaření ani finanční snímky se nezmění.
                       </p>
-                    </details>
-                  </details>
+                    </section>
+                  </section>
                   <button disabled={!@owned} class="btn min-h-12">Uložit poznámku a návrh</button>
                 </.form>
               </details>
@@ -1065,11 +1061,8 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                   phx-value-id={step["id"]}
                   phx-value-action="plus"
                 >Ještě minutu</button>
-                <details
-                  id={"cooking-step-actions-#{@session.id}-#{step["id"]}"}
-                  phx-mounted={JS.ignore_attributes("open")}
-                >
-                  <summary class="cursor-pointer p-3">Další</summary>
+                <section id={"cooking-step-actions-#{@session.id}-#{step["id"]}"}>
+                  <span class="sr-only">Další akce kroku</span>
                   <button
                     :if={
                       status(@session, step) == "started" and (step["wait"] || 0) > 0 and
@@ -1101,7 +1094,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                     phx-value-id={step["id"]}
                     phx-value-action="undo"
                   >Vrátit</button>
-                </details>
+                </section>
               </div>
             </article>
           </div>
