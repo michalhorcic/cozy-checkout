@@ -44,6 +44,31 @@ defmodule CozyCheckout.Cooking.ProcedureTest do
     assert {:error, _} = Procedure.validate(Map.put(valid, "ingredient_changes", []), ["line"])
   end
 
+  test "optional structured parameters preserve old documents and reject unknown keys" do
+    legacy = doc([step("a", %{})])
+    assert {:ok, ^legacy} = Procedure.validate(legacy, [])
+
+    document =
+      update_in(
+        legacy,
+        ["steps", Access.at(0)],
+        &Map.put(&1, "parameters", %{
+          "temperature" => "160",
+          "core_temperature" => "75",
+          "mode" => "Horký vzduch",
+          "humidity" => "20",
+          "tip" => "Přilévat na dvakrát"
+        })
+      )
+
+    assert {:ok, ^document} = Procedure.validate(document, [])
+
+    invalid =
+      update_in(document, ["steps", Access.at(0), "parameters"], &Map.put(&1, "invented", "1"))
+
+    assert {:error, _} = Procedure.validate(invalid, [])
+  end
+
   test "unknown times stay unknown and do not invent precision" do
     assert {:ok, [s]} = Planner.plan([step("a", %{"active" => nil, "wait" => nil})])
     assert s["unknown_time"]
@@ -59,6 +84,15 @@ defmodule CozyCheckout.Cooking.ProcedureTest do
     assert c["start"] == 660
     state = %{"steps" => %{"simmer" => %{"status" => "started", "at" => 100}}}
     assert Planner.available([simmer, chop, pan], state, 120) == []
+    assert Planner.available([simmer, chop, pan], state, 161) == []
+
+    state =
+      put_in(state, ["steps", "simmer"], %{
+        "status" => "waiting",
+        "at" => 100,
+        "passive_at" => 160
+      })
+
     assert Enum.map(Planner.available([simmer, chop, pan], state, 161), & &1["id"]) == ["chop"]
 
     assert Enum.map(
@@ -80,6 +114,25 @@ defmodule CozyCheckout.Cooking.ProcedureTest do
     assert Enum.map(Planner.available(steps, state, 220), & &1["id"]) == ["b"]
   end
 
+  test "current card skips blocked earlier steps and equipment remains held after control expires" do
+    simmer = step("simmer", %{"active" => 0, "wait" => 600, "equipment" => ["Sporák"]})
+    pan = step("pan", %{"equipment" => ["Sporák"]})
+    blocked = step("blocked", %{"after" => [dep("simmer")]})
+    chop = step("chop", %{})
+    steps = [blocked, simmer, pan, chop]
+
+    state = %{
+      "steps" => %{"simmer" => %{"status" => "started", "at" => 100}},
+      "timers" => %{"simmer" => %{"deadline" => 110}}
+    }
+
+    assert Planner.current(steps, state, 120)["id"] == "chop"
+    availability = Planner.availability(steps, state, 120)
+    assert availability["blocked"] == {:dependency, "simmer", 0}
+    assert availability["pan"] == {:equipment, "Sporák"}
+    assert availability["chop"] == :ready
+  end
+
   test "missing equipment capacity is explicit and conservative" do
     steps = [
       step("a", %{"equipment" => ["Trouba"], "wait" => 120}),
@@ -97,13 +150,15 @@ defmodule CozyCheckout.Cooking.ProcedureTest do
     long = step("long", %{"active" => 300})
 
     state = %{
-      "steps" => %{"simmer" => %{"status" => "started", "at" => 100}},
+      "steps" => %{"simmer" => %{"status" => "waiting", "at" => 100, "passive_at" => 110}},
       "timers" => %{"simmer" => %{"deadline" => 180}}
     }
 
     assert Enum.map(Planner.during_wait([simmer, short, long], state, 120), & &1["id"]) == [
              "short"
            ]
+
+    assert Planner.during_wait([simmer, short, long], state, 181) == []
 
     state = put_in(state, ["steps", "short"], %{"status" => "done", "at" => 110, "ended" => 140})
     assert {:ok, plan} = Planner.remaining([simmer, short, long], state, 150)

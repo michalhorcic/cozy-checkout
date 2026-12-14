@@ -11,6 +11,8 @@ defmodule CozyCheckout.Recipes.Recipe do
     field :notes, :string
     field :source_key, :string
     field :procedure_status, :string, virtual: true, default: "missing"
+    field :procedure_count, :integer, virtual: true, default: 0
+    field :tried_method_count, :integer, virtual: true, default: 0
     field :procedure_active, :integer, virtual: true
     field :procedure_wait, :integer, virtual: true
     field :cooking_notes, :map, default: %{}

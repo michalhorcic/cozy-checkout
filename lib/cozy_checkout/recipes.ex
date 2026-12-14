@@ -41,7 +41,15 @@ defmodule CozyCheckout.Recipes do
     rank = %{"draft" => 1, "reviewed" => 2, "tried" => 3}
 
     Enum.map(recipes, fn r ->
-      case Map.get(summaries, r.id, []) |> Enum.max_by(&rank[elem(&1, 1)], fn -> nil end) do
+      methods = Map.get(summaries, r.id, [])
+
+      r = %{
+        r
+        | procedure_count: length(methods),
+          tried_method_count: Enum.count(methods, &(elem(&1, 1) == "tried"))
+      }
+
+      case methods |> Enum.max_by(&rank[elem(&1, 1)], fn -> nil end) do
         nil ->
           r
 
@@ -174,6 +182,18 @@ defmodule CozyCheckout.Recipes do
       recipe = get_recipe!(recipe.id)
       doc = attrs["document"] || %{}
 
+      attrs =
+        if method && method.status == "tried" && doc != method.document do
+          Map.merge(attrs, %{
+            "status" => "reviewed",
+            "document" => Map.put(doc, "verified_for", "")
+          })
+        else
+          attrs
+        end
+
+      doc = attrs["document"] || doc
+
       case CozyCheckout.Recipes.Procedure.validate(doc, Enum.map(recipe.lines, & &1.id)) do
         {:error, error} -> Repo.rollback(error)
         {:ok, _} -> :ok
@@ -190,11 +210,49 @@ defmodule CozyCheckout.Recipes do
           {:error, cs} -> Repo.rollback(cs)
         end
 
-      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
       saved
     end)
   rescue
     Ecto.StaleEntryError -> {:error, :stale}
+  end
+
+  def make_default_method(_recipe, nil), do: {:error, :invalid_method}
+
+  def make_default_method(recipe, method) do
+    Repo.transaction(fn ->
+      current = Repo.one!(from r in Recipe, where: r.id == ^recipe.id, lock: "FOR UPDATE")
+      if current.lock_version != recipe.lock_version, do: Repo.rollback(:stale)
+
+      if method.recipe_id != recipe.id or
+           not Repo.exists?(
+             from m in CozyCheckout.Recipes.Method,
+               where: m.id == ^method.id and is_nil(m.archived_at)
+           ),
+         do: Repo.rollback(:invalid_method)
+
+      Repo.update_all(
+        from(m in CozyCheckout.Recipes.Method,
+          where: m.recipe_id == ^recipe.id and is_nil(m.archived_at),
+          update: [
+            set: [
+              position:
+                fragment(
+                  "CASE WHEN ? = ?::uuid THEN 0 ELSE ? + 1 END",
+                  m.id,
+                  type(^method.id, :binary_id),
+                  m.position
+                )
+            ],
+            inc: [lock_version: 1]
+          ]
+        ),
+        []
+      )
+
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
+      get_recipe!(recipe.id) |> procedures()
+    end)
   end
 
   def archive_method(recipe, method) do
@@ -209,7 +267,7 @@ defmodule CozyCheckout.Recipes do
       |> optimistic_lock(:lock_version)
       |> Repo.update!()
 
-      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
     end)
   rescue
     Ecto.StaleEntryError -> {:error, :stale}

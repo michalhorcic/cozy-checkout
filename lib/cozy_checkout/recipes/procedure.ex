@@ -70,7 +70,8 @@ defmodule CozyCheckout.Recipes.Procedure do
   end
 
   defp valid_step?(s, ids) when is_map(s) do
-    MapSet.new(Map.keys(s)) == MapSet.new(Map.keys(step())) and
+    MapSet.delete(MapSet.new(Map.keys(s)), "parameters") == MapSet.new(Map.keys(step())) and
+      valid_parameters?(s["parameters"]) and
       is_binary(s["id"]) and byte_size(s["id"]) in 1..80 and
       text?(s["title"], 160) and String.trim(s["title"]) != "" and
       text?(s["instruction"], 4000) and String.trim(s["instruction"]) != "" and
@@ -92,6 +93,17 @@ defmodule CozyCheckout.Recipes.Procedure do
   end
 
   defp valid_step?(_, _), do: false
+
+  defp valid_parameters?(nil), do: true
+
+  defp valid_parameters?(params) when is_map(params) do
+    Enum.all?(params, fn {key, value} ->
+      key in ~w(temperature core_temperature mode humidity tip) and
+        text?(value, if(key == "tip", do: 1000, else: 100))
+    end)
+  end
+
+  defp valid_parameters?(_), do: false
 
   defp text?(s, max),
     do: is_binary(s) and String.length(s) <= max and not String.contains?(s, ["<", ">"])

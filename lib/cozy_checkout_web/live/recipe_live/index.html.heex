@@ -55,18 +55,21 @@
               class="w-full rounded-lg border border-secondary-200 bg-white py-3 pl-12 pr-4 text-sm outline-none transition focus:border-tertiary-400 focus:ring-4 focus:ring-tertiary-50"
             />
           </div>
-          <.input
-            type="select"
-            name="procedure_filter"
-            value={@procedure_filter}
-            options={[
-              {"Všechny postupy", ""},
-              {"Bez postupu", "missing"},
-              {"Návrh postupu", "draft"},
-              {"Zkontrolováno", "reviewed"},
-              {"Vyzkoušeno", "tried"}
-            ]}
-          />
+          <details id="recipe-filter" phx-mounted={JS.ignore_attributes("open")}>
+            <summary class="cursor-pointer min-h-12 p-3">Filtr postupů</summary>
+            <.input
+              type="select"
+              name="procedure_filter"
+              value={@procedure_filter}
+              options={[
+                {"Všechny postupy", ""},
+                {"Bez postupu", "missing"},
+                {"Návrh postupu", "draft"},
+                {"Zkontrolováno", "reviewed"},
+                {"Vyzkoušeno", "tried"}
+              ]}
+            />
+          </details>
           <span id="recipe-count" class="text-sm text-primary-400">{@result_count} receptů</span>
         </.form>
         <div
@@ -106,24 +109,12 @@
                     class="transition hover:text-tertiary-700"
                   >{recipe.name}</.link>
                 </h2>
-                <span class="text-xs text-primary-400">{case recipe.procedure_status do
-                  "tried" -> "Vyzkoušeno"
-                  "reviewed" -> "Zkontrolováno"
-                  "draft" -> "Návrh"
-                  _ -> "Bez postupu"
-                end}</span>
+                <span class="text-xs text-primary-400">{if recipe.procedure_count == 0,
+                  do: "Bez postupu",
+                  else:
+                    "#{recipe.procedure_count} postupů · #{recipe.tried_method_count} vyzkoušených"}</span>
               </div>
               <div class="flex shrink-0 items-center gap-4">
-                <.link
-                  navigate={
-                    CozyCheckoutWeb.FoodNavigation.with_context(
-                      ~p"/admin/recipes/#{recipe.id}",
-                      @food_context
-                    )
-                  }
-                  class="inline-flex min-h-8 items-center gap-1 text-sm font-semibold text-tertiary-600"
-                  aria-label={"Otevřít a přepočítat: #{recipe.name}"}
-                >Otevřít <.icon name="hero-arrow-right" class="h-4 w-4" /></.link>
                 <.link
                   navigate={
                     CozyCheckoutWeb.FoodNavigation.with_context(

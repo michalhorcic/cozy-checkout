@@ -66,6 +66,35 @@ defmodule CozyCheckoutWeb.CookingLiveTest do
     assert hd(Recipes.procedures(Recipes.get_recipe!(r.id)).methods).name == "Konvektomat"
   end
 
+  test "editor uses quantities and minutes without changing line IDs or exact shares", %{
+    conn: conn,
+    recipe: r,
+    method: m
+  } do
+    {:ok, view, _} = live(conn, "/admin/recipes/#{r.id}/procedure")
+    step = hd(m.document["steps"])
+    line = hd(r.lines)
+
+    view
+    |> form("#procedure-editor",
+      procedure: %{
+        steps: %{
+          step["id"] => %{
+            "timer_min" => "0",
+            "timer_sec" => "45",
+            "uses" => %{line.id => %{"quantity" => to_string(line.quantity)}}
+          }
+        }
+      }
+    )
+    |> render_submit()
+
+    saved = hd(Recipes.procedures(Recipes.get_recipe!(r.id)).methods)
+    assert hd(saved.document["steps"])["timer"] == 45
+    assert hd(hd(saved.document["steps"])["uses"])["line_id"] == line.id
+    assert hd(hd(saved.document["steps"])["uses"])["share"] == "1"
+  end
+
   test "cooking can start without AI and restore a server snapshot with takeover", %{
     conn: conn,
     recipe: r,
@@ -83,7 +112,7 @@ defmodule CozyCheckoutWeb.CookingLiveTest do
     {path, _flash} = assert_redirect(view)
     {:ok, cook, html} = live(conn, path)
     assert html =~ "20 dospělých"
-    cook |> element("button[phx-click=phase][phx-value-phase=cook]") |> render_click()
+    assert has_element?(cook, "button[phx-click=overview]")
     assert render(cook) =~ "Nadrobno"
     assert render(cook) =~ "4,84 kg"
     [session] = Cooking.recent() |> Enum.filter(&(hd(&1.snapshot["components"])["id"] == r.id))

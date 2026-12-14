@@ -89,7 +89,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
   end
 
   defp time_label(nil), do: "nezadaná"
-  defp time_label(seconds), do: "#{ceil(seconds / 60)} min"
+  defp time_label(seconds), do: "#{div(seconds, 60)} min #{rem(seconds, 60)} s"
 
   defp parse_calculator(params) do
     with {adults, ""} when adults >= 0 <- Integer.parse(params["adults"] || ""),

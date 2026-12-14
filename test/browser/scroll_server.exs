@@ -28,7 +28,7 @@ category =
 for i <- 1..70 do
   {:ok, _} =
     CozyCheckout.Recipes.create_ingredient(%{
-      name: "Scroll browser #{i} #{System.unique_integer([:positive])}",
+      name: "Scroll browser #{i} #{System.system_time(:microsecond)}",
       category_id: category.id,
       base_unit: "kg"
     })
@@ -45,11 +45,13 @@ end
     meal_plan: nil
   })
 
-{:ok, _} =
-  CozyCheckout.Guests.create_guest(%{
-    name: "Recipient Browser Guest",
-    email: "recipient-browser@example.cz"
-  })
+unless CozyCheckout.Repo.get_by(CozyCheckout.Guests.Guest, email: "recipient-browser@example.cz") do
+  {:ok, _} =
+    CozyCheckout.Guests.create_guest(%{
+      name: "Recipient Browser Guest",
+      email: "recipient-browser@example.cz"
+    })
+end
 
 # Real recipes for disclosure-state regressions; no external AI or HTTP requests.
 alias CozyCheckout.Recipes
@@ -59,7 +61,7 @@ ingredient = hd(Recipes.list_ingredients())
 
 {:ok, recipe} =
   Recipes.create_recipe(%{
-    name: "Disclosure browser recipe #{System.unique_integer([:positive])}",
+    name: "Disclosure browser recipe #{System.system_time(:microsecond)}",
     base_servings: "10",
     notes: "Původní poznámky pro ověření rozbalení.",
     lines: [%{ingredient_id: ingredient.id, quantity: "2", unit: "kg", notes: "Nadrobno"}]
@@ -81,6 +83,55 @@ steps =
   Recipes.save_method(recipe, nil, %{
     "name" => "Sporák",
     "document" => Map.put(Procedure.empty(), "steps", steps)
+  })
+
+# A complete serving with concurrent controls and a blocked oven step.
+{:ok, workspace_recipe} =
+  Recipes.create_recipe(%{
+    name: "Cooking workspace browser fixture #{System.system_time(:microsecond)}",
+    base_servings: "10",
+    lines: [%{ingredient_id: ingredient.id, quantity: "2", unit: "kg"}]
+  })
+
+line_id = hd(workspace_recipe.lines).id
+
+first =
+  Map.merge(Procedure.step(), %{
+    "title" => "Trouba",
+    "instruction" => "Vložit do trouby",
+    "phase" => "prepare",
+    "active" => 0,
+    "wait" => 180,
+    "timer" => 3,
+    "equipment" => ["Trouba"],
+    "uses" => [%{"line_id" => line_id, "share" => "0.5", "preparation" => ""}]
+  })
+
+second =
+  Map.merge(Procedure.step(), %{
+    "title" => "Příloha",
+    "instruction" => "Vařit přílohu",
+    "active" => 0,
+    "wait" => 180,
+    "timer" => 5,
+    "equipment" => ["Sporák"],
+    "uses" => [%{"line_id" => line_id, "share" => "0.5", "preparation" => ""}]
+  })
+
+third =
+  Map.merge(Procedure.step(), %{
+    "title" => "Dokončení po troubě",
+    "instruction" => "Zkontrolovat a vydat",
+    "active" => 0,
+    "wait" => 0,
+    "equipment" => ["Trouba"],
+    "after" => [%{"id" => first["id"], "event" => "done", "delay" => 0}]
+  })
+
+{:ok, _} =
+  Recipes.save_method(workspace_recipe, nil, %{
+    "name" => "Zkušební podání",
+    "document" => Map.put(Procedure.empty(), "steps", [first, second, third])
   })
 
 Process.sleep(:infinity)

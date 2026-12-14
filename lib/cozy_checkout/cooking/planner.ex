@@ -108,14 +108,26 @@ defmodule CozyCheckout.Cooking.Planner do
       Enum.flat_map(steps, fn step ->
         if get_in(states, [step["id"], "status"]) in ~w(started waiting) and
              is_integer(step["wait"]) do
-          finish = get_in(states, [step["id"], "at"]) + (step["active"] || 0) + step["wait"]
+          passive_at = get_in(states, [step["id"], "passive_at"])
+
+          finish =
+            (passive_at || get_in(states, [step["id"], "at"]) + (step["active"] || 0)) +
+              step["wait"]
+
           if finish > now, do: [finish], else: []
         else
           []
         end
       end)
 
-    case deadlines ++ waits do
+    overdue? =
+      Enum.any?(state["timers"] || %{}, fn {_, timer} ->
+        is_integer(timer["deadline"]) and timer["deadline"] <= now
+      end)
+
+    windows = if overdue?, do: [], else: deadlines ++ waits
+
+    case windows do
       [] ->
         []
 
@@ -144,7 +156,11 @@ defmodule CozyCheckout.Cooking.Planner do
           wait =
             if is_nil(step["wait"]),
               do: nil,
-              else: max(0, (step["active"] || 0) + step["wait"] - elapsed - (active || 0))
+              else:
+                if(status["passive_at"],
+                  do: max(0, status["passive_at"] + step["wait"] - now),
+                  else: max(0, (step["active"] || 0) + step["wait"] - elapsed - (active || 0))
+                )
 
           Map.merge(step, %{
             "active" => active,
@@ -178,37 +194,62 @@ defmodule CozyCheckout.Cooking.Planner do
     plan(unfinished, capacities || %{})
   end
 
-  def available(steps, state, now, capacities \\ %{}) do
+  @doc "Shared eligibility for recommendations, cards and server commands."
+  def availability(steps, state, now, capacities \\ %{}) do
     capacities = capacities || %{}
     states = state["steps"] || %{}
     running = Enum.filter(steps, &(get_in(states, [&1["id"], "status"]) in ~w(started waiting)))
 
     active =
-      Enum.count(running, fn s ->
-        started = get_in(states, [s["id"], "at"])
-
-        get_in(states, [s["id"], "status"]) == "started" and
-          (is_nil(s["active"]) or started + s["active"] > now)
+      Enum.find(running, fn step ->
+        get_in(states, [step["id"], "status"]) == "started" and
+          step["active"] != 0
       end)
 
-    Enum.filter(steps, fn step ->
-      status = get_in(states, [step["id"], "status"])
-
-      is_nil(status) and active < 1 and
-        Enum.all?(step["after"], fn d ->
-          prev = states[d["id"]] || %{}
+    Map.new(steps, fn step ->
+      dependency =
+        Enum.find(step["after"], fn dep ->
+          previous = states[dep["id"]] || %{}
+          at = if dep["event"] == "done", do: previous["ended"], else: previous["at"]
 
           eligible =
-            if d["event"] == "done",
-              do: prev["status"] in ~w(done skipped),
-              else: not is_nil(prev["at"])
+            if dep["event"] == "done",
+              do: previous["status"] in ~w(done skipped),
+              else: not is_nil(previous["at"])
 
-          at = if d["event"] == "done", do: prev["ended"], else: prev["at"]
-          eligible and is_integer(at) and at + d["delay"] <= now
-        end) and
-        Enum.all?(step["equipment"], fn name ->
-          Enum.count(running, &(name in &1["equipment"])) < Map.get(capacities, name, 1)
+          not (eligible and is_integer(at) and at + dep["delay"] <= now)
         end)
+
+      equipment =
+        Enum.find(step["equipment"], fn name ->
+          Enum.count(running, &(name in &1["equipment"])) >= Map.get(capacities, name, 1)
+        end)
+
+      reason =
+        cond do
+          not is_nil(states[step["id"]]) -> :in_progress_or_finished
+          dependency -> {:dependency, dependency["id"], dependency["delay"]}
+          active -> {:cook, active["id"]}
+          equipment -> {:equipment, equipment}
+          true -> :ready
+        end
+
+      {step["id"], reason}
     end)
+  end
+
+  def available(steps, state, now, capacities \\ %{}) do
+    eligibility = availability(steps, state, now, capacities)
+    Enum.filter(steps, &(eligibility[&1["id"]] == :ready))
+  end
+
+  def current(steps, state, now, capacities \\ %{}) do
+    Enum.find(steps, fn step ->
+      status = get_in(state, ["steps", step["id"]]) || %{}
+
+      status["status"] == "started" and
+        step["active"] != 0
+    end) || List.first(available(steps, state, now, capacities)) ||
+      Enum.find(steps, &(get_in(state, ["steps", &1["id"], "status"]) in ~w(started waiting)))
   end
 end

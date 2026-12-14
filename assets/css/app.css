@@ -103,6 +103,7 @@
 @custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);
 @custom-variant phx-submit-loading (.phx-submit-loading&, .phx-submit-loading &);
 @custom-variant phx-change-loading (.phx-change-loading&, .phx-change-loading &);
+@custom-variant phx-connected (.phx-connected&, .phx-connected &);
 
 /* Use the data attribute for dark mode  */
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
@@ -530,3 +531,9 @@ h1, h2, h3, h4, h5, h6,
   #cooking-workspace details > * { display: block; }
   #cooking-workspace { max-width: none; font-size: 11pt; color: black; }
 }
+
+/* Cooking is a focused workspace; its own Back link retains access to administration. */
+#admin-shell:has(#cooking-workspace[data-active="true"]) > #admin-sidebar,
+#admin-workspace:has(#cooking-workspace[data-active="true"]) > #admin-brand-header,
+#admin-workspace:has(#cooking-workspace[data-active="true"]) > #admin-mobile-navigation { display: none; }
+#admin-shell:has(#cooking-workspace[data-active="true"]) { display: block; }
