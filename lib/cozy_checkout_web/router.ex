@@ -202,6 +202,10 @@ defmodule CozyCheckoutWeb.Router do
       live "/recipes", RecipeLive.Index, :index
       live "/recipes/new", RecipeLive.Index, :new
       live "/recipes/menu/:kind/:item_id", RecipeLive.Links
+      live "/recipes/:id/procedure", RecipeLive.Procedure
+      live "/recipes/:id/cook", RecipeLive.Cook
+      live "/cooking/menu/:item_id", RecipeLive.Cook
+      live "/cooking/:session_id", RecipeLive.Cook
       live "/recipes/:id/edit", RecipeLive.Index, :edit
       live "/recipes/:id", RecipeLive.Show
       live "/ingredient-categories", RecipeLive.Categories, :index

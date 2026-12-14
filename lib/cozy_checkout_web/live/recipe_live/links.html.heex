@@ -30,6 +30,25 @@
     >
       {@error}
     </p>
+    <.link
+      :if={@result}
+      id="cook-menu"
+      navigate={~p"/admin/cooking/menu/#{@item.id}"}
+      class="btn btn-primary"
+    >Uvařit toto podání</.link>
+    <div :if={@result}>
+      <button
+        :for={r <- @result.recipes}
+        :if={
+          r.recommended_side_id &&
+            not Enum.any?(@result.recipes, &(&1.id == r.recommended_side_id))
+        }
+        type="button"
+        class="btn"
+        phx-click="add_side"
+        phx-value-id={r.recommended_side_id}
+      >Přidat doporučenou přílohu k {r.name}</button>
+    </div>
     <.consumption_table :if={@result} id="menu-consumption" result={@result} />
   </div>
 </Layouts.app>

@@ -297,3 +297,14 @@ config :cozy_checkout, :mailbox_reply_ai,
   enabled: System.get_env("MAILBOX_REPLY_AI_ENABLED", "false") == "true",
   api_key: System.get_env("OPENAI_API_KEY"),
   model: System.get_env("MAILBOX_REPLY_AI_MODEL", "gpt-5.4-mini")
+
+# Recipe proposals are independent of cooking saved procedures. Daily run ceilings
+# bound spend by a configured model and at most 8,000 output tokens per request.
+config :cozy_checkout, :recipe_ai,
+  enabled: System.get_env("RECIPE_AI_ENABLED", "false") == "true",
+  api_key: System.get_env("OPENAI_API_KEY"),
+  model: System.get_env("RECIPE_AI_MODEL"),
+  daily_runs: String.to_integer(System.get_env("RECIPE_AI_DAILY_RUNS", "20")),
+  max_pending: String.to_integer(System.get_env("RECIPE_AI_MAX_PENDING", "3")),
+  daily_token_budget: String.to_integer(System.get_env("RECIPE_AI_DAILY_TOKEN_BUDGET", "960000")),
+  max_input_bytes: 40_000

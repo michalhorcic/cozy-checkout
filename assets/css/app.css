@@ -517,3 +517,16 @@ h1, h2, h3, h4, h5, h6,
   .billing-line-heading { display: grid; }
   .billing-line-name, .billing-line-delete { grid-column: auto; grid-row: auto; }
 }
+
+@media print {
+  body:has(#cooking-workspace) header,
+  body:has(#cooking-workspace) aside,
+  #cooking-workspace nav,
+  #cooking-workspace button,
+  #cooking-workspace form,
+  #cooking-workspace > div > a,
+  #cooking-workspace article[id^="cooking-step-"] { display: none !important; }
+  #cooking-print-plan { display: block !important; }
+  #cooking-workspace details > * { display: block; }
+  #cooking-workspace { max-width: none; font-size: 11pt; color: black; }
+}

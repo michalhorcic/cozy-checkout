@@ -13,7 +13,42 @@ defmodule CozyCheckout.Recipes do
       from r in Recipe, order_by: r.name, preload: [lines: [ingredient: ^ingredient_query()]]
 
     query = if archived, do: query, else: where(query, [r], is_nil(r.archived_at))
-    query |> matching_recipe_names(search) |> Repo.all()
+    query |> matching_recipe_names(search) |> Repo.all() |> with_procedure_summaries()
+  end
+
+  defp with_procedure_summaries([]), do: []
+
+  defp with_procedure_summaries(recipes) do
+    ids = Enum.map(recipes, & &1.id)
+
+    summaries =
+      Repo.all(
+        from m in CozyCheckout.Recipes.Method,
+          where: m.recipe_id in ^ids and is_nil(m.archived_at),
+          select:
+            {m.recipe_id, m.status,
+             fragment(
+               "(SELECT CASE WHEN bool_or(s->>'active' IS NULL) THEN NULL ELSE sum((s->>'active')::integer)::integer END FROM jsonb_array_elements(?->'steps') s)",
+               m.document
+             ),
+             fragment(
+               "(SELECT CASE WHEN bool_or(s->>'wait' IS NULL) THEN NULL ELSE sum((s->>'wait')::integer)::integer END FROM jsonb_array_elements(?->'steps') s)",
+               m.document
+             )}
+      )
+      |> Enum.group_by(&elem(&1, 0))
+
+    rank = %{"draft" => 1, "reviewed" => 2, "tried" => 3}
+
+    Enum.map(recipes, fn r ->
+      case Map.get(summaries, r.id, []) |> Enum.max_by(&rank[elem(&1, 1)], fn -> nil end) do
+        nil ->
+          r
+
+        {_, status, active, wait} ->
+          %{r | procedure_status: status, procedure_active: active, procedure_wait: wait}
+      end
+    end)
   end
 
   @recipe_page_size 30
@@ -98,6 +133,153 @@ defmodule CozyCheckout.Recipes do
         lines:
           from(l in RecipeLine, order_by: l.position, preload: [ingredient: ^ingredient_query()])
       )
+
+  @doc "Bulk procedure loading: a fixed number of queries regardless of catalogue size."
+  def procedures(recipes) do
+    Repo.preload(recipes,
+      methods:
+        from(m in CozyCheckout.Recipes.Method,
+          where: is_nil(m.archived_at),
+          order_by: [m.position, m.id]
+        )
+    )
+  end
+
+  def method_timing(method) do
+    steps = method.document["steps"]
+    {:ok, planned} = CozyCheckout.Cooking.Planner.plan(steps)
+
+    sum = fn key ->
+      if Enum.all?(steps, &is_integer(&1[key])),
+        do: Enum.reduce(steps, 0, &(&1[key] + &2)),
+        else: nil
+    end
+
+    %{
+      active: sum.("active"),
+      wait: sum.("wait"),
+      earliest:
+        if(Enum.any?(planned, & &1["unknown_time"]),
+          do: nil,
+          else: Enum.map(planned, & &1["finish"]) |> Enum.max(fn -> 0 end)
+        ),
+      verified_for: method.document["verified_for"]
+    }
+  end
+
+  def save_method(recipe, method, attrs) do
+    Repo.transaction(fn ->
+      current = Repo.one!(from r in Recipe, where: r.id == ^recipe.id, lock: "FOR UPDATE")
+      if current.lock_version != recipe.lock_version, do: Repo.rollback(:stale)
+      recipe = get_recipe!(recipe.id)
+      doc = attrs["document"] || %{}
+
+      case CozyCheckout.Recipes.Procedure.validate(doc, Enum.map(recipe.lines, & &1.id)) do
+        {:error, error} -> Repo.rollback(error)
+        {:ok, _} -> :ok
+      end
+
+      method = if method, do: method, else: %CozyCheckout.Recipes.Method{recipe_id: recipe.id}
+      if method.recipe_id != recipe.id, do: Repo.rollback(:invalid_method)
+      cs = CozyCheckout.Recipes.Method.changeset(method, attrs)
+      cs = if method.id, do: optimistic_lock(cs, :lock_version), else: cs
+
+      saved =
+        case Repo.insert_or_update(cs) do
+          {:ok, saved} -> saved
+          {:error, cs} -> Repo.rollback(cs)
+        end
+
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      saved
+    end)
+  rescue
+    Ecto.StaleEntryError -> {:error, :stale}
+  end
+
+  def archive_method(recipe, method) do
+    Repo.transaction(fn ->
+      current = Repo.one!(from r in Recipe, where: r.id == ^recipe.id, lock: "FOR UPDATE")
+
+      if current.lock_version != recipe.lock_version or method.recipe_id != recipe.id,
+        do: Repo.rollback(:stale)
+
+      method
+      |> change(archived_at: DateTime.truncate(DateTime.utc_now(), :second))
+      |> optimistic_lock(:lock_version)
+      |> Repo.update!()
+
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+    end)
+  rescue
+    Ecto.StaleEntryError -> {:error, :stale}
+  end
+
+  def create_variant(recipe, name) do
+    Repo.transaction(fn ->
+      current = Repo.one!(from r in Recipe, where: r.id == ^recipe.id, lock: "FOR SHARE")
+      if current.lock_version != recipe.lock_version, do: Repo.rollback(:stale)
+      recipe = get_recipe!(recipe.id) |> procedures()
+
+      attrs = %{
+        "name" => name,
+        "base_servings" => recipe.base_servings,
+        "variant_of_id" => recipe.id,
+        "notes" => recipe.notes,
+        "cooking_notes" => recipe.cooking_notes,
+        "recommended_side_id" => recipe.recommended_side_id,
+        "lines" =>
+          Enum.map(recipe.lines, fn l ->
+            Map.new(
+              [:ingredient_id, :quantity, :unit, :notes],
+              &{Atom.to_string(&1), Map.get(l, &1)}
+            )
+          end)
+      }
+
+      clone =
+        case create_recipe(attrs) do
+          {:ok, clone} -> clone
+          {:error, error} -> Repo.rollback(error)
+        end
+
+      ids = Enum.zip(recipe.lines, clone.lines) |> Map.new(fn {old, new} -> {old.id, new.id} end)
+
+      Enum.each(recipe.methods, fn method ->
+        steps =
+          Enum.map(
+            method.document["steps"],
+            &Map.update!(&1, "uses", fn uses ->
+              Enum.map(uses, fn u -> Map.update!(u, "line_id", fn id -> ids[id] end) end)
+            end)
+          )
+
+        exceptions =
+          Enum.map(
+            method.document["exceptions"],
+            &Map.update!(&1, "line_id", fn id -> ids[id] end)
+          )
+
+        doc =
+          Map.merge(method.document, %{
+            "steps" => steps,
+            "exceptions" => exceptions,
+            "verified_for" => ""
+          })
+
+        %CozyCheckout.Recipes.Method{recipe_id: clone.id}
+        |> CozyCheckout.Recipes.Method.changeset(%{
+          name: method.name,
+          document: doc,
+          status: "draft",
+          position: method.position
+        })
+        |> Repo.insert!()
+      end)
+
+      get_recipe!(clone.id)
+    end)
+  end
 
   def list_ingredients(search \\ "", archived \\ false) do
     query = ingredient_query() |> order_by([i], i.name)
@@ -277,6 +459,11 @@ defmodule CozyCheckout.Recipes do
 
   defp save_recipe(recipe, attrs) do
     Repo.transaction(fn ->
+      if recipe.id do
+        current = Repo.one!(from r in Recipe, where: r.id == ^recipe.id, lock: "FOR UPDATE")
+        if current.lock_version != recipe.lock_version, do: Repo.rollback(:stale)
+      end
+
       cs = Recipe.changeset(recipe, attrs)
       ids = get_field(cs, :lines, []) |> Enum.map(& &1.ingredient_id) |> Enum.reject(&is_nil/1)
 
@@ -288,6 +475,7 @@ defmodule CozyCheckout.Recipes do
       # reprocesses :replace actions and crashes when a persisted line is removed.
       cs = Recipe.changeset(recipe, attrs, &validate_ingredient_line(&1, ingredients))
 
+      cs = protect_procedure_lines(cs, recipe)
       cs = if recipe.id, do: optimistic_lock(cs, :lock_version), else: cs
 
       case Repo.insert_or_update(cs) do
@@ -297,6 +485,27 @@ defmodule CozyCheckout.Recipes do
     end)
   rescue
     Ecto.StaleEntryError -> {:error, :stale}
+  end
+
+  defp protect_procedure_lines(cs, %{id: nil}), do: cs
+
+  defp protect_procedure_lines(cs, recipe) do
+    retained = get_field(cs, :lines, []) |> Enum.map(& &1.id)
+
+    methods =
+      Repo.all(
+        from m in CozyCheckout.Recipes.Method,
+          where: m.recipe_id == ^recipe.id and is_nil(m.archived_at),
+          select: m.document
+      )
+
+    if Enum.any?(methods, fn doc ->
+         Enum.any?(doc["steps"], fn step ->
+           Enum.any?(step["uses"], &(&1["line_id"] not in retained))
+         end)
+       end),
+       do: add_error(cs, :lines, "Surovinu používá postup. Nejprve upravte jeho vazby."),
+       else: cs
   end
 
   defp validate_ingredient_line(line, ingredients) do

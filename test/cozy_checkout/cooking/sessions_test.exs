@@ -1,0 +1,244 @@
+defmodule CozyCheckout.Cooking.SessionsTest do
+  use CozyCheckout.DataCase, async: false
+  import CozyCheckout.RecipeFixtures
+  alias CozyCheckout.{Recipes, Cooking}
+  alias CozyCheckout.Recipes.{Procedure, Consumption}
+
+  defp setup_recipe do
+    i = ingredient_fixture()
+
+    r =
+      recipe_fixture(i, %{
+        lines: [
+          %{ingredient_id: i.id, quantity: "1", unit: "kg"},
+          %{ingredient_id: i.id, quantity: "2", unit: "kg"}
+        ]
+      })
+
+    [a, b] = r.lines
+    uses = fn id, share -> %{"line_id" => id, "share" => share, "preparation" => "Nadrobno"} end
+
+    first =
+      Map.merge(Procedure.step(), %{
+        "title" => "Základ",
+        "instruction" => "Orestovat",
+        "active" => 10,
+        "wait" => 100,
+        "timer" => 30,
+        "uses" => [uses.(a.id, "0.8"), uses.(b.id, "1")]
+      })
+
+    second =
+      Map.merge(Procedure.step(), %{
+        "title" => "Dokončení",
+        "instruction" => "Vmíchat",
+        "active" => 5,
+        "wait" => 0,
+        "uses" => [uses.(a.id, "0.2")],
+        "after" => [%{"id" => first["id"], "event" => "done", "delay" => 0}]
+      })
+
+    doc = Map.put(Procedure.empty(), "steps", [first, second])
+    {:ok, method} = Recipes.save_method(r, nil, %{"name" => "Sporák", "document" => doc})
+    {Recipes.get_recipe!(r.id), method}
+  end
+
+  test "20 adults and 6 children preserve repeated rows and ingredient totals exactly" do
+    {r, m} = setup_recipe()
+    {:ok, s} = Cooking.start([r.id], %{r.id => m.id}, 20, 6, "0.7", "device")
+
+    amount =
+      s.snapshot["steps"]
+      |> Enum.flat_map(& &1["ingredients"])
+      |> Enum.reduce(Decimal.new(0), &Decimal.add(&2, Decimal.new(&1["quantity"])))
+
+    [total] = Consumption.calculate([r], 20, 6, "0.7").quantities
+    assert Decimal.equal?(amount, total.quantity)
+    assert length(s.snapshot["components"] |> hd() |> Map.fetch!("lines")) == 2
+    assert r.notes == Recipes.get_recipe!(r.id).notes
+  end
+
+  test "snapshot survives catalogue changes; versions and takeover reject concurrent writes" do
+    {r, m} = setup_recipe()
+    {:ok, s} = Cooking.start([r.id], %{r.id => m.id}, 10, 0, "0.7", "first")
+    assert {:ok, _} = Recipes.update_recipe(r, %{name: "Nový název #{r.id}"})
+    assert Cooking.get!(s.id).snapshot == s.snapshot
+    assert {:error, :other_device} = Cooking.command(s, "second", :pause)
+    assert {:ok, taken} = Cooking.command(s, "second", :takeover)
+    assert {:error, :stale} = Cooking.command(s, "first", :pause)
+    assert {:error, :other_device} = Cooking.command(taken, "first", :pause)
+    assert {:ok, _} = Cooking.command(taken, "second", :pause)
+  end
+
+  test "timers are explicit, survive steps and freeze under pause" do
+    {r, m} = setup_recipe()
+    {:ok, s} = Cooking.start([r.id], %{r.id => m.id}, 10, 0, "0.7", "device")
+    [a, b] = s.snapshot["steps"]
+    assert s.state["timers"] == %{}
+    assert {:error, :blocked} = Cooking.command(s, "device", {:step, b["id"], "started"}, 100)
+    {:ok, s} = Cooking.command(s, "device", {:step, a["id"], "started"}, 100)
+    {:ok, s} = Cooking.command(s, "device", {:timer, a["id"], :start}, 100)
+    {:ok, s} = Cooking.command(s, "device", {:step, a["id"], "done"}, 120)
+    assert get_in(s.state, ["timers", a["id"], "deadline"]) == 130
+    {:ok, s} = Cooking.command(s, "device", :pause, 125)
+    {:ok, s} = Cooking.command(s, "device", :resume, 225)
+    assert get_in(s.state, ["timers", a["id"], "deadline"]) == 230
+    assert {:error, :unfinished} = Cooking.command(s, "device", :finish, 231)
+    {:ok, s} = Cooking.command(s, "device", {:step, b["id"], "done"}, 232)
+
+    assert {:error, :dependent_started} =
+             Cooking.command(s, "device", {:step, a["id"], "undo"}, 233)
+
+    assert {:ok, finished} = Cooking.command(s, "device", :finish, 234)
+    assert finished.finished_at
+  end
+
+  test "explicit replan uses snapshot norms even after source changes and preserves completed work" do
+    {r, m} = setup_recipe()
+    {:ok, s} = Cooking.start([r.id], %{r.id => m.id}, 0, 0, "0.7", "device")
+    [a | _] = s.snapshot["steps"]
+    {:ok, s} = Cooking.command(s, "device", {:step, a["id"], "done"}, 100)
+    {:ok, _} = Recipes.update_recipe(r, %{base_servings: "1000"})
+    assert {:ok, replanned} = Cooking.replan(s, "device", 20, 6, Decimal.new("0.7"))
+    assert get_in(replanned.state, ["steps", a["id"], "status"]) == "done"
+    [row | _] = hd(replanned.snapshot["components"])["lines"]
+    assert Decimal.compare(Decimal.new(row["quantity"]), 0) == :gt
+    assert length(replanned.state["replans"]) == 1
+  end
+
+  test "method alternatives never add two procedures to a session" do
+    {r, m} = setup_recipe()
+
+    {:ok, other} =
+      Recipes.save_method(r, nil, %{"name" => "Konvektomat", "document" => m.document})
+
+    {:ok, s} = Cooking.start([r.id], %{r.id => other.id}, 10, 0, "0.7", "device")
+    assert length(s.snapshot["steps"]) == 2
+    assert hd(s.snapshot["components"])["method"] == "Konvektomat"
+  end
+
+  test "removing a referenced recipe line is rejected and stale methods cannot overwrite edits" do
+    {r, m} = setup_recipe()
+    [first | _] = r.lines
+
+    attrs = %{
+      lines: [
+        %{
+          id: first.id,
+          ingredient_id: first.ingredient_id,
+          quantity: first.quantity,
+          unit: first.unit
+        }
+      ]
+    }
+
+    assert {:error, %Ecto.Changeset{}} = Recipes.update_recipe(r, attrs)
+
+    assert {:ok, _} =
+             Recipes.save_method(r, m, %{"name" => "Nový postup", "document" => m.document})
+
+    assert {:error, :stale} =
+             Recipes.save_method(r, m, %{"name" => "Starý postup", "document" => m.document})
+  end
+
+  test "variants copy once with new line references" do
+    {r, m} = setup_recipe()
+    assert {:ok, variant} = Recipes.create_variant(r, "Varianta #{r.id}")
+    variant = Recipes.procedures(variant)
+    assert variant.variant_of_id == r.id
+    assert hd(variant.methods).document != m.document
+
+    assert {:ok, _} =
+             Procedure.validate(hd(variant.methods).document, Enum.map(variant.lines, & &1.id))
+
+    assert {:ok, _} = Recipes.update_recipe(r, %{name: "Původní #{r.id}"})
+    assert Recipes.get_recipe!(variant.id).name == variant.name
+  end
+
+  test "batch capacity splits large quantities without adding consumption or changing cooking times" do
+    {r, m} = setup_recipe()
+    document = Map.put(m.document, "batch_servings", 8)
+    {:ok, m} = Recipes.save_method(r, m, %{"name" => "GN", "document" => document})
+    {:ok, session} = Cooking.start([r.id], %{r.id => m.id}, 20, 6, "0.7", "device")
+    assert hd(session.snapshot["components"])["batches"] == 4
+    assert length(session.snapshot["steps"]) == 8
+
+    total =
+      session.snapshot["steps"]
+      |> Enum.flat_map(& &1["ingredients"])
+      |> Enum.reduce(Decimal.new(0), &Decimal.add(&2, Decimal.new(&1["quantity"])))
+
+    [expected] = Consumption.calculate([r], 20, 6, "0.7").quantities
+    assert Decimal.equal?(total, expected.quantity)
+    assert Enum.count(session.snapshot["steps"], &(&1["wait"] == 100)) == 4
+  end
+
+  test "source liquid ranges scale visibly while shopping consumption keeps its norm" do
+    ingredient = ingredient_fixture(%{base_unit: "l"})
+
+    recipe =
+      recipe_fixture(ingredient, %{
+        base_servings: "4",
+        lines: [
+          %{ingredient_id: ingredient.id, quantity: "600", unit: "ml", notes: "600–750 ml vývaru"}
+        ]
+      })
+
+    [line] = recipe.lines
+
+    step =
+      Map.merge(Procedure.step(), %{
+        "title" => "Vývar",
+        "instruction" => "Přidat podle hustoty",
+        "uses" => [%{"line_id" => line.id, "share" => "1", "preparation" => ""}]
+      })
+
+    {:ok, method} =
+      Recipes.save_method(recipe, nil, %{
+        "name" => "Sporák",
+        "document" => Map.put(Procedure.empty(), "steps", [step])
+      })
+
+    {:ok, session} = Cooking.start([recipe.id], %{recipe.id => method.id}, 20, 6, "0.7", "device")
+    [row] = hd(session.snapshot["steps"])["ingredients"]
+    assert Decimal.equal?(Decimal.new(row["quantity"]), "3.63")
+    assert Decimal.equal?(Decimal.new(row["quantity_max"]), "4.5375")
+    [norm] = Consumption.calculate([recipe], 20, 6, "0.7").quantities
+    assert Decimal.equal?(norm.quantity, "3.63")
+  end
+
+  test "several timers remain independent and reset is explicit" do
+    {r, m} = setup_recipe()
+    doc = update_in(m.document, ["steps", Access.at(1)], &Map.put(&1, "timer", 45))
+    {:ok, m} = Recipes.save_method(r, m, %{"name" => m.name, "document" => doc})
+    {:ok, session} = Cooking.start([r.id], %{r.id => m.id}, 10, 0, "0.7", "device")
+    [a, b] = session.snapshot["steps"]
+    {:ok, session} = Cooking.command(session, "device", {:timer, a["id"], :start}, 100)
+    {:ok, session} = Cooking.command(session, "device", {:timer, b["id"], :start}, 110)
+    assert map_size(session.state["timers"]) == 2
+    {:ok, session} = Cooking.command(session, "device", {:timer, a["id"], {:adjust, 60}}, 120)
+    assert get_in(session.state, ["timers", a["id"], "deadline"]) == 190
+    assert get_in(session.state, ["timers", b["id"], "deadline"]) == 155
+    {:ok, session} = Cooking.command(session, "device", {:timer, a["id"], :reset}, 121)
+    assert map_size(session.state["timers"]) == 1
+    assert Cooking.get!(session.id).state == session.state
+  end
+
+  test "target time keeps the local value and stores the browser offset as UTC" do
+    {r, m} = setup_recipe()
+
+    {:ok, session} =
+      Cooking.start([r.id], %{r.id => m.id}, 10, 0, "0.7", "device", %{
+        "target" => "2026-12-14T18:30",
+        "target_offset" => "-60"
+      })
+
+    assert session.snapshot["target"] == "2026-12-14T18:30"
+    assert session.snapshot["target_utc"] == "2026-12-14T17:30:00Z"
+
+    assert {:error, :invalid_target} =
+             Cooking.start([r.id], %{r.id => m.id}, 10, 0, "0.7", "device", %{
+               "target" => "invalid"
+             })
+  end
+end

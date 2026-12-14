@@ -1,0 +1,67 @@
+# Recepty a režim vaření
+
+## Použití
+
+Knihovna filtruje Bez postupu / Návrh / Zkontrolováno / Vyzkoušeno. Detail zachovává kalkulačku a suroviny, náklady a zdroj jsou sbalené. Postup se upravuje odděleně od norem surovin. Kroky lze přesouvat šipkami nebo přetažením; pokročilá pole se zobrazí na vyžádání.
+
+Metody Sporák a Konvektomat jsou alternativy nad stejnými řádky. Varianta je nový samostatný recept, včetně jednorázově zkopírovaných postupů a přemapovaných řádků; další změny se nedědí. Doporučená příloha se do menu a nákupu dostane až výslovným přidáním. Založení varianty ji samo nenahradí v existujícím menu.
+
+Začít vařit otevře výběr dávky a metody. Z menu použijte Uvařit toto podání; počty a koeficient se převezmou podle druhu jídla. Čas výdeje se převádí z místního času prohlížeče na UTC s offsetem platným pro zadané datum. Start odmítne mezitím změněné menu nebo počty a podání bez platných postupů. Nepokryté textové doplňky zůstanou viditelné jako upozornění; textová příloha se sama nestane surovinovou normou.
+
+Pracovní pohled má fáze Připravit / Vařit / Vydat. Přípravu lze vrátit nebo přeskočit. Množství pochází ze stabilního řádku receptury, nikoli z čísel napsaných do pokynu. Podíly souhrnně nesmějí přesáhnout 1; nerozdělené množství lze vysvětlit výjimkou. Podkladové poznámky zůstávají dostupné. Čas a teplota se automaticky nenásobí počtem porcí. Nulová dávka nevytvoří spotřebu.
+
+Původní rozsah typu „600–750 ml vývaru“ se rozpozná jen při přesné shodě dolní hodnoty a jednotky s normou. Obě hranice se přepočtou a zobrazí u kroku; norma pro nákup a náklady zůstává původní. Žádné převody kg/ks ani zaokrouhlování kusů se nevymýšlejí.
+
+Krok se dokončuje nebo přeskakuje ručně. Uplynutí časovače pouze připomíná kontrolu. Každý časovač má vlastní deadline; pokračuje po dokončení kroku, lze ho upravit o minutu, pozastavit nebo zrušit. Opakovaný start běžícího časovače ho neresetuje. Pauza session zmrazí běžící časovače a aktivní práci; pokračování posune jejich časy o délku pauzy. Dokončení celého vaření ukončí jeho časovače. Tlačítko Teď čeká umožní uvolnit pracovní kapacitu také u kroku bez zadané aktivní doby; zařízení zůstává obsazené do dokončení kroku.
+
+Hotový postup lze číst bez spouštění časovačů. Volitelný režim jednoho kroku nemění uložený plán. Tisk obsahuje celý pracovní plán a přepočtené suroviny. Zkušenost po vaření se ukládá k session; do zvoleného receptu ji přenese až samostatná akce. Dokončení neodepisuje sklad ani mrazák.
+
+## Plán podání
+
+Deterministický plán respektuje dokončení / zahájení s prodlevou, jednoho kuchaře a současné obsazení vybavení. Chybějící časy a kapacity jsou výslovně neznámé, nikoli ověřená nula. Neznámé vybavení se plánuje konzervativně jako jediný slot. Doba zařízení zahrnuje aktivní práci i čekání; kuchař může během čekání pracovat jinde.
+
+Kapacita metody v dospělých ekvivalentních porcích na várku rozdělí velkou dávku na samostatné várky s vlastními závislostmi a přesnými množstvími, včetně menší poslední várky. Trvání se opakuje za každou várku, nikoli násobí teplota. Počet současných dávek zařízení se zadává při startu. Nezadanou kapacitu nelze považovat za provozně ověřené plánování GN.
+
+Teď / Mezitím / Potom ukazuje skutečný stav. Co stihnu během čekání nabídne pouze dostupné úkony se známou aktivní dobou, které se vejdou před nejbližší kontrolu nebo konec čekání. Systém automaticky neslučuje dietní a masové základy. Pořadí lze změnit v celém plánu; závislosti a kapacity mají přednost. Odhad zbývající práce používá skutečná zahájení a hotové kroky, nikoli plný původní čas znovu.
+
+## Session a souběh
+
+Session obsahuje neměnný základ receptur, řádků, koeficientu a zvolených metod. Její URL `/admin/cooking/:session_id` umožňuje návrat. Rozvařené plány jsou dostupné také před startem dalšího vaření. Změna katalogu, rezervace nebo menu snapshot nepřepíše. Výslovné přeplánování používá základní množství ze snapshotu a zachová stavy i historii zahájených a dokončených množství. Nelze odstranit várku s běžící prací nebo časovačem; nejprve ji dokončete nebo časovač zrušte.
+
+Zápisy vyžadují aktuální revizi a ovládající zařízení. Jiné zařízení může číst a výslovně převzít ovládání. ID zařízení je uloženo v sessionStorage prohlížeče; nejde o osobní účet. Sdílený admin PIN nadále chrání všechny receptové, pracovní i tiskové cesty. Neexistuje režim spolupráce více kuchařů ani plný offline provoz.
+
+Odpočet se počítá z deadline, nezávisí na počtu tiků prohlížeče. Wake Lock je volitelný. Zvuk se aktivuje a otestuje po interakci. Prohlížeč na pozadí nebo zamčený telefon neposkytuje spolehlivý alarm; tato funkce neslibuje notifikace mimo aktivní stránku.
+
+## Nasazení a převod podkladů
+
+1. Spusťte standardní Ecto migrace včetně `20261214120000_add_recipe_cooking.exs`. Přidávají se pouze tabulky a sloupce; stávající normy, náklady, nákupy ani mrazák se nepřepisují.
+2. Sestavte standardní frontendové assety.
+3. Volitelný bezpečný převod: `mix recipes.import_procedures`. V release lze zavolat postupně `CozyCheckout.Recipes.PilotProcedures.import()` a `CozyCheckout.Recipes.LegacyProcedures.import()` přes standardní release eval v běžícím prostředí s dostupným Repo.
+4. Zkontrolujte návrhy v editoru a vyplňte chybějící surovinové vazby, časy a kapacity. Zkontrolováno označuje kontrolu textu, Vyzkoušeno zkušenost v kuchyni.
+
+Import je idempotentní. Piloty mají navíc přesnou kontrolu původních řádků a poznámek. Obecný převod 20 vegetariánských podkladů kopíruje zdrojové odstavce Sporák / Konvektomat do oddělených návrhů. Původní poznámky vždy zachová, existující metody a upravené poznámky přeskočí. Nedoplňuje skrytě suroviny ani přílohy a nepotvrzuje provozní použitelnost zdroje. Převod zvýší revizi receptu, takže souběžný editor nebo AI nemůže uložit starý podklad.
+
+## AI
+
+Vaření a editace uložených postupů fungují bez API. AI je standardně vypnutá. Pro aktivaci nastavte:
+
+| Proměnná | Výchozí hodnota / význam |
+| --- | --- |
+| `RECIPE_AI_ENABLED` | `false` |
+| `OPENAI_API_KEY` | Existující klíč, pouze na serveru |
+| `RECIPE_AI_MODEL` | Povinný při aktivaci; bez vynuceného produkčního modelu |
+| `RECIPE_AI_DAILY_RUNS` | `20`, včetně explicitních opakování |
+| `RECIPE_AI_MAX_PENDING` | `3`, součet čekajících a běžících požadavků |
+| `RECIPE_AI_DAILY_TOKEN_BUDGET` | `960000`, konzervativní rezervace 48 000 tokenů na běh |
+
+Oban má frontu `recipe_ai: 1`. Vstup je omezen 40 000 bajty a zadání 2 000 bajty, výstup 8 000 tokeny a 80 000 bajty JSON. Rezervace počítá se vstupem až 40 000 tokenů a 8 000 výstupními tokeny; denní limit hlídá databázový advisory lock. Cena v penězích závisí na zvoleném modelu. Před produkční aktivací porovnejte kvalitu a cenu vlastních vzorků; implementace nepoužila placená volání.
+
+Tři akce: uspořádat poznámky, doplnit chybějící postup, zpřesnit metodu nebo označený krok. Ostatní kroky musí při zpřesnění jednoho kroku zůstat stejné; kontroluje to server. Výsledek se uloží jako samostatný návrh s revizí podkladu, modelem, verzí promptu a usage. Přijetí je ruční a lze před ním upravit či odebrat jednotlivé kroky. Návrhy změn surovin mají vlastní oddělený výstup a nikdy se neaplikují do normy při převzetí postupu.
+
+HTTP používá Req bez automatických retry; Oban má jediný pokus. Timeout může být zpoplatněn, proto má nové volání samostatnou výslovnou akci a podléhá limitům i deduplikaci. Refusal, nevalidní ID, cykly, přebytečné podíly, 429/5xx a změna podkladů nevymění platný postup. Nedokončený běh se při obnovení výsledků po třech minutách označí za neúspěšný. API dostává pouze recept a vybavení, žádné hosty nebo rezervace, `store: false`; to není tvrzení o retenci poskytovatele.
+
+## Ověření a omezení přejímky
+
+Regresní testy jsou v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs`. Pokrývají výpočty, opakované řádky, rozsahy a várky, závislosti, kapacity, čekání, snapshot, CAS a převzetí, časovače, import, dotazové počty, AI přes Req.Test a chráněné LiveView cesty. Lokální testy podle AGENTS.md nebyly spuštěny; výsledky GitHub CI ověří uživatel.
+
+Kompilace, sestavení assetů a kontrola formátu se ověřují samostatně. Skutečné podání, velká várka, telefon/tablet, usínání zařízení a produkční kvalita AI dosud neprošly provozní přejímkou. Neznámé časy a převedené texty proto zůstávají návrhy k ověření.

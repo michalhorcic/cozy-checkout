@@ -15,6 +15,19 @@
         subtitle={"Základní dávka: #{Decimal.to_string(Decimal.normalize(@recipe.base_servings),:normal)} porcí · #{length(@recipe.lines)} surovin"}
       >
         <:actions>
+          <.link
+            id="recipe-procedure"
+            navigate={~p"/admin/recipes/#{@recipe.id}/procedure"}
+            class="btn"
+          >Postup</.link>
+          <.link
+            :if={@recipe.methods != []}
+            id="start-recipe"
+            navigate={
+              ~p"/admin/recipes/#{@recipe.id}/cook?adults=#{@calculator[:adults].value}&children=#{@calculator[:children].value}&percent=#{@calculator[:percent].value}"
+            }
+            class="btn btn-primary"
+          >Začít vařit</.link>
           <.recipe_pictogram pictogram={@recipe.pictogram} class="h-10 w-10" />
           <.link
             id="edit-recipe"
@@ -35,6 +48,14 @@
       >
         Normy tohoto bufetu jsou pracovní odhad pro první vyzkoušení. Můžete je upravit podle zkušenosti; nepoužívané suroviny nastavte na 0.
       </p>
+      <p :if={@recipe.variant_of} class="mb-3">
+        Varianta:
+        <.link navigate={~p"/admin/recipes/#{@recipe.variant_of.id}"} class="underline">{@recipe.variant_of.name}</.link>
+      </p>
+      <p :if={@recipe.recommended_side} class="mb-3">
+        Příloha:
+        <.link navigate={~p"/admin/recipes/#{@recipe.recommended_side.id}"} class="underline">{@recipe.recommended_side.name}</.link>
+      </p>
       <div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
         <aside class="space-y-5 lg:sticky lg:top-6">
           <section class="rounded-lg border border-secondary-200 bg-white p-6 shadow-sm">
@@ -43,9 +64,7 @@
               class="h-6 w-6"
             /></span><h2 class="mt-4 text-lg font-bold text-primary-500">
               Pro kolik lidí vaříte?
-            </h2><p class="mt-2 text-sm leading-relaxed text-primary-400">
-              Upravte počty. Suroviny se ihned přepočítají pro celou skupinu.
-            </p>
+            </h2>
             <.form
               for={@calculator}
               id="recipe-calculator"
@@ -83,16 +102,16 @@
                 Připravíte
               </p><p id="actual-portions" class="mt-1 text-3xl font-bold text-primary-500">
                 {@result.actual} <span class="text-base font-medium">porcí</span>
-              </p><p class="mt-2 text-xs leading-relaxed text-primary-500">
-                Dětský koeficient upravuje množství surovin, nikoliv počet vydaných porcí.
               </p>
             </div>
           </section>
-          <section
+          <details
             :if={@recipe.source_reference || @recipe.notes}
             class="rounded-lg border border-secondary-200 bg-white p-5"
           >
-            <h2 class="text-sm font-bold text-primary-500">Zdroj a poznámky</h2>
+            <summary class="text-sm font-bold text-primary-500 cursor-pointer">
+              Zdroj a poznámky
+            </summary>
             <p
               :if={@recipe.source_reference && is_nil(CozyCheckout.Recipes.source_url(@recipe))}
               id="recipe-source-attribution"
@@ -111,14 +130,38 @@
               rel="noopener noreferrer"
               class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-tertiary-600"
             >Původní recept <.icon name="hero-arrow-top-right-on-square" class="h-4 w-4" /></a>
-          </section>
+          </details>
         </aside>
         <div class="space-y-6">
-          <section
+          <.consumption_table result={@result} />
+          <section :if={@recipe.methods != []} class="rounded-lg border bg-white p-5 space-y-3">
+            <h2 class="font-bold">Postup</h2>
+            <details :for={method <- @recipe.methods} open={length(@recipe.methods) == 1}>
+              <summary class="cursor-pointer font-semibold">
+                {method.name} · {case method.status do
+                  "tried" -> "Vyzkoušeno"
+                  "reviewed" -> "Zkontrolováno"
+                  _ -> "Návrh"
+                end}
+              </summary>
+              <p class="py-2 text-sm">
+                Práce {time_label(@timings[method.id].active)} · čekání {time_label(
+                  @timings[method.id].wait
+                )} · nejdříve {time_label(@timings[method.id].earliest)}
+              </p>
+              <p :if={method.document["verified_for"] != ""} class="text-sm">
+                Ověřeno pro: {method.document["verified_for"]}
+              </p>
+              <p :for={step <- method.document["steps"]} class="py-2">
+                <strong>{step["title"]}</strong> · {step["instruction"]}
+              </p>
+            </details>
+          </section>
+          <details
             id="recipe-portion-costs"
             class="space-y-3 rounded-lg border border-secondary-200 bg-white p-5"
           >
-            <h2 class="font-bold">Aktuální kalkulované náklady na suroviny na porci</h2>
+            <summary class="font-bold cursor-pointer">Náklady na porci</summary>
             <p class="text-sm">
               Podle současné receptury a cen včetně DPH k dnešnímu dni. Bez práce, energií a odpadu.
             </p>
@@ -144,8 +187,7 @@
               <p :for={issue <- costs.adult.issues} class="text-sm text-amber-800">{issue}</p>
             </div>
             <.link navigate={~p"/admin/kitchen-costs/prices"} class="text-tertiary-700">Doplnit ceny a historii surovin</.link>
-          </section>
-          <.consumption_table result={@result} />
+          </details>
           <details class="rounded-lg border border-secondary-200 bg-white p-5">
             <summary class="cursor-pointer text-sm font-semibold text-primary-500">
               Původní dávka a poznámky k surovinám

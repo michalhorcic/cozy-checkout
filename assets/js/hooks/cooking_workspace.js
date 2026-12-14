@@ -1,0 +1,100 @@
+export function cookingDevice() {
+  try {
+    let id = sessionStorage.getItem("cooking-device")
+    if (!id) { id = crypto.randomUUID(); sessionStorage.setItem("cooking-device", id) }
+    return id
+  } catch (_) { return crypto.randomUUID() }
+}
+
+export const CookingWorkspace = {
+  mounted() {
+    this.sound = false
+    this.syncOffset = () => {
+      const target = this.el.querySelector('input[name="cooking[target]"]')
+      const offset = this.el.querySelector('input[name="cooking[target_offset]"]')
+      if (target && offset) {
+        const date = target.value ? new Date(target.value) : new Date()
+        offset.value = String(date.getTimezoneOffset())
+      }
+    }
+    this.el.addEventListener("change", this.syncOffset)
+    this.syncOffset()
+    this.alarmed = new Set()
+    this.onClick = async event => {
+      if (event.target.closest("[data-cooking-print]")) window.print()
+      if (event.target.closest("[data-cooking-sound]")) {
+        this.audio ||= new (window.AudioContext || window.webkitAudioContext)()
+        await this.audio.resume()
+        this.sound = true
+        this.beep()
+      }
+      const wakeButton = event.target.closest("[data-cooking-wake]")
+      if (wakeButton) {
+        try {
+          if (!navigator.wakeLock) throw new Error("unsupported")
+          this.wake = await navigator.wakeLock.request("screen")
+          wakeButton.textContent = "Displej zůstává zapnutý"
+          this.wake.addEventListener("release", () => { wakeButton.textContent = "Neuspávat displej" })
+        } catch (_) { wakeButton.textContent = "Neuspání není dostupné" }
+      }
+    }
+    this.el.addEventListener("click", this.onClick)
+    this.tick = () => {
+      this.el.querySelectorAll("[data-cooking-countdown]").forEach(el => {
+        const deadline = Number(el.dataset.deadline)
+        const paused = Number(el.dataset.pausedAt)
+        const now = paused || Date.now() / 1000
+        const remaining = deadline ? Math.ceil(deadline - now) : Number(el.dataset.remaining || 0)
+        const seconds = Math.abs(remaining)
+        el.textContent = `${remaining < 0 ? "Kontrola · +" : ""}${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+        if (deadline && !paused && remaining <= 0 && !this.alarmed.has(deadline)) {
+          this.alarmed.add(deadline)
+          if (this.sound) this.beep()
+        }
+      })
+    }
+    this.interval = setInterval(this.tick, 500)
+    this.tick()
+  },
+  updated() { this.syncOffset(); this.tick() },
+  beep() {
+    if (!this.audio) return
+    const oscillator = this.audio.createOscillator()
+    const gain = this.audio.createGain()
+    gain.gain.value = 0.1
+    oscillator.connect(gain); gain.connect(this.audio.destination)
+    oscillator.start(); oscillator.stop(this.audio.currentTime + 0.3)
+  },
+  destroyed() {
+    clearInterval(this.interval)
+    this.el.removeEventListener("click", this.onClick)
+    this.el.removeEventListener("change", this.syncOffset)
+    this.wake?.release()
+    this.audio?.close()
+  }
+}
+
+export const ProcedureOrder = {
+  mounted() {
+    this.start = event => {
+      const row = event.target.closest("[data-procedure-step]")
+      if (row && !event.target.matches("input,textarea,select")) event.dataTransfer.setData("text/plain", row.dataset.procedureStep)
+      else event.preventDefault()
+    }
+    this.over = event => event.preventDefault()
+    this.drop = event => {
+      event.preventDefault()
+      const row = event.target.closest("[data-procedure-step]")
+      const id = event.dataTransfer.getData("text/plain")
+      if (row && id) this.pushEvent("reorder", {id, before: row.dataset.procedureStep})
+    }
+    this.el.addEventListener("dragstart", this.start)
+    this.el.addEventListener("dragover", this.over)
+    this.el.addEventListener("drop", this.drop)
+  },
+  destroyed() {
+    this.el.removeEventListener("dragstart", this.start)
+    this.el.removeEventListener("dragover", this.over)
+    this.el.removeEventListener("drop", this.drop)
+  }
+}

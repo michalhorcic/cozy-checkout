@@ -1,0 +1,970 @@
+{
+  "recipes": [
+    {
+      "name": "Chilli sin carne",
+      "source": {
+        "name": "Chilli sin carne",
+        "source_key": "kitchen:vegetarian-2026:01:v1",
+        "base_servings": "4",
+        "notes": "Postup: Cibuli a papriku restuj 5 min, přidej česnek a koření na 30 sekund. Přidej rajčata, vývar, fazole a kukuřici; dus 25–30 min, případně část fazolí rozmačkej. Dochuť.\nKonvektomat: Hotový základ s ostatními surovinami v zakryté GN, kombinace 150 °C / 40 % / 35–45 min, promíchat.\nMasová varianta: 400 g mletého hovězího místo 240 g černých fazolí, orestovat zvlášť a dusit v omáčce.\nPříloha: 280 g suché rýže nebo chléb. Mražení: ano. Čas: 40 min.\n\n\nSpolečné provozní předpoklady:\n- Všechny dávky jsou pro 4 dospělé porce; hmotnosti zeleniny jsou očištěné, konzervované luštěniny scezené, rýže/těstoviny/čočka suché. Přílohy uvedené zvlášť nejsou zahrnuty do hlavního receptu; pokud aplikace podporuje přílohy, eviduj je odděleně.\n- Koření je jemné, bez chilli; sůl uprav podle slanosti vývaru. Vývar vždy zeleninový, sýr s mikrobiálním syřidlem; ověř složení gnocchi a dalších polotovarů. Voda a olej jsou v g/ml dle řádku surovin.\n- Cibuli lze nahradit vlastním předem osmaženým základem. Orientačně 100 g syrové cibule = 21 g tvého hotového základu; olej a chuť uprav podle konkrétní dávky.\n- Konvektomat Retigo: uvedené časy jsou výchozí odhady pro předehřátý stroj; kombinovaný režim uvádí nastavenou vlhkost, pára 100 %. Dušení v zakryté GN, vrstva ideálně do 5–7 cm; u velkých dávek kontroluj střed, promíchej a podle potřeby prodluž čas. Těstoviny a rýži kontroluj podle konkrétního výrobku. Nastavení není ověřeno praktickou zkouškou.\n- Maso připrav v samostatné nádobě nebo odděl vegetariánský základ před přidáním masa či masového vývaru. Kuřecí maso prohřej v jádře alespoň na 75 °C; mleté maso důkladně provař. Zabraň křížové kontaminaci.\n- Pro skladování rychle zchlaď dle vlastního HACCP, porci označ a uchovej podle provozních pravidel. Rýži a těstoviny ideálně připrav čerstvé; mražení omáček bez příloh je preferované. Při regeneraci prohřej rovnoměrně alespoň na 75 °C v jádře.\n- Časy a gramáže jsou návrhy k provoznímu ověření, nikoliv naměřené normy. Alergeny ověř podle konkrétních výrobků (zejména vývar, směsi koření, sýry, těstoviny, gnocchi).",
+        "lines": [
+          {
+            "ingredient_name": "Fazole červené konzervované",
+            "quantity": "480",
+            "unit": "g",
+            "notes": "480 g červených fazolí"
+          },
+          {
+            "ingredient_name": "Fazole černé konzervované",
+            "quantity": "240",
+            "unit": "g",
+            "notes": "240 g černých fazolí"
+          },
+          {
+            "ingredient_name": "Kukuřice konzervovaná",
+            "quantity": "150",
+            "unit": "g",
+            "notes": "150 g kukuřice"
+          },
+          {
+            "ingredient_name": "Rajčata konzervovaná",
+            "quantity": "600",
+            "unit": "g",
+            "notes": "600 g drcených rajčat"
+          },
+          {
+            "ingredient_name": "Cibule",
+            "quantity": "150",
+            "unit": "g",
+            "notes": "150 g cibule"
+          },
+          {
+            "ingredient_name": "Paprika čerstvá červená",
+            "quantity": "150",
+            "unit": "g",
+            "notes": "150 g papriky"
+          },
+          {
+            "ingredient_name": "Česnek",
+            "quantity": "15",
+            "unit": "g",
+            "notes": "15 g česneku"
+          },
+          {
+            "ingredient_name": "Olej slunečnicový",
+            "quantity": "25",
+            "unit": "ml",
+            "notes": "25 ml oleje"
+          },
+          {
+            "ingredient_name": "Vývar zeleninový",
+            "quantity": "150",
+            "unit": "ml",
+            "notes": "150 ml vývaru"
+          },
+          {
+            "ingredient_name": "Kmín římský mletý",
+            "quantity": "4",
+            "unit": "g",
+            "notes": "4 g římského kmínu"
+          },
+          {
+            "ingredient_name": "Paprika sladká",
+            "quantity": "5",
+            "unit": "g",
+            "notes": "5 g sladké papriky"
+          },
+          {
+            "ingredient_name": "Oregano sušené",
+            "quantity": "2",
+            "unit": "g",
+            "notes": "2 g oregana"
+          },
+          {
+            "ingredient_name": "Sůl",
+            "quantity": "4",
+            "unit": "g",
+            "notes": "4 g soli"
+          }
+        ]
+      },
+      "methods": [
+        {
+          "name": "Sporák",
+          "steps": [
+            {
+              "id": "prep",
+              "title": "Zelenina a luštěniny",
+              "instruction": "Nakrájejte cibuli a papriku; česnek připravte zvlášť. Luštěniny a kukuřici sceďte.",
+              "phase": "prepare",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [],
+              "origin": "source"
+            },
+            {
+              "id": "base",
+              "title": "Orestovat základ",
+              "instruction": "Cibuli a papriku orestujte na oleji.",
+              "phase": "cook",
+              "active": 300,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 4,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 5,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 7,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "spice",
+              "title": "Česnek a koření",
+              "instruction": "Krátce orestujte česnek a koření.",
+              "phase": "cook",
+              "active": 30,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 6,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 9,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 10,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 11,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "base",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "simmer",
+              "title": "Dusit chilli",
+              "instruction": "Přidejte rajčata, vývar, fazole a kukuřici. Duste, případně část fazolí rozmačkejte.",
+              "phase": "cook",
+              "active": 60,
+              "wait": 1500,
+              "maximum": 1800,
+              "timer": 600,
+              "result": "Propojená chuť, požadovaná hustota.",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 0,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 1,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 2,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 3,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 8,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "spice",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "season",
+              "title": "Dochutit a vydat",
+              "instruction": "Dochuťte a připravte k výdeji.",
+              "phase": "serve",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [
+                {
+                  "index": 12,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "simmer",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            }
+          ]
+        },
+        {
+          "name": "Konvektomat",
+          "steps": [
+            {
+              "id": "prep",
+              "title": "Zelenina a luštěniny",
+              "instruction": "Nakrájejte cibuli a papriku; česnek připravte zvlášť. Luštěniny a kukuřici sceďte.",
+              "phase": "prepare",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [],
+              "origin": "source"
+            },
+            {
+              "id": "base",
+              "title": "Orestovat základ",
+              "instruction": "Cibuli a papriku orestujte na oleji.",
+              "phase": "cook",
+              "active": 300,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 4,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 5,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 7,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "spice",
+              "title": "Česnek a koření",
+              "instruction": "Krátce orestujte česnek a koření.",
+              "phase": "cook",
+              "active": 30,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 6,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 9,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 10,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 11,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "base",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "simmer",
+              "title": "Dusit chilli",
+              "instruction": "Hotový základ s ostatními surovinami vložte do zakryté GN. Použijte kombinaci 150 °C / 40 %. Promíchejte a zkontrolujte výsledek.",
+              "phase": "cook",
+              "active": 60,
+              "wait": 2100,
+              "maximum": 2700,
+              "timer": 600,
+              "result": "Propojená chuť, požadovaná hustota.",
+              "equipment": [
+                "Konvektomat",
+                "GN"
+              ],
+              "uses": [
+                {
+                  "index": 0,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 1,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 2,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 3,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 8,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "spice",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            },
+            {
+              "id": "season",
+              "title": "Dochutit a vydat",
+              "instruction": "Dochuťte a připravte k výdeji.",
+              "phase": "serve",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [
+                {
+                  "index": 12,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "simmer",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "source"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Vepřové výpečky",
+      "source": {
+        "name": "Vepřové výpečky",
+        "base_servings": "4",
+        "notes": null,
+        "lines": [
+          {
+            "ingredient_name": "Vepřový bůček bez kosti",
+            "quantity": "0.65",
+            "unit": "kg",
+            "notes": "Množství z exportu; sjednocené jednotky.",
+            "source_row": 6
+          },
+          {
+            "ingredient_name": "Česnek",
+            "quantity": "0.015",
+            "unit": "kg",
+            "notes": "3 stroužky × 5 g",
+            "source_row": 7
+          },
+          {
+            "ingredient_name": "Cibule",
+            "quantity": "0.14",
+            "unit": "kg",
+            "notes": "1 ks × 140 g",
+            "source_row": 8
+          },
+          {
+            "ingredient_name": "Sůl",
+            "quantity": "0.005",
+            "unit": "kg",
+            "notes": "1 zarovnaná lžička",
+            "source_row": 9
+          },
+          {
+            "ingredient_name": "Pepř černý mletý",
+            "quantity": "0.0006",
+            "unit": "kg",
+            "notes": "Pracovní odhad.",
+            "source_row": 10
+          },
+          {
+            "ingredient_name": "Brambory",
+            "quantity": "0.5",
+            "unit": "kg",
+            "notes": "Doplněná příloha: pracovní norma 125 g na dospělou porci. U rýže/těstovin suchá hmotnost, brambory syrové, knedlíky a pečivo hotový výrobek.",
+            "source_row": 11
+          }
+        ],
+        "source_reference": "https://www.kucharkaprodceru.cz/veprove-vypecky/"
+      },
+      "methods": [
+        {
+          "name": "Trouba a sporák",
+          "steps": [
+            {
+              "id": "prep",
+              "title": "Připravit maso a zeleninu",
+              "instruction": "Maso nakrájejte na stejné kusy, cibuli a česnek připravte zvlášť.",
+              "phase": "prepare",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [],
+              "origin": "manual"
+            },
+            {
+              "id": "roast",
+              "title": "Péct maso",
+              "instruction": "Maso promíchejte s cibulí, česnekem, solí a pepřem. Pečte ve vhodné nádobě; podlévejte a obracejte podle potřeby.",
+              "phase": "cook",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "Maso měkké; postup a teplotu ověřte podle provozní receptury.",
+              "equipment": [
+                "Trouba"
+              ],
+              "uses": [
+                {
+                  "index": 0,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 1,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 2,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 3,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 4,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "potatoes",
+              "title": "Uvařit brambory",
+              "instruction": "Brambory připravte v samostatném hrnci. Uvařte doměkka a slijte.",
+              "phase": "cook",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "Brambory měkké.",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 5,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "serve",
+              "title": "Dokončit a vydat",
+              "instruction": "Zkontrolujte maso i přílohu a vydejte společně.",
+              "phase": "serve",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [
+                {
+                  "id": "roast",
+                  "event": "done",
+                  "delay": 0
+                },
+                {
+                  "id": "potatoes",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Lasagne",
+      "source": {
+        "name": "Lasagne",
+        "base_servings": "8",
+        "notes": "Množství navazující v tabulce na jinou recepturu jsou převzata k datu importu. Původní poznámky jsou u jednotlivých surovin.",
+        "lines": [
+          {
+            "ingredient_name": "Těstoviny lasagne",
+            "quantity": "0.35",
+            "unit": "kg",
+            "notes": "Množství z exportu; sjednocené jednotky.",
+            "source_row": 154
+          },
+          {
+            "ingredient_name": "Parmazán",
+            "quantity": "0.05",
+            "unit": "kg",
+            "notes": "Množství z exportu; sjednocené jednotky.",
+            "source_row": 155
+          },
+          {
+            "ingredient_name": "Mozzarella",
+            "quantity": "0.2",
+            "unit": "kg",
+            "notes": "Množství z exportu; sjednocené jednotky.",
+            "source_row": 156
+          },
+          {
+            "ingredient_name": "Máslo",
+            "quantity": "0.045",
+            "unit": "kg",
+            "notes": "Pracovní odhad. 2 + 1 lžíce",
+            "source_row": 157
+          },
+          {
+            "ingredient_name": "Mouka hladká",
+            "quantity": "0.03",
+            "unit": "kg",
+            "notes": "Pracovní odhad. 2 vrchovaté lžíce",
+            "source_row": 158
+          },
+          {
+            "ingredient_name": "Mléko",
+            "quantity": "0.5",
+            "unit": "l",
+            "notes": "Množství z exportu; sjednocené jednotky.",
+            "source_row": 159
+          },
+          {
+            "ingredient_name": "Sůl",
+            "quantity": "0.0004",
+            "unit": "kg",
+            "notes": "Pracovní odhad. 1 špetka",
+            "source_row": 160
+          },
+          {
+            "ingredient_name": "Muškátový květ",
+            "quantity": "0.0001",
+            "unit": "kg",
+            "notes": "Pracovní odhad. první alternativa, špetka",
+            "source_row": 161
+          },
+          {
+            "ingredient_name": "Vepřové maso mleté",
+            "quantity": "0.2",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. ",
+            "source_row": 162
+          },
+          {
+            "ingredient_name": "Sádlo",
+            "quantity": "0.015",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. Pracovní odhad. 2 lžíce × 15 g",
+            "source_row": 163
+          },
+          {
+            "ingredient_name": "Cibule",
+            "quantity": "0.07",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. 1 ks × 140 g",
+            "source_row": 164
+          },
+          {
+            "ingredient_name": "Celer řapíkatý",
+            "quantity": "0.02",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. Pracovní odhad. 1 stonek",
+            "source_row": 165
+          },
+          {
+            "ingredient_name": "Mrkev",
+            "quantity": "0.05",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. 1 ks × 100 g",
+            "source_row": 166
+          },
+          {
+            "ingredient_name": "Rajčatový protlak",
+            "quantity": "0.035",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. ",
+            "source_row": 167
+          },
+          {
+            "ingredient_name": "Sůl",
+            "quantity": "0.001875",
+            "unit": "kg",
+            "notes": "2 porce boloňské omáčky podle zadání; vzorec navazuje na množství ve zdrojové receptuře. Pracovní odhad. střed 0,5–1 lžičky × 5 g",
+            "source_row": 168
+          }
+        ],
+        "source_reference": "https://www.kucharkaprodceru.cz/lasagne-recept/"
+      },
+      "methods": [
+        {
+          "name": "Trouba a sporák",
+          "steps": [
+            {
+              "id": "prep",
+              "title": "Připravit suroviny",
+              "instruction": "Nakrájejte zeleninu. Máslo rozdělte mezi bešamel a vymazání nádoby.",
+              "phase": "prepare",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [],
+              "origin": "manual"
+            },
+            {
+              "id": "meat",
+              "title": "Masová omáčka",
+              "instruction": "Na sádle orestujte cibuli, celer a mrkev. Přidejte maso, orestujte a vmíchejte protlak. Osolte a dovařte do požadované konzistence.",
+              "phase": "cook",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 8,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 9,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 10,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 11,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 12,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 13,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 14,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "white",
+              "title": "Bešamel",
+              "instruction": "Z části másla a mouky připravte světlou jíšku. Postupně zašlehejte mléko, provařte a dochuťte.",
+              "phase": "cook",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [
+                "Sporák"
+              ],
+              "uses": [
+                {
+                  "index": 3,
+                  "share": "0.8",
+                  "preparation": "Na jíšku"
+                },
+                {
+                  "index": 4,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 5,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 6,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 7,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "prep",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "layer",
+              "title": "Sestavit lasagne",
+              "instruction": "Zbytkem másla vymažte nádobu. Vrstvěte těstoviny, omáčky a sýry.",
+              "phase": "cook",
+              "active": null,
+              "wait": 0,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [
+                {
+                  "index": 3,
+                  "share": "0.2",
+                  "preparation": "Vymazat nádobu"
+                },
+                {
+                  "index": 0,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 1,
+                  "share": "1",
+                  "preparation": ""
+                },
+                {
+                  "index": 2,
+                  "share": "1",
+                  "preparation": ""
+                }
+              ],
+              "after": [
+                {
+                  "id": "meat",
+                  "event": "done",
+                  "delay": 0
+                },
+                {
+                  "id": "white",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "bake",
+              "title": "Zapéct",
+              "instruction": "Zapečte ve vhodné nádobě. Čas a teplotu ověřte pro použitý výrobek a výšku vrstvy.",
+              "phase": "cook",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "Těstoviny měkké, střed prohřátý, povrch zapečený.",
+              "equipment": [
+                "Trouba"
+              ],
+              "uses": [],
+              "after": [
+                {
+                  "id": "layer",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            },
+            {
+              "id": "serve",
+              "title": "Nechat ustálit a vydat",
+              "instruction": "Před krájením nechte vrstvy ustálit a poté vydejte.",
+              "phase": "serve",
+              "active": null,
+              "wait": null,
+              "maximum": null,
+              "timer": null,
+              "result": "",
+              "equipment": [],
+              "uses": [],
+              "after": [
+                {
+                  "id": "bake",
+                  "event": "done",
+                  "delay": 0
+                }
+              ],
+              "origin": "manual"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
