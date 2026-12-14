@@ -807,13 +807,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                     label="Úprava"
                   />
                 </div>
-                <details
-                  id={"ingredient-add-#{step["id"]}"}
-                  phx-mounted={JS.ignore_attributes("open")}
-                >
-                  <summary class="min-h-12 cursor-pointer p-3">
+                <section id={"ingredient-add-#{step["id"]}"}>
+                  <h3 class="recipe-panel-title">
                     Přidat surovinu ze základní dávky
-                  </summary>
+                  </h3>
                   <.input
                     name={"procedure[ingredient_queries][#{step["id"]}]"}
                     value={@ingredient_queries[step["id"]]}
@@ -837,7 +834,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                   <p>
                     Zobrazeno nejvýše 10 výsledků. Pro další řádky upřesněte hledání. Prázdné množství surovinu z kroku odebere.
                   </p>
-                </details>
+                </section>
                 <p :if={step["maximum"]} class="text-amber-800">
                   Dřívější limit čekání {div(step["maximum"], 60)} min {rem(step["maximum"], 60)} s se nevyhodnocuje jako alarm.
                   <button
@@ -847,10 +844,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                     phx-value-id={step["id"]}
                   >Zrušit uložený limit</button>
                 </p>
-                <details id={"dependencies-#{step["id"]}"} phx-mounted={JS.ignore_attributes("open")}>
-                  <summary class="cursor-pointer min-h-12 p-3">
+                <section id={"dependencies-#{step["id"]}"}>
+                  <h3 class="recipe-panel-title">
                     Pokročilé návaznosti · {length(step["after"])} vazeb
-                  </summary>
+                  </h3>
                   <div
                     :for={prev <- Enum.reject(@doc["steps"], &(&1["id"] == step["id"]))}
                     class="grid gap-2 sm:grid-cols-3 items-center"
@@ -875,13 +872,13 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                       label="Prodleva (s)"
                     />
                   </div>
-                </details>
+                </section>
               </div>
             </details>
           </div>
           <button type="button" class="btn min-h-12" phx-click="add">+ Krok</button>
-          <details id="procedure-ordering" phx-mounted={JS.ignore_attributes("open")}>
-            <summary>Návaznosti a běžné pořadí</summary>
+          <section id="procedure-ordering">
+            <h3 class="recipe-panel-title">Návaznosti a běžné pořadí</h3>
             <p>
               Běžné kroky následují po sobě a při přesunu mění návaznosti. Pokročilé souběžné vazby se zachovávají; upravte je u kroku.
             </p>
@@ -891,9 +888,9 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               phx-click="sequential"
               data-confirm="Nahradit všechny pokročilé návaznosti běžným pořadím?"
             >Použít běžné pořadí</button>
-          </details>
-          <details id="procedure-checks" phx-mounted={JS.ignore_attributes("open")}>
-            <summary>Kontrola a další informace</summary>
+          </section>
+          <section id="procedure-checks">
+            <h3 class="recipe-panel-title">Kontrola a další informace</h3>
             <p :for={proposal <- @doc["ingredient_proposals"]} class="text-amber-800">
               Návrh změny surovin (nepřebírá se): {proposal}
             </p>
@@ -925,138 +922,152 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               value={@doc["verified_for"]}
               label="Ověřeno pro dávku a vybavení"
             />
-          </details>
+          </section>
           <button class="btn btn-primary sticky bottom-3 z-10 min-h-12" type="submit">{if @ai_run,
             do: "Převzít zkontrolovaný postup",
             else: "Uložit postup"}</button>
         </.form>
-        <details id="procedure-additional" phx-mounted={JS.ignore_attributes("open")}>
-          <summary class="cursor-pointer">Další informace a varianty</summary>
-          <button :if={@method} type="button" class="btn" phx-click="archive_method">Archivovat tuto metodu</button>
-          <.form
-            for={to_form(%{}, as: :metadata)}
-            id="recipe-cooking-metadata"
-            phx-submit="metadata"
-            class="space-y-3 py-3"
-          >
-            <.input
-              type="textarea"
-              name="metadata[storage]"
-              value={@recipe.cooking_notes["storage"]}
-              label="Skladování a výdej"
-            />
-            <.input
-              type="textarea"
-              name="metadata[assumptions]"
-              value={@recipe.cooking_notes["assumptions"]}
-              label="Provozní předpoklady"
-            />
-            <p :for={experience <- @recipe.cooking_notes["experiences"] || []}>
-              {experience["text"]}
-            </p>
-            <button class="btn">Uložit informace</button>
-          </.form>
-          <.form for={%{}} id="related-recipe-search" phx-change="search_related">
-            <.input
-              name="related_query"
-              value={@related_query}
-              phx-debounce="250"
-              label="Doporučená příloha — hledat recept"
-            />
-          </.form>
-          <button
-            :for={r <- @related}
-            type="button"
-            class="btn my-1"
-            phx-click="recommend"
-            phx-value-id={r.id}
-          >{r.name}</button>
-          <button
-            :if={@recipe.recommended_side_id}
-            type="button"
-            class="btn"
-            phx-click="recommend"
-            phx-value-id=""
-          >Zrušit doporučenou přílohu</button>
-          <.form for={%{}} id="recipe-variant" phx-submit="variant" class="space-y-3 py-3">
-            <.input name="variant_name" value="" label="Název samostatné varianty" />
-            <button class="btn">Založit variantu</button>
-          </.form>
-        </details>
-        <details id="procedure-ai" phx-mounted={JS.ignore_attributes("open")}>
-          <summary class="cursor-pointer">AI návrh</summary>
-          <p :if={@ai_scope}>
-            Zpřesnit vybraný krok: {Enum.find(@doc["steps"], &(&1["id"] == @ai_scope))["title"]}
-          </p>
-          <.form for={to_form(%{}, as: :ai)} id="recipe-ai" phx-submit="ai" class="space-y-3 py-3">
-            <.input
-              type="select"
-              name="ai[intent]"
-              value="organize"
-              options={[
-                {"Uspořádat poznámky", "organize"},
-                {"Doplnit chybějící postup", "missing"},
-                {"Zpřesnit tuto metodu", "refine"}
-              ]}
-            />
-            <.input
-              type="url"
-              name="ai[url]"
-              value={@web_url}
-              label="Odkaz na recept"
-              placeholder="https://…"
-            />
-            <.input
-              type="textarea"
-              name="ai[instruction]"
-              value=""
-              label="Vložený postup nebo zadání"
-            />
-            <button type="submit" class="btn">Navrhnout</button>
-          </.form>
-          <button type="button" class="btn" phx-click="refresh">Obnovit výsledky</button>
-          <div :for={run <- @runs} class="flex flex-wrap items-start gap-3 py-2">
-            <span>{case run.status do
-              "queued" -> "Čeká"
-              "running" -> "Připravuji návrh"
-              "ready" -> "Připraveno"
-              "stale" -> "Podklad se změnil"
-              "accepted" -> "Převzato"
-              _ -> "Nepodařilo se"
-            end}</span>
-            <details
-              :if={run.input["web_source"]}
-              id={"procedure-web-source-#{run.id}"}
-              phx-mounted={JS.ignore_attributes("open")}
-              class="w-full min-w-0 text-sm"
-            >
-              <summary>Podklad z webu</summary>
-              <a
-                href={run.input["web_source"]["url"]}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="underline"
-              >Zdroj receptu</a>
-              <p class="whitespace-pre-line break-words">{run.input["web_source"]["text"]}</p>
-            </details>
-            <button
-              :if={run.status == "failed"}
-              type="button"
-              class="btn"
-              phx-click="retry_ai"
-              phx-value-id={run.id}
-            >Opakovat placený požadavek</button><span :if={run.error}>{run.error}</span>
-            <button
-              :if={run.status == "ready"}
-              type="button"
-              class="btn"
-              phx-click="review"
-              phx-value-id={run.id}
-            >Zkontrolovat</button>
+        <details
+          id="procedure-tools"
+          class="recipe-disclosure"
+          phx-mounted={JS.ignore_attributes("open")}
+        >
+          <summary>
+            Další nástroje receptu
+            <span class="recipe-panel-hint">Informace, varianty a AI návrhy</span>
+          </summary>
+          <div class="recipe-panel-stack">
+            <section id="procedure-additional">
+              <h2 class="recipe-panel-title">Další informace a varianty</h2>
+              <button :if={@method} type="button" class="btn" phx-click="archive_method">Archivovat tuto metodu</button>
+              <.form
+                for={to_form(%{}, as: :metadata)}
+                id="recipe-cooking-metadata"
+                phx-submit="metadata"
+                class="space-y-3 py-3"
+              >
+                <.input
+                  type="textarea"
+                  name="metadata[storage]"
+                  value={@recipe.cooking_notes["storage"]}
+                  label="Skladování a výdej"
+                />
+                <.input
+                  type="textarea"
+                  name="metadata[assumptions]"
+                  value={@recipe.cooking_notes["assumptions"]}
+                  label="Provozní předpoklady"
+                />
+                <p :for={experience <- @recipe.cooking_notes["experiences"] || []}>
+                  {experience["text"]}
+                </p>
+                <button class="btn">Uložit informace</button>
+              </.form>
+              <.form for={%{}} id="related-recipe-search" phx-change="search_related">
+                <.input
+                  name="related_query"
+                  value={@related_query}
+                  phx-debounce="250"
+                  label="Doporučená příloha — hledat recept"
+                />
+              </.form>
+              <button
+                :for={r <- @related}
+                type="button"
+                class="btn my-1"
+                phx-click="recommend"
+                phx-value-id={r.id}
+              >{r.name}</button>
+              <button
+                :if={@recipe.recommended_side_id}
+                type="button"
+                class="btn"
+                phx-click="recommend"
+                phx-value-id=""
+              >Zrušit doporučenou přílohu</button>
+              <.form for={%{}} id="recipe-variant" phx-submit="variant" class="space-y-3 py-3">
+                <.input name="variant_name" value="" label="Název samostatné varianty" />
+                <button class="btn">Založit variantu</button>
+              </.form>
+            </section>
+            <section id="procedure-ai">
+              <h2 class="recipe-panel-title">AI návrh</h2>
+              <p :if={@ai_scope}>
+                Zpřesnit vybraný krok: {Enum.find(@doc["steps"], &(&1["id"] == @ai_scope))["title"]}
+              </p>
+              <.form for={to_form(%{}, as: :ai)} id="recipe-ai" phx-submit="ai" class="space-y-3 py-3">
+                <.input
+                  type="select"
+                  name="ai[intent]"
+                  value="organize"
+                  options={[
+                    {"Uspořádat poznámky", "organize"},
+                    {"Doplnit chybějící postup", "missing"},
+                    {"Zpřesnit tuto metodu", "refine"}
+                  ]}
+                />
+                <.input
+                  type="url"
+                  name="ai[url]"
+                  value={@web_url}
+                  label="Odkaz na recept"
+                  placeholder="https://…"
+                />
+                <.input
+                  type="textarea"
+                  name="ai[instruction]"
+                  value=""
+                  label="Vložený postup nebo zadání"
+                />
+                <button type="submit" class="btn">Navrhnout</button>
+              </.form>
+              <button type="button" class="btn" phx-click="refresh">Obnovit výsledky</button>
+              <div :for={run <- @runs} class="flex flex-wrap items-start gap-3 py-2">
+                <span>{case run.status do
+                  "queued" -> "Čeká"
+                  "running" -> "Připravuji návrh"
+                  "ready" -> "Připraveno"
+                  "stale" -> "Podklad se změnil"
+                  "accepted" -> "Převzato"
+                  _ -> "Nepodařilo se"
+                end}</span>
+                <details
+                  :if={run.input["web_source"]}
+                  id={"procedure-web-source-#{run.id}"}
+                  phx-mounted={JS.ignore_attributes("open")}
+                  class="w-full min-w-0 text-sm"
+                >
+                  <summary>Podklad z webu</summary>
+                  <a
+                    href={run.input["web_source"]["url"]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline"
+                  >Zdroj receptu</a>
+                  <p class="whitespace-pre-line break-words">{run.input["web_source"]["text"]}</p>
+                </details>
+                <button
+                  :if={run.status == "failed"}
+                  type="button"
+                  class="btn"
+                  phx-click="retry_ai"
+                  phx-value-id={run.id}
+                >Opakovat placený požadavek</button><span :if={run.error}>{run.error}</span>
+                <button
+                  :if={run.status == "ready"}
+                  type="button"
+                  class="btn"
+                  phx-click="review"
+                  phx-value-id={run.id}
+                >Zkontrolovat</button>
+              </div>
+            </section>
+            <section id="procedure-source-notes">
+              <h3 class="recipe-panel-title">Původní poznámky</h3><p class="whitespace-pre-line">
+                {@recipe.notes}
+              </p>
+            </section>
           </div>
-        </details>
-        <details id="procedure-source-notes" phx-mounted={JS.ignore_attributes("open")}>
-          <summary>Původní poznámky</summary><p class="whitespace-pre-line">{@recipe.notes}</p>
         </details>
       </div>
     </Layouts.app>
