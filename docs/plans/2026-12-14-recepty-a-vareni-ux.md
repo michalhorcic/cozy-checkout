@@ -531,8 +531,14 @@ Tyto body neblokují posouzení směru, ale je třeba je uzavřít před souvise
   Prohlížečové regrese jsou přidané do existující WebKit úlohy CI.
 - Backendové regrese doplněné pro stav, opakování startu, souběh, normy,
   zákaz přepočtu po startu, revize, konflikt a opětovné porovnání, použití příště,
-  výchozí metodu, zdroj podání a idempotentní start. **Lokálně nespuštěné;
-  výsledky ověří uživatel v CI.** CI se nepolluje a nečeká se na jeho dokončení.
+  výchozí metodu, zdroj podání a idempotentní start. Při původním předání lokálně
+  nespuštěné. Následné CI mělo 1 selhání z 1 697 testů: změna výchozí metody
+  nezvýšila revizi receptu. Ecto vynechalo UPDATE prázdného changesetu; samotný
+  optimistický zámek jej nevynucuje. Opraveno pomocí `force: true` u revizních
+  zápisů pro uložení, archivaci i volbu výchozí metody, bez změny počtu dotazů
+  na jednotlivé karty. Pád byl reprodukován a následně prošlo 75 souvisejících
+  místních testů včetně nových regresí všech tří cest. Zbytek a WebKit ověří
+  uživatel v CI; na nové dokončení CI se nečeká a stav se nepolluje.
 - [Dodaná obrazovka na mobilu](assets/vareni-implementace-mobil.png),
   [na tabletu](assets/vareni-implementace-tablet.png): izolovaná testovací data,
   nikoli doklad ověřených norem nebo skutečného vaření.

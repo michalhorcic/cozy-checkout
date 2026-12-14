@@ -210,7 +210,7 @@ defmodule CozyCheckout.Recipes do
           {:error, cs} -> Repo.rollback(cs)
         end
 
-      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
       saved
     end)
   rescue
@@ -250,7 +250,7 @@ defmodule CozyCheckout.Recipes do
         []
       )
 
-      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
       get_recipe!(recipe.id) |> procedures()
     end)
   end
@@ -267,7 +267,7 @@ defmodule CozyCheckout.Recipes do
       |> optimistic_lock(:lock_version)
       |> Repo.update!()
 
-      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!()
+      current |> change() |> optimistic_lock(:lock_version) |> Repo.update!(force: true)
     end)
   rescue
     Ecto.StaleEntryError -> {:error, :stale}

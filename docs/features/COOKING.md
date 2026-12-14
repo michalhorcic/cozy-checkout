@@ -182,8 +182,14 @@ které se tím automaticky neslučuje. Stav a otevřené otázky obsahuje
 
 Lokálně ověřeno na připnutém Elixir 1.20.4 / OTP 29.1: kompilace s kontrolou
 varování, sestavení assetů, projektový formatter, přísné sestavení dokumentace
-a kontrola diffu. Backendové testy byly doplněny a **nebyly lokálně spouštěny**;
-jejich výsledky ověří uživatel v GitHub CI. Na výsledky CI se zde nečeká.
+a kontrola diffu. Při prvním předání byly backendové testy ponechány CI.
+Následné CI našlo jediné selhání z 1 697 testů: volba výchozí metody nezvýšila
+revizi receptu, takže zastaralý editor nebyl odmítnut. Prázdný changeset s pouhým
+optimistickým zámkem totiž sám nevynutí UPDATE. Uložení, archivace i volba výchozí
+metody nyní výslovně provedou revizní zápis pomocí `force: true` ve stejné transakci.
+Selhání bylo místně reprodukováno a po opravě prošlo **75 souvisejících testů**
+(vaření, AI, recepty a jejich LiveViews), včetně nových kontrol revizí všech tří
+cest. Zbytek sady a WebKit ověří uživatel v CI; na jeho dokončení se zde nečeká.
 
 Prohlížečové scénáře `test/browser/cooking_workspace_test.py` a
 `test/browser/recipe_disclosure_test.py` prošly v Chromium s izolovanými testovacími

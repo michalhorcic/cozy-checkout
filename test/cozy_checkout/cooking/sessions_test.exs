@@ -470,6 +470,29 @@ defmodule CozyCheckout.Cooking.SessionsTest do
     assert second.controller == "device"
   end
 
+  test "method creation, edits and archival advance the shared recipe revision" do
+    {recipe, method} = setup_recipe()
+    attrs = %{"name" => "Další metoda", "document" => method.document}
+    {:ok, added} = Recipes.save_method(recipe, nil, attrs)
+    after_create = Recipes.get_recipe!(recipe.id)
+    assert after_create.lock_version == recipe.lock_version + 1
+    assert {:error, :stale} = Recipes.update_recipe(recipe, %{name: "Zastaralý editor"})
+
+    {:ok, edited} =
+      Recipes.save_method(after_create, added, Map.put(attrs, "name", "Upravená metoda"))
+
+    after_edit = Recipes.get_recipe!(recipe.id)
+    assert after_edit.lock_version == after_create.lock_version + 1
+    assert {:error, :stale} = Recipes.archive_method(after_create, edited)
+
+    {:ok, _} = Recipes.archive_method(after_edit, edited)
+    after_archive = Recipes.get_recipe!(recipe.id)
+    assert after_archive.lock_version == after_edit.lock_version + 1
+
+    assert {:error, :stale} =
+             Recipes.update_recipe(after_edit, %{name: "Starší editor po archivaci"})
+  end
+
   test "explicit default method is used next time and rejects stale catalogue changes" do
     {r, m} = setup_recipe()
 
@@ -477,7 +500,8 @@ defmodule CozyCheckout.Cooking.SessionsTest do
       Recipes.save_method(r, nil, %{"name" => "Jiná metoda", "document" => m.document})
 
     recipe = Recipes.get_recipe!(r.id)
-    assert {:ok, _} = Recipes.make_default_method(recipe, other)
+    assert {:ok, saved} = Recipes.make_default_method(recipe, other)
+    assert saved.lock_version == recipe.lock_version + 1
     assert {:error, :stale} = Recipes.make_default_method(recipe, m)
     {:ok, session} = Cooking.start([r.id], %{}, 10, 0, "0.7", "device")
     assert hd(session.snapshot["components"])["method_id"] == other.id
