@@ -5,6 +5,11 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Recepty a vaření: jasný pracovní postup pro kuchaře](2026-12-14-recepty-a-vareni-ux.md)
+  — **návrh k projednání**; audit současného průvodce, srovnání konkurence,
+  mobilní a tabletový koncept pro celé podání a kontrolované zlepšování receptů.
+  [Klikací koncept](assets/recepty-vareni-koncept.html) s ilustračními daty.
+
 - [Přílohy pošty: IMAP a dočasné lokální úložiště](2026-12-04-prilohy-posty-na-imap.md)
   — **implementováno ve větvi; čeká na CI a izolovaný pilot**; příjem i odesílání,
   pouze stažení, součet do 15 MB a v DB jen metadata. Odchozí práce používá
