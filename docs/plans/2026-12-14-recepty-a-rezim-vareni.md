@@ -4,6 +4,7 @@
 - Vytvořeno a aktualizováno: 14.12. 2026.
 - Podklady: aktuální `origin/main` na commitu `a2dc89a`, včetně importu vegetariánských receptů z PR #212.
 - Potvrzená preference: zkušenější kuchař, především přehled a dobré načasování.
+- Výslovný požadavek uživatele: **interface as simple as possible**. Žádné tuny poznámek a vysvětlivek, které komplikovaly jiné části systému.
 - Návrh nevyžaduje migrace ani konfiguraci, dokud nezačne implementace.
 
 ## Co je dnes skutečně implementované
@@ -32,6 +33,14 @@ Jde o kontrolu zdrojového kódu a verzovaných podkladů, nikoli produkční da
 Konkrétně Chilli sin carne má přílohu 280 g suché rýže nebo chléb jen v textu. Rýže není řádkem hlavní receptury, a proto ji samotný hlavní recept nezahrne do nákupu. Masová varianta také není jinou vypočitatelnou recepturou. U lasagní se další receptura v původní tabulce promítla pouze do importovaných množství; živá vazba na boloňskou omáčku neexistuje.
 
 ## Produktový návrh
+
+### Závazná zásada UX: co nejjednodušší interface
+
+Na běžné obrazovce zobrazit jen údaje potřebné pro aktuální rozhodnutí nebo úkon. Krátké názvy, množství, čas a jasná akce mají přednost před vysvětlujícími odstavci. Nepřidávat trvalé informační boxy, opakované popisy funkcí, technické detaily AI ani množství stavových štítků. Seskupení Teď / Mezitím / Potom má být stručné, ne tři další panely plné textu. Pokud souběžná práce nedává smysl, Mezitím se vůbec nezobrazuje.
+
+Další informace zpřístupnit až na vyžádání přes jednu nenápadnou akci; nepřenášet celý obsah dnešních poznámek do výchozího pohledu. U kroku ponechat jen konkrétní pokyn a případné zásadní upozornění právě ve chvíli, kdy je potřeba. Kontrola AI návrhu patří do editoru, nikoli do průběžného vaření. Před startem nevyžadovat průchod zbytečným průvodcem ani odškrtávání přípravy. Pokročilá nastavení zůstanou sbalená a mají rozumné výchozí hodnoty.
+
+Přejímka musí zahrnout odstranění každého textu a ovládacího prvku, který kuchaři nepomáhá rozhodnout, co teď udělat. Více funkcí v návrhu není důvod zobrazit je všechny současně.
 
 Recept má dva způsoby použití: rychlou kartu pro plánování a pracovní pohled pro vaření. Základní cesta je **Připravit → Vařit → Vydat**. U zkušeného kuchaře má být vidět celý stručný plán, aktuální úkon i následující práce. Jednokrokový režim bude volitelný; obrazovka nemá nutit neustále klikat na Další.
 
@@ -162,6 +171,7 @@ Podmínky dokončení implementace:
 - AI refusal, nevalidní ID, cyklus, chybějící surovina, 429/5xx, timeout a zastaralý výsledek nikdy nepřepíší platný postup. HTTP ověřit přes `Req.Test`, úlohy v Oban test režimu bez placených volání.
 - LiveView testy pro PIN, editor, start, návrat do menu a převzetí návrhu; výpočtové testy pro množství, závislosti a souběh zařízení. Ručně ověřit telefon i tablet během reálného podání.
 - Uživatelské ověření: kuchař dokáže bez návratu do kalkulačky zjistit množství pro aktuální úkon a po přerušení pozná, co běží a co dělat dál. Orientační časy srovnat se skutečnou větší várkou.
+- Jednoduchost UI: výchozí pohled nemá vysvětlující odstavce ani hromadu poznámek; ukazuje aktuální práci, množství, relevantní časovače a hlavní akci. Další informace a pokročilé volby jsou dostupné na vyžádání. Posoudit na skutečném mobilním návrhu před rozšířením funkcí.
 
 ## Otevřená rozhodnutí a předání
 
