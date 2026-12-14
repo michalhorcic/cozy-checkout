@@ -19,7 +19,7 @@
             id="recipe-procedure"
             navigate={~p"/admin/recipes/#{@recipe.id}/procedure"}
             class="btn"
-          >Postup</.link>
+          >Upravit postup</.link>
           <.link
             :if={@recipe.methods != []}
             id="start-recipe"
@@ -58,7 +58,14 @@
       </p>
       <div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
         <aside class="space-y-5 lg:sticky lg:top-6">
-          <section class="rounded-lg border border-secondary-200 bg-white p-6 shadow-sm">
+          <details
+            id="recipe-dose"
+            phx-mounted={JS.ignore_attributes("open")}
+            class="rounded-lg border border-secondary-200 bg-white p-4 shadow-sm"
+          >
+            <summary class="cursor-pointer min-h-12">
+              Dávka: {@calculator[:adults].value} dospělých + {@calculator[:children].value} dětí · upravit
+            </summary>
             <span class="inline-flex rounded-lg bg-secondary-50 p-3 text-tertiary-600"><.icon
               name="hero-calculator"
               class="h-6 w-6"
@@ -104,7 +111,7 @@
                 {@result.actual} <span class="text-base font-medium">porcí</span>
               </p>
             </div>
-          </section>
+          </details>
           <details
             :if={@recipe.source_reference || @recipe.notes}
             id="recipe-source-notes"
@@ -160,7 +167,23 @@
                 Ověřeno pro: {method.document["verified_for"]}
               </p>
               <p :for={step <- method.document["steps"]} class="py-2">
-                <strong>{step["title"]}</strong> · {step["instruction"]}
+                <strong>{step["title"]}</strong>
+                · {step["instruction"]}
+                <span :if={get_in(step, ["parameters", "temperature"]) not in [nil, ""]}> · {step[
+                  "parameters"
+                ]["temperature"]} °C zařízení</span>
+                <span :if={get_in(step, ["parameters", "mode"]) not in [nil, ""]}> · {step[
+                  "parameters"
+                ]["mode"]}</span>
+                <span :if={get_in(step, ["parameters", "core_temperature"]) not in [nil, ""]}> · jádro {step[
+                  "parameters"
+                ]["core_temperature"]} °C</span>
+                <span :if={get_in(step, ["parameters", "humidity"]) not in [nil, ""]}> · vlhkost {step[
+                  "parameters"
+                ]["humidity"]} %</span>
+                <span :if={get_in(step, ["parameters", "tip"]) not in [nil, ""]} class="block">Rada: {step[
+                  "parameters"
+                ]["tip"]}</span>
               </p>
             </details>
           </section>

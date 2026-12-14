@@ -129,3 +129,4 @@ jobs:
           python test/browser/mail_editor_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
           python test/browser/http_live_updates_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
           python test/browser/recipe_disclosure_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
+          python test/browser/cooking_workspace_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }

@@ -15,6 +15,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
      |> assign(
        page_title: "Postup",
        recipe: recipe,
+       ingredient_queries: %{},
        related: [],
        related_query: "",
        method: method,
@@ -33,6 +34,20 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
   end
 
   @impl true
+  def handle_event("default_method", _, %{assigns: %{dirty: true}} = socket),
+    do: {:noreply, assign(socket, :error, "Nejprve uložte nebo zahoďte změny.")}
+
+  def handle_event("default_method", _, socket) do
+    case Recipes.make_default_method(socket.assigns.recipe, socket.assigns.method) do
+      {:ok, recipe} ->
+        method = Enum.find(recipe.methods, &(&1.id == socket.assigns.method.id))
+        {:noreply, assign(socket, recipe: recipe, method: method, error: nil)}
+
+      {:error, _} ->
+        {:noreply, assign(socket, :error, "Postupy se změnily. Otevřete editor znovu.")}
+    end
+  end
+
   def handle_event("archive_method", _, socket) do
     if socket.assigns.method do
       case Recipes.archive_method(socket.assigns.recipe, socket.assigns.method) do
@@ -119,7 +134,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
     if step && index do
       {:noreply,
        assign(socket,
-         doc: Map.put(socket.assigns.doc, "steps", List.insert_at(rest, index, step)),
+         doc:
+           Map.put(
+             socket.assigns.doc,
+             "steps",
+             reorder_steps(steps, List.insert_at(rest, index, step))
+           ),
          dirty: true
        )}
     else
@@ -163,11 +183,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
   end
 
   def handle_event("change", %{"procedure" => params}, socket) do
-    doc = parse(params, socket.assigns.doc)
+    doc = parse(params, socket.assigns.doc, socket.assigns.recipe.lines)
 
     {:noreply,
      assign(socket,
        doc: doc,
+       ingredient_queries: params["ingredient_queries"] || socket.assigns.ingredient_queries,
        dirty: true,
        name: params["name"],
        status: params["status"],
@@ -176,8 +197,92 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
   end
 
   def handle_event("add", _, socket) do
-    doc = Map.update!(socket.assigns.doc, "steps", &(&1 ++ [Procedure.step()]))
+    doc =
+      Map.update!(socket.assigns.doc, "steps", fn steps ->
+        step = Procedure.step()
+
+        step =
+          if List.last(steps),
+            do:
+              Map.put(step, "after", [
+                %{"id" => List.last(steps)["id"], "event" => "done", "delay" => 0}
+              ]),
+            else: step
+
+        steps ++ [step]
+      end)
+
     {:noreply, assign(socket, doc: doc, dirty: true)}
+  end
+
+  def handle_event("add_use", %{"step" => id, "line" => line_id}, socket) do
+    if Enum.any?(socket.assigns.recipe.lines, &(&1.id == line_id)) do
+      steps =
+        Enum.map(socket.assigns.doc["steps"], fn step ->
+          if step["id"] == id and not Enum.any?(step["uses"], &(&1["line_id"] == line_id)),
+            do:
+              Map.update!(
+                step,
+                "uses",
+                &(&1 ++ [%{"line_id" => line_id, "share" => "0", "preparation" => ""}])
+              ),
+            else: step
+        end)
+
+      {:noreply, assign(socket, doc: Map.put(socket.assigns.doc, "steps", steps), dirty: true)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("clear_maximum", %{"id" => id}, socket) do
+    steps =
+      Enum.map(socket.assigns.doc["steps"], fn step ->
+        if step["id"] == id, do: Map.put(step, "maximum", nil), else: step
+      end)
+
+    {:noreply, assign(socket, doc: Map.put(socket.assigns.doc, "steps", steps), dirty: true)}
+  end
+
+  def handle_event("sequential", _, socket) do
+    {:noreply,
+     assign(socket,
+       doc: Map.put(socket.assigns.doc, "steps", sequential(socket.assigns.doc["steps"])),
+       dirty: true
+     )}
+  end
+
+  def handle_event("remaining", %{"step" => id, "line" => line_id}, socket) do
+    other =
+      socket.assigns.doc["steps"]
+      |> Enum.reject(&(&1["id"] == id))
+      |> Enum.flat_map(& &1["uses"])
+      |> Enum.filter(&(&1["line_id"] == line_id))
+
+    used =
+      Enum.reduce(other, Decimal.new(0), fn row, total ->
+        case Decimal.parse(row["share"]) do
+          {share, ""} -> Decimal.add(total, share)
+          _ -> total
+        end
+      end)
+
+    share = Decimal.sub(1, used) |> to_string()
+
+    steps =
+      Enum.map(socket.assigns.doc["steps"], fn step ->
+        if step["id"] == id do
+          row =
+            Map.merge(%{"line_id" => line_id, "preparation" => ""}, use_for(step, line_id))
+            |> Map.put("share", share)
+
+          Map.put(step, "uses", Enum.reject(step["uses"], &(&1["line_id"] == line_id)) ++ [row])
+        else
+          step
+        end
+      end)
+
+    {:noreply, assign(socket, doc: Map.put(socket.assigns.doc, "steps", steps), dirty: true)}
   end
 
   def handle_event("remove", %{"id" => id}, socket) do
@@ -204,11 +309,16 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
           steps |> List.replace_at(i, Enum.at(steps, j)) |> List.replace_at(j, Enum.at(steps, i)),
         else: steps
 
-    {:noreply, assign(socket, doc: Map.put(socket.assigns.doc, "steps", steps), dirty: true)}
+    {:noreply,
+     assign(socket,
+       doc:
+         Map.put(socket.assigns.doc, "steps", reorder_steps(socket.assigns.doc["steps"], steps)),
+       dirty: true
+     )}
   end
 
   def handle_event("save", %{"procedure" => params}, socket) do
-    doc = parse(params, socket.assigns.doc)
+    doc = parse(params, socket.assigns.doc, socket.assigns.recipe.lines)
     a = socket.assigns
 
     result =
@@ -328,7 +438,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
     end
   end
 
-  defp parse(params, old) do
+  defp parse(params, old, lines) do
     steps =
       Enum.map(old["steps"], fn step ->
         p = get_in(params, ["steps", step["id"]]) || %{}
@@ -341,9 +451,15 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
         step =
           Enum.reduce(~w(active wait maximum timer), step, fn key, acc ->
             value =
-              case Integer.parse(p[key] || "") do
-                {n, ""} -> n
-                _ -> nil
+              cond do
+                Map.has_key?(p, key <> "_min") or Map.has_key?(p, key <> "_sec") ->
+                  parse_duration(p[key <> "_min"], p[key <> "_sec"])
+
+                Map.has_key?(p, key) ->
+                  if(p[key] in [nil, ""], do: nil, else: integer(p[key]))
+
+                true ->
+                  acc[key]
               end
 
             Map.put(acc, key, value)
@@ -352,12 +468,27 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
         uses =
           (p["uses"] || %{})
           |> Enum.flat_map(fn {id, u} ->
-            if u["share"] in [nil, ""],
+            line = Enum.find(lines, &(&1.id == id))
+            previous = use_for(step, id)
+
+            share =
+              cond do
+                Map.has_key?(u, "quantity") and u["quantity"] in [nil, ""] ->
+                  nil
+
+                Map.has_key?(u, "quantity") and line ->
+                  quantity_share(u["quantity"], line, previous)
+
+                true ->
+                  u["share"]
+              end
+
+            if share in [nil, ""],
               do: [],
               else: [
                 %{
                   "line_id" => id,
-                  "share" => String.replace(u["share"], ",", "."),
+                  "share" => share,
                   "preparation" => u["preparation"] || ""
                 }
               ]
@@ -370,6 +501,18 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               do: [%{"id" => id, "event" => d["event"] || "done", "delay" => integer(d["delay"])}],
               else: []
           end)
+
+        parameters =
+          Map.merge(
+            step["parameters"] || %{},
+            Map.take(p["parameters"] || %{}, ~w(temperature core_temperature mode humidity tip))
+          )
+          |> Map.reject(fn {_, value} -> value == "" end)
+
+        step =
+          if parameters == %{},
+            do: Map.delete(step, "parameters"),
+            else: Map.put(step, "parameters", parameters)
 
         step
         |> Map.put("uses", uses)
@@ -397,6 +540,81 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
         ),
       "questions" => String.split(params["questions"] || "", "\n", trim: true)
     })
+  end
+
+  defp sequential(steps) do
+    Enum.with_index(steps)
+    |> Enum.map(fn {step, index} ->
+      deps =
+        if index == 0,
+          do: [],
+          else: [%{"id" => Enum.at(steps, index - 1)["id"], "event" => "done", "delay" => 0}]
+
+      Map.put(step, "after", deps)
+    end)
+  end
+
+  defp reorder_steps(old, ordered) do
+    if Enum.map(old, & &1["after"]) == Enum.map(sequential(old), & &1["after"]),
+      do: sequential(ordered),
+      else: ordered
+  end
+
+  defp available_lines(lines, step, query) do
+    Enum.filter(lines, fn line ->
+      use_for(step, line.id) == %{} and
+        String.contains?(Recipes.normalize(line.ingredient.name), Recipes.normalize(query || ""))
+    end)
+    |> Enum.take(10)
+  end
+
+  defp quantity_share(value, line, previous) do
+    with {amount, ""} <- Decimal.parse(String.replace(value, ",", ".")) do
+      old = previous["share"]
+
+      cond do
+        old && Decimal.equal?(amount, Decimal.mult(line.quantity, old)) ->
+          old
+
+        Decimal.equal?(line.quantity, 0) ->
+          if Decimal.equal?(amount, 0), do: "0", else: "invalid"
+
+        true ->
+          share = Decimal.div(amount, line.quantity)
+
+          if Decimal.equal?(Decimal.mult(share, line.quantity), amount),
+            do: to_string(share),
+            else: "invalid"
+      end
+    else
+      _ -> "invalid"
+    end
+  end
+
+  defp quantity_for(step, line) do
+    case use_for(step, line.id)["share"] do
+      nil ->
+        ""
+
+      value ->
+        case Decimal.parse(value) do
+          {share, ""} -> Decimal.mult(line.quantity, share) |> to_string()
+          _ -> ""
+        end
+    end
+  end
+
+  defp parse_duration(minutes, seconds) when minutes in [nil, ""] and seconds in [nil, ""],
+    do: nil
+
+  defp parse_duration(minutes, seconds) do
+    with {m, ""} when m >= 0 <- Integer.parse(if(minutes in [nil, ""], do: "0", else: minutes)),
+         {s, ""} when s in 0..59 <-
+           Integer.parse(if(seconds in [nil, ""], do: "0", else: seconds)) do
+      m * 60 + s
+    else
+      _ -> -1
+    end
   end
 
   defp integer(s) do
@@ -429,12 +647,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
           >{m.name}</button>
           <button type="button" class="btn" phx-click="method" phx-value-id="">+ Metoda</button>
         </div>
+        <button :if={@method} type="button" class="btn min-h-12" phx-click="default_method">Použít tuto metodu jako výchozí</button>
         <button :if={@dirty} type="button" class="btn" phx-click="discard">Zahodit neuložené změny</button>
         <p :if={@error} role="alert" class="text-red-700">{@error}</p>
         <.form
           for={to_form(%{}, as: :procedure)}
           id="procedure-editor"
           phx-hook="ProcedureOrder"
+          data-dirty={to_string(@dirty)}
           phx-change="change"
           phx-submit="save"
           class="space-y-4"
@@ -511,23 +731,46 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                     {"Výdej", "serve"}
                   ]}
                 />
-                <div class="grid grid-cols-2 gap-3">
-                  <.input
-                    :for={
-                      {key, label} <- [
-                        {"active", "Práce (s)"},
-                        {"wait", "Čekání (s)"},
-                        {"maximum", "Čekání nejvýše (s)"},
-                        {"timer", "Připomenout za (s)"}
-                      ]
-                    }
-                    name={"procedure[steps][#{step["id"]}][#{key}]"}
-                    value={step[key]}
-                    type="number"
-                    min="0"
-                    label={label}
-                  />
+                <div :for={
+                  {key, label} <- [
+                    {"active", "Práce"},
+                    {"wait", "Proces / čekání"},
+                    {"timer", "Připomenout kontrolu za"}
+                  ]
+                }>
+                  <p>{label}</p>
+                  <div class="grid grid-cols-2 gap-3">
+                    <.input
+                      name={"procedure[steps][#{step["id"]}][#{key}_min]"}
+                      value={if is_integer(step[key]), do: div(step[key], 60)}
+                      type="number"
+                      min="0"
+                      label="Minuty"
+                    />
+                    <.input
+                      name={"procedure[steps][#{step["id"]}][#{key}_sec]"}
+                      value={if is_integer(step[key]), do: rem(step[key], 60)}
+                      type="number"
+                      min="0"
+                      max="59"
+                      label="Sekundy"
+                    />
+                  </div>
                 </div>
+                <.input
+                  :for={
+                    {key, label} <- [
+                      {"temperature", "Teplota zařízení (°C)"},
+                      {"core_temperature", "Cílová teplota jádra (°C)"},
+                      {"humidity", "Vlhkost (%)"},
+                      {"mode", "Režim zařízení"},
+                      {"tip", "Rada pro příště"}
+                    ]
+                  }
+                  name={"procedure[steps][#{step["id"]}][parameters][#{key}]"}
+                  value={get_in(step, ["parameters", key])}
+                  label={label}
+                />
                 <.input
                   name={"procedure[steps][#{step["id"]}][result]"}
                   value={step["result"]}
@@ -539,14 +782,24 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                   label="Vybavení (oddělit čárkou)"
                 />
                 <div
-                  :for={line <- @recipe.lines}
+                  :for={line <- Enum.filter(@recipe.lines, &(use_for(step, &1.id) != %{}))}
                   class="grid gap-2 sm:grid-cols-[1fr_6rem_1fr] items-center"
                 >
-                  <span>{line.ingredient.name}</span>
+                  <span>{line.ingredient.name} · řádek {Enum.find_index(
+                    @recipe.lines,
+                    &(&1.id == line.id)
+                  ) + 1}</span>
+                  <button
+                    type="button"
+                    class="btn min-h-12"
+                    phx-click="remaining"
+                    phx-value-step={step["id"]}
+                    phx-value-line={line.id}
+                  >Vše zbývající</button>
                   <.input
-                    name={"procedure[steps][#{step["id"]}][uses][#{line.id}][share]"}
-                    value={use_for(step, line.id)["share"]}
-                    label="Podíl 0–1"
+                    name={"procedure[steps][#{step["id"]}][uses][#{line.id}][quantity]"}
+                    value={quantity_for(step, line)}
+                    label={"Množství z #{line.quantity} #{line.unit}"}
                   />
                   <.input
                     name={"procedure[steps][#{step["id"]}][uses][#{line.id}][preparation]"}
@@ -554,34 +807,91 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
                     label="Úprava"
                   />
                 </div>
-                <div
-                  :for={prev <- Enum.reject(@doc["steps"], &(&1["id"] == step["id"]))}
-                  class="grid gap-2 sm:grid-cols-3 items-center"
+                <details
+                  id={"ingredient-add-#{step["id"]}"}
+                  phx-mounted={JS.ignore_attributes("open")}
                 >
+                  <summary class="min-h-12 cursor-pointer p-3">
+                    Přidat surovinu ze základní dávky
+                  </summary>
                   <.input
-                    type="checkbox"
-                    name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][enabled]"}
-                    checked={dep_for(step, prev["id"]) != %{}}
-                    label={prev["title"]}
+                    name={"procedure[ingredient_queries][#{step["id"]}]"}
+                    value={@ingredient_queries[step["id"]]}
+                    label="Hledat surovinu"
                   />
-                  <.input
-                    type="select"
-                    name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][event]"}
-                    value={dep_for(step, prev["id"])["event"] || "done"}
-                    options={[{"Po dokončení", "done"}, {"Po zahájení", "started"}]}
-                  />
-                  <.input
-                    type="number"
-                    min="0"
-                    name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][delay]"}
-                    value={dep_for(step, prev["id"])["delay"] || 0}
-                    label="Prodleva (s)"
-                  />
-                </div>
+                  <button
+                    :for={
+                      line <- available_lines(@recipe.lines, step, @ingredient_queries[step["id"]])
+                    }
+                    type="button"
+                    class="btn min-h-12 m-1"
+                    phx-click="add_use"
+                    phx-value-step={step["id"]}
+                    phx-value-line={line.id}
+                  >
+                    {line.ingredient.name} · řádek {Enum.find_index(
+                      @recipe.lines,
+                      &(&1.id == line.id)
+                    ) + 1} · {line.quantity} {line.unit}
+                  </button>
+                  <p>
+                    Zobrazeno nejvýše 10 výsledků. Pro další řádky upřesněte hledání. Prázdné množství surovinu z kroku odebere.
+                  </p>
+                </details>
+                <p :if={step["maximum"]} class="text-amber-800">
+                  Dřívější limit čekání {div(step["maximum"], 60)} min {rem(step["maximum"], 60)} s se nevyhodnocuje jako alarm.
+                  <button
+                    type="button"
+                    class="btn min-h-12"
+                    phx-click="clear_maximum"
+                    phx-value-id={step["id"]}
+                  >Zrušit uložený limit</button>
+                </p>
+                <details id={"dependencies-#{step["id"]}"} phx-mounted={JS.ignore_attributes("open")}>
+                  <summary class="cursor-pointer min-h-12 p-3">
+                    Pokročilé návaznosti · {length(step["after"])} vazeb
+                  </summary>
+                  <div
+                    :for={prev <- Enum.reject(@doc["steps"], &(&1["id"] == step["id"]))}
+                    class="grid gap-2 sm:grid-cols-3 items-center"
+                  >
+                    <.input
+                      type="checkbox"
+                      name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][enabled]"}
+                      checked={dep_for(step, prev["id"]) != %{}}
+                      label={prev["title"]}
+                    />
+                    <.input
+                      type="select"
+                      name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][event]"}
+                      value={dep_for(step, prev["id"])["event"] || "done"}
+                      options={[{"Po dokončení", "done"}, {"Po zahájení", "started"}]}
+                    />
+                    <.input
+                      type="number"
+                      min="0"
+                      name={"procedure[steps][#{step["id"]}][after][#{prev["id"]}][delay]"}
+                      value={dep_for(step, prev["id"])["delay"] || 0}
+                      label="Prodleva (s)"
+                    />
+                  </div>
+                </details>
               </div>
             </details>
           </div>
-          <button type="button" class="btn" phx-click="add">+ Krok</button>
+          <button type="button" class="btn min-h-12" phx-click="add">+ Krok</button>
+          <details id="procedure-ordering" phx-mounted={JS.ignore_attributes("open")}>
+            <summary>Návaznosti a běžné pořadí</summary>
+            <p>
+              Běžné kroky následují po sobě a při přesunu mění návaznosti. Pokročilé souběžné vazby se zachovávají; upravte je u kroku.
+            </p>
+            <button
+              type="button"
+              class="btn"
+              phx-click="sequential"
+              data-confirm="Nahradit všechny pokročilé návaznosti běžným pořadím?"
+            >Použít běžné pořadí</button>
+          </details>
           <details id="procedure-checks" phx-mounted={JS.ignore_attributes("open")}>
             <summary>Kontrola a další informace</summary>
             <p :for={proposal <- @doc["ingredient_proposals"]} class="text-amber-800">
@@ -616,7 +926,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               label="Ověřeno pro dávku a vybavení"
             />
           </details>
-          <button class="btn btn-primary" type="submit">{if @ai_run,
+          <button class="btn btn-primary sticky bottom-3 z-10 min-h-12" type="submit">{if @ai_run,
             do: "Převzít zkontrolovaný postup",
             else: "Uložit postup"}</button>
         </.form>

@@ -20,7 +20,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
         selected_methods: %{},
         recipes: [],
         result: nil,
-        waiting: false
+        waiting: false,
+        overview: false,
+        selected_step: nil,
+        note_drafts: %{}
       )
 
     case params do
@@ -120,6 +123,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
     end
   end
 
+  def handle_event("start_options", %{"cooking" => params}, socket),
+    do:
+      {:noreply,
+       assign(socket,
+         selected_methods: params["methods"] || socket.assigns.selected_methods,
+         values: Map.merge(socket.assigns.values, Map.take(params, ~w(adults children percent)))
+       )}
+
   def handle_event("start", %{"cooking" => params}, socket) do
     with {adults, ""} when adults >= 0 <- Integer.parse(params["adults"] || ""),
          {children, ""} when children >= 0 <- Integer.parse(params["children"] || ""),
@@ -165,8 +176,24 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
         {:ok, session} ->
           {:noreply, push_navigate(socket, to: ~p"/admin/cooking/#{session.id}")}
 
+        {:error, {:incomplete_procedure, name, issues}} ->
+          {:noreply,
+           assign(
+             socket,
+             :error,
+             "#{name}: #{Enum.join(issues, "; ")}. Doplňte postup před vařením."
+           )}
+
+        {:error, {:missing_procedure, name}} ->
+          {:noreply, assign(socket, :error, "#{name}: doplňte postup před vařením.")}
+
         {:error, _} ->
-          {:noreply, assign(socket, :error, "Chybí platný postup některé části podání.")}
+          {:noreply,
+           assign(
+             socket,
+             :error,
+             "Chybí platný postup některé části podání nebo se změnilo menu. Zkontrolujte podklady."
+           )}
       end
     else
       _ -> {:noreply, assign(socket, :error, "Zkontrolujte počty porcí a koeficient.")}
@@ -234,6 +261,80 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
     end
   end
 
+  def handle_event("note_draft", %{"id" => id, "note" => params}, socket) do
+    if Enum.any?(socket.assigns.session.snapshot["steps"], &(&1["id"] == id)) do
+      {:noreply,
+       assign(
+         socket,
+         :note_drafts,
+         Map.put(socket.assigns.note_drafts, id, Map.take(params, ~w(text field value line_id)))
+       )}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("step_note", %{"id" => id, "note" => params}, socket),
+    do: command(socket, {:experience, id, params})
+
+  def handle_event("review_notes", _, socket) do
+    case Cooking.review_experiences(socket.assigns.session, socket.assigns.device) do
+      {:ok, session} ->
+        {:noreply, socket |> load(session) |> assign(:error, nil)}
+
+      {:error, _} ->
+        {:noreply,
+         socket
+         |> load(Cooking.get!(socket.assigns.session.id))
+         |> assign(
+           :error,
+           "Porovnání nelze obnovit; krok nebo řádek mohl být odebrán. Poznámky zůstávají v historii."
+         )}
+    end
+  end
+
+  def handle_event("accept_notes", params, socket) do
+    ids = Map.keys(params["selected"] || %{})
+
+    case Cooking.accept_experiences(
+           socket.assigns.session,
+           socket.assigns.device,
+           ids
+         ) do
+      {:ok, session} ->
+        {:noreply,
+         socket
+         |> load(session)
+         |> assign(:error, nil)
+         |> put_flash(
+           :success,
+           "Vybrané změny uloženy do receptu. Toto vaření zachovává původní snímek."
+         )}
+
+      {:error, _} ->
+        {:noreply,
+         assign(
+           socket,
+           :error,
+           "Recept nebo vaření se změnilo. Obnovte stav a porovnejte návrhy s aktuálním receptem; nic se nepřepsalo."
+         )}
+    end
+  end
+
+  def handle_event("overview", _, socket), do: {:noreply, update(socket, :overview, &(!&1))}
+
+  def handle_event("inspect", %{"id" => id}, socket) do
+    if Enum.any?(socket.assigns.session.snapshot["steps"], &(&1["id"] == id)) do
+      {:noreply,
+       socket |> assign(selected_step: id, overview: false) |> load(socket.assigns.session)}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("recommended", _, socket),
+    do: {:noreply, socket |> assign(:selected_step, nil) |> load(socket.assigns.session)}
+
   def handle_event("waiting", _, socket), do: {:noreply, assign(socket, :waiting, true)}
   @impl true
   def handle_info(:clock, socket) do
@@ -250,7 +351,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   defp command(socket, action) do
     case Cooking.command(socket.assigns.session, socket.assigns.device, action) do
       {:ok, session} ->
-        {:noreply, socket |> assign(:error, nil) |> load(session)}
+        {:noreply, socket |> assign(:error, nil) |> after_action(action) |> load(session)}
 
       {:error, error} ->
         text =
@@ -267,66 +368,56 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
     end
   end
 
+  defp after_action(socket, {:step, _, _}), do: assign(socket, selected_step: nil, card: nil)
+
+  defp after_action(socket, {:experience, id, _}),
+    do: assign(socket, :note_drafts, Map.delete(socket.assigns.note_drafts, id))
+
+  defp after_action(socket, _), do: socket
+
   defp load(socket, session) do
     now =
       if session.finished_at,
         do: DateTime.to_unix(session.finished_at),
-        else: session.state["paused_at"] || System.system_time(:second)
+        else: System.system_time(:second)
 
-    available =
-      if session.state["paused_at"],
-        do: [],
-        else:
-          Planner.available(
-            session.snapshot["steps"],
-            session.state,
-            now,
-            session.snapshot["capacities"]
-          )
-
-    running =
-      Enum.find(session.snapshot["steps"], fn step ->
-        status = get_in(session.state, ["steps", step["id"], "status"])
-        at = get_in(session.state, ["steps", step["id"], "at"])
-        status == "started" and (is_nil(step["active"]) or at + step["active"] > now)
-      end)
-
-    focus = running || List.first(available)
-    meantime = if running, do: List.first(available), else: Enum.at(available, 1)
-
-    next_step =
-      Enum.find(session.snapshot["steps"], fn step ->
-        is_nil(get_in(session.state, ["steps", step["id"]])) and step != focus and
-          step != meantime
-      end)
-
-    suggestions =
-      if session.state["paused_at"],
-        do: [],
-        else:
-          Planner.during_wait(
-            session.snapshot["steps"],
-            session.state,
-            now,
-            session.snapshot["capacities"]
-          )
-
-    {:ok, remaining} =
-      Planner.remaining(
+    focus =
+      Planner.current(
         session.snapshot["steps"],
         session.state,
         now,
         session.snapshot["capacities"]
       )
 
+    suggestions =
+      Planner.during_wait(
+        session.snapshot["steps"],
+        session.state,
+        now,
+        session.snapshot["capacities"]
+      )
+
+    selected = Enum.find(session.snapshot["steps"], &(&1["id"] == socket.assigns.selected_step))
+    previous = socket.assigns[:card]
+
+    previous =
+      if previous && status(session, previous) not in ~w(done skipped),
+        do: Enum.find(session.snapshot["steps"], &(&1["id"] == previous["id"])),
+        else: nil
+
+    card = selected || previous || focus
+
     assign(socket,
       session: session,
       suggestions: suggestions,
-      remaining: remaining,
-      focus: focus,
-      meantime: meantime,
-      next_step: next_step,
-      available: available,
+      card: card,
+      availability:
+        Planner.availability(
+          session.snapshot["steps"],
+          session.state,
+          now,
+          session.snapshot["capacities"]
+        ),
       now: now,
       owned: session.controller == socket.assigns.device
     )
@@ -339,10 +430,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
     end
   end
 
-  defp equipment(recipes),
+  defp equipment(recipes, selected),
     do:
       recipes
-      |> Enum.flat_map(& &1.methods)
+      |> Enum.flat_map(fn recipe ->
+        Enum.filter(recipe.methods, &(&1.id == (selected[recipe.id] || hd(recipe.methods).id)))
+      end)
       |> Enum.flat_map(& &1.document["steps"])
       |> Enum.flat_map(& &1["equipment"])
       |> Enum.uniq()
@@ -352,6 +445,97 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   defp phase_label("prepare"), do: "Před zapnutím sporáku"
   defp phase_label("cook"), do: "Během vaření"
   defp phase_label("serve"), do: "Výdej"
+
+  defp component_lines(session, step) do
+    Enum.find(
+      session.snapshot["components"],
+      &Enum.any?(&1["steps"], fn s -> s["id"] == step["id"] end)
+    )["lines"]
+  end
+
+  defp method_status("tried"), do: "Vyzkoušeno"
+  defp method_status("reviewed"), do: "Zkontrolováno"
+  defp method_status(_), do: "Nevyzkoušený postup"
+
+  defp norm_available?(session, step) do
+    lines = component_lines(session, step)
+
+    lines != [] and
+      Enum.all?(lines, &(is_binary(&1["norm_quantity"]) and is_binary(&1["norm_unit"])))
+  end
+
+  defp proposal_fields(session, step) do
+    fields = [
+      {"Pouze poznámka v historii", ""},
+      {"Pokyn", "instruction"},
+      {"Rada u kroku", "tip"},
+      {"Doba práce (min)", "active"},
+      {"Doba procesu (min)", "wait"},
+      {"Kontrolní minutka (min)", "timer"},
+      {"Teplota zařízení (°C)", "temperature"},
+      {"Cílová teplota jádra (°C)", "core_temperature"},
+      {"Vlhkost (%)", "humidity"},
+      {"Režim zařízení", "mode"}
+    ]
+
+    if norm_available?(session, step),
+      do: fields ++ [{"Norma suroviny pro základní dávku", "quantity"}],
+      else: fields
+  end
+
+  defp norm_context(session, note) do
+    component = Enum.find(session.snapshot["components"], &(&1["id"] == note["recipe_id"]))
+    row = Enum.find(component["lines"], &(&1["id"] == note["line_id"]))
+    "#{row["name"]} [#{row["norm_unit"]}] · základní dávka #{component["base_servings"]} porcí"
+  end
+
+  defp skip_warning(session, step) do
+    affected =
+      Enum.filter(session.snapshot["steps"], fn s ->
+        Enum.any?(s["after"], &(&1["id"] == step["id"]))
+      end)
+
+    "Přeskočit krok?" <>
+      if(affected == [],
+        do: "",
+        else: " Uvolní návaznosti: " <> Enum.map_join(affected, ", ", & &1["title"])
+      )
+  end
+
+  defp field_label(field),
+    do:
+      %{
+        "instruction" => "Pokyn",
+        "tip" => "Rada",
+        "active" => "Práce",
+        "wait" => "Proces",
+        "timer" => "Kontrola",
+        "temperature" => "Teplota zařízení (°C)",
+        "core_temperature" => "Cílová teplota jádra (°C)",
+        "humidity" => "Vlhkost (%)",
+        "mode" => "Režim",
+        "quantity" => "Norma základní dávky"
+      }[field]
+
+  defp proposal_label(field, value) when field in ~w(active wait timer), do: duration(value)
+  defp proposal_label(_, nil), do: "nezadaná"
+  defp proposal_label(_, value), do: to_string(value)
+
+  defp blocked_label(session, {:dependency, id, delay}) do
+    step = Enum.find(session.snapshot["steps"], &(&1["id"] == id))
+
+    "Čeká na: #{step["recipe"]} · #{step["title"]}" <>
+      if(delay > 0, do: " a odstup #{duration(delay)}", else: "")
+  end
+
+  defp blocked_label(session, {:cook, id}) do
+    step = Enum.find(session.snapshot["steps"], &(&1["id"] == id))
+    "Nejdřív dokončete práci: #{step["recipe"]} · #{step["title"]}"
+  end
+
+  defp blocked_label(_, {:equipment, name}), do: "Čeká na vybavení: #{name}"
+  defp blocked_label(_, :paused), do: "Vaření je pozastavené."
+  defp blocked_label(_, _), do: "Krok není dostupný."
 
   defp amount_label(row) do
     norm = Recipes.format_quantity(Decimal.new(row["quantity"]), row["unit"])
@@ -367,17 +551,16 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   end
 
   defp duration(nil), do: "nezadaný"
-  defp duration(seconds), do: "#{ceil(seconds / 60)} min"
 
-  defp grouped(session, phase) do
-    steps =
-      Enum.filter(session.snapshot["steps"], fn s ->
-        if phase == "prepare", do: s["phase"] in ~w(day_before prepare), else: s["phase"] == phase
-      end)
+  defp duration(seconds) do
+    minutes = div(seconds, 60)
+    rest = rem(seconds, 60)
 
-    if session.state["single_step"],
-      do: steps |> Enum.reject(&(status(session, &1) in ~w(done skipped))) |> Enum.take(1),
-      else: steps
+    cond do
+      rest == 0 -> "#{minutes} min"
+      minutes == 0 -> "#{rest} s"
+      true -> "#{minutes} min #{rest} s"
+    end
   end
 
   defp target_label(value) when value in [nil, ""], do: nil
@@ -390,10 +573,16 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   end
 
   defp target_plan(session) do
+    if Enum.any?(session.snapshot["steps"], & &1["unknown_time"]),
+      do: nil,
+      else: known_target_plan(session)
+  end
+
+  defp known_target_plan(session) do
     now =
       if session.finished_at,
         do: DateTime.to_unix(session.finished_at),
-        else: session.state["paused_at"] || System.system_time(:second)
+        else: System.system_time(:second)
 
     {:ok, remaining} =
       Planner.remaining(
@@ -426,7 +615,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
       Planner.remaining(
         session.snapshot["steps"],
         session.state,
-        session.state["paused_at"] || System.system_time(:second),
+        System.system_time(:second),
         session.snapshot["capacities"]
       )
 
@@ -437,16 +626,36 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} food_section={:recipes}>
-      <div id="cooking-workspace" phx-hook="CookingWorkspace" class="mx-auto max-w-5xl space-y-5">
+    <Layouts.app
+      flash={@flash}
+      food_section={if @session, do: nil, else: :recipes}
+      main_class="px-4 py-6"
+      content_class="mx-auto max-w-4xl"
+    >
+      <div
+        id="cooking-workspace"
+        data-active={to_string(!is_nil(@session))}
+        phx-hook="CookingWorkspace"
+        class="mx-auto w-full min-w-0 max-w-4xl space-y-5 break-words [&_.label]:whitespace-normal [&_.btn]:whitespace-normal [&_.btn]:h-auto [&_.btn]:max-w-full [&_input]:min-w-0 [&_label]:min-w-0"
+      >
         <p :if={@error} role="alert" class="text-red-700">{@error}</p>
         <div :if={!@session} class="space-y-5">
           <.link navigate={@back}>← Zpět</.link>
-          <h1 class="text-2xl font-bold">{Enum.map_join(@recipes, " + ", & &1.name)}</h1>
+          <h1 class="min-w-0 max-w-full break-words text-2xl font-bold">
+            {Enum.map_join(@recipes, " + ", & &1.name)}
+          </h1>
+          <div :if={@menu_item}>
+            <.link
+              :for={s <- Enum.filter(@recent, &(&1.snapshot["menu_item_id"] == @menu_item))}
+              navigate={~p"/admin/cooking/#{s.id}"}
+              class="btn btn-primary min-h-12"
+            >Pokračovat ve vaření podání</.link>
+          </div>
           <.form
             for={to_form(@values, as: :cooking)}
             id="start-cooking"
             phx-submit="start"
+            phx-change="start_options"
             class="space-y-4"
           >
             <div class="grid grid-cols-3 gap-3">
@@ -475,33 +684,43 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               />
             </div>
             <div :for={recipe <- @recipes} class="space-y-2">
-              <details
-                :if={
-                  Enum.any?(recipe.methods, &(&1.status == "draft" or &1.document["questions"] != []))
+              <div
+                :for={
+                  method <-
+                    Enum.filter(
+                      recipe.methods,
+                      &(&1.id == (@selected_methods[recipe.id] || hd(recipe.methods).id))
+                    )
                 }
-                id={"cooking-method-review-#{recipe.id}"}
-                phx-mounted={JS.ignore_attributes("open")}
+                class="text-amber-800"
               >
-                <summary>Postup k ověření</summary>
-                <div :for={method <- recipe.methods}>
-                  <p>{method.name}</p><p :for={q <- method.document["questions"]}>{q}</p>
-                  <p :for={
-                    issue <- CozyCheckout.Recipes.Procedure.issues(method.document, recipe.lines)
-                  }>
-                    {issue}
-                  </p>
-                </div>
-              </details>
-              <.input
-                :if={recipe.methods != [] and length(recipe.methods) <= 30}
+                <p :if={method.status == "draft"}>Nevyzkoušený postup</p>
+                <p :for={q <- method.document["questions"]}>Potřebuje rozhodnutí: {q}</p>
+                <p :for={
+                  issue <- CozyCheckout.Recipes.Procedure.issues(method.document, recipe.lines)
+                }>
+                  {issue} · doplňte nebo vysvětlete v editoru postupu.
+                </p>
+              </div>
+              <p :if={length(recipe.methods) == 1}>
+                {hd(recipe.methods).name} · {method_status(hd(recipe.methods).status)}
+              </p>
+              <input
+                :if={length(recipe.methods) == 1}
+                type="hidden"
                 name={"cooking[methods][#{recipe.id}]"}
-                value={List.first(recipe.methods).id}
+                value={hd(recipe.methods).id}
+              />
+              <.input
+                :if={length(recipe.methods) > 1 and length(recipe.methods) <= 30}
+                name={"cooking[methods][#{recipe.id}]"}
+                value={@selected_methods[recipe.id] || List.first(recipe.methods).id}
                 type="select"
                 label={recipe.name}
                 options={
                   Enum.map(
                     recipe.methods,
-                    &{&1.name <> if(&1.status == "draft", do: " · návrh", else: ""), &1.id}
+                    &{&1.name <> " · " <> method_status(&1.status), &1.id}
                   )
                 }
               />
@@ -561,7 +780,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                   label="Cílový čas výdeje"
                 />
                 <.input
-                  :for={name <- equipment(@recipes)}
+                  :for={name <- equipment(@recipes, @selected_methods)}
                   name={"cooking[capacity][#{name}]"}
                   value=""
                   type="number"
@@ -588,11 +807,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
         </div>
         <div :if={@session} class="space-y-5">
           <.link navigate={@session.snapshot["back"] || "/admin/recipes"}>← Zpět</.link>
+          <p class="hidden phx-connected:block text-sm">Připojeno</p>
+          <p class="phx-connected:hidden text-amber-800" role="status">
+            Spojení přerušeno. Změny vyčkejte do obnovení spojení; minutky dále běží.
+          </p>
           <div class="flex flex-wrap justify-between items-center gap-3">
-            <h1 class="text-2xl font-bold">
+            <h1 class="min-w-0 max-w-full break-words text-2xl font-bold">
               {Enum.map_join(@session.snapshot["components"], " + ", & &1["name"])}
             </h1>
-            <button type="button" data-cooking-print class="btn print:hidden">Tisk</button>
           </div>
           <p>
             {@session.snapshot["adults"]} dospělých + {@session.snapshot["children"]} dětí · {Decimal.mult(
@@ -606,64 +828,77 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
           <p :if={!@owned && !@session.finished_at} class="flex gap-3 items-center">
             Ovládá jiné zařízení <button class="btn" phx-click="takeover">Převzít ovládání</button>
           </p>
-          <nav class="flex gap-2 print:hidden">
-            <button
-              :for={
-                {phase, label} <- [{"prepare", "Připravit"}, {"cook", "Vařit"}, {"serve", "Vydat"}]
-              }
-              phx-click="phase"
-              phx-value-phase={phase}
-              disabled={!@owned || @session.finished_at != nil}
-              class={if @session.state["phase"] == phase, do: "btn btn-primary", else: "btn"}
-            >{label}</button>
-          </nav>
-          <div :if={@session.state["phase"] == "cook"} class="space-y-3 print:hidden">
-            <p :if={@focus}><strong>Teď</strong> · {@focus["title"]}</p>
-            <p :if={@meantime}><strong>Mezitím</strong> · {@meantime["title"]}</p>
-            <p :if={@next_step}><strong>Potom</strong> · {@next_step["title"]}</p>
-            <button class="btn" phx-click="waiting">Co stihnu během čekání?</button>
-            <p :for={step <- if(@waiting, do: @suggestions, else: [])}>
-              {step["recipe"]} · {step["title"]} · {duration(step["active"])}
-            </p>
-            <p :if={@waiting && @suggestions == []}>
-              Nejprve dokončete běžící práci nebo uvolněte vybavení.
-            </p>
-          </div>
+          <p :if={@selected_step} class="print:hidden">
+            Prohlížíte vybraný krok.
+            <button class="btn min-h-12" phx-click="recommended">Zpět k práci</button>
+          </p>
+          <button class="btn min-h-12 print:hidden" phx-click="overview">
+            {if @overview, do: "Zpět k práci", else: "Celý postup"}
+          </button>
+          <p :if={!@card and !@session.finished_at}>
+            Žádná dostupná práce. Otevřete celý postup a zkontrolujte návaznosti.
+          </p>
           <div :if={map_size(@session.state["timers"]) > 0} id="cooking-timers" class="space-y-3">
             <div
-              :for={{id, timer} <- @session.state["timers"]}
+              :for={
+                {id, timer} <-
+                  Enum.sort_by(@session.state["timers"], fn {_, t} ->
+                    t["deadline"] || 9_999_999_999
+                  end)
+              }
               class="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-4"
             >
-              <strong>{timer["name"]}</strong>
+              <strong class="min-w-0 max-w-full break-words">{timer["name"]}</strong>
+              <button
+                :if={timer["deadline"] && timer["deadline"] <= @now}
+                class="btn min-h-12"
+                phx-click="inspect"
+                phx-value-id={id}
+              >Zkontrolovat</button>
               <span
                 data-cooking-countdown
                 data-deadline={timer["deadline"]}
                 data-remaining={timer["remaining"]}
-                data-paused-at={@session.state["paused_at"]}
               ></span>
-              <button
-                :for={
-                  {action, label} <- [
-                    {"minus", "−1 min"},
-                    {"plus", "+1 min"},
-                    {if(timer["deadline"], do: "pause", else: "resume"),
-                     if(timer["deadline"], do: "Pozastavit", else: "Pokračovat")},
-                    {"reset", "Zrušit"}
-                  ]
-                }
-                class="btn btn-sm print:hidden"
-                disabled={!@owned || @session.finished_at != nil}
-                phx-click="timer"
-                phx-value-id={id}
-                phx-value-action={action}
-              >{label}</button>
+              <details id={"timer-options-#{id}"} phx-mounted={JS.ignore_attributes("open")}>
+                <summary class="cursor-pointer min-h-12 p-3">Upravit minutku</summary>
+                <p :if={!timer["deadline"]}>Pozastaveno</p>
+                <button
+                  :for={
+                    {action, label} <- [
+                      {"minus", "−1 min"},
+                      {"plus", "+1 min"},
+                      {if(timer["deadline"], do: "pause", else: "resume"),
+                       if(timer["deadline"], do: "Pozastavit", else: "Pokračovat")},
+                      {"reset", "Zrušit"}
+                    ]
+                  }
+                  class="btn min-h-12 print:hidden"
+                  disabled={!@owned || @session.finished_at != nil}
+                  phx-click="timer"
+                  phx-value-id={id}
+                  phx-value-action={action}
+                >{label}</button>
+              </details>
             </div>
           </div>
+          <p :if={@card && status(@session, @card) in ~w(started waiting) && @suggestions != []}>
+            Během čekání:
+            <button class="btn min-h-12" phx-click="inspect" phx-value-id={hd(@suggestions)["id"]}>{hd(
+              @suggestions
+            )["recipe"]} · {hd(@suggestions)["title"]}</button>
+          </p>
           <div class="space-y-3">
             <article
-              :for={step <- grouped(@session, @session.state["phase"])}
+              :for={
+                step <-
+                  if(@overview,
+                    do: @session.snapshot["steps"],
+                    else: if(@card, do: [@card], else: [])
+                  )
+              }
               id={"cooking-step-#{step["id"]}"}
-              class="rounded-lg border bg-white p-4 space-y-2"
+              class="min-w-0 break-words rounded-lg border bg-white p-4 space-y-3"
             >
               <p class="text-sm text-primary-400">{step["recipe"]} · {phase_label(step["phase"])}</p>
               <h2 class="text-xl font-semibold">
@@ -674,9 +909,38 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                                                                            else: "přeskočeno"}</span>
               </h2>
               <p :if={status(@session, step) in ~w(started waiting)} class="text-sm font-semibold">
-                {if status(@session, step) == "waiting", do: "Čeká", else: "Probíhá"}
+                {if status(@session, step) == "waiting", do: "Proces běží", else: "Probíhá práce"}
               </p>
+              <p
+                :if={is_nil(status(@session, step)) and @availability[step["id"]] != :ready}
+                class="text-amber-800"
+                role="status"
+              >
+                {blocked_label(@session, @availability[step["id"]])}
+              </p>
+              <button
+                :if={@overview}
+                class="btn min-h-12"
+                phx-click="inspect"
+                phx-value-id={step["id"]}
+              >Otevřít krok</button>
               <p>{step["instruction"]}</p>
+              <p
+                :for={
+                  {key, label} <- [
+                    {"temperature", "Teplota zařízení (°C)"},
+                    {"core_temperature", "Cílová teplota jádra (°C)"},
+                    {"humidity", "Vlhkost (%)"},
+                    {"mode", "Režim zařízení"}
+                  ]
+                }
+                :if={get_in(step, ["parameters", key]) not in [nil, ""]}
+              >
+                {label}: {step["parameters"][key]}
+              </p>
+              <p :if={get_in(step, ["parameters", "tip"])} class="rounded bg-sky-50 p-3">
+                {step["parameters"]["tip"]}
+              </p>
               <div :for={row <- step["ingredients"]} class="font-medium">
                 <p>
                   {row["name"]} · {amount_label(row)}<span :if={row["preparation"] != ""}> · {row[
@@ -690,54 +954,149 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               </div>
               <p :if={step["result"] != ""}>Cíl: {step["result"]}</p>
               <p :if={step["equipment"] != []}>{Enum.join(step["equipment"], ", ")}</p>
+              <details
+                id={"note-step-#{step["id"]}"}
+                phx-mounted={JS.ignore_attributes("open")}
+                class="print:hidden"
+              >
+                <summary class="min-h-12 cursor-pointer p-3">Poznámka ke kroku</summary>
+                <p :for={
+                  note <-
+                    Enum.filter(@session.state["step_notes"] || [], &(&1["step_id"] == step["id"]))
+                }>
+                  {note["text"]}
+                </p>
+                <.form
+                  for={to_form(%{}, as: :note)}
+                  id={"step-note-form-#{step["id"]}"}
+                  phx-submit="step_note"
+                  phx-change="note_draft"
+                  phx-value-id={step["id"]}
+                  class="space-y-3"
+                >
+                  <.input
+                    name="note[text]"
+                    value={get_in(@note_drafts, [step["id"], "text"]) || ""}
+                    type="textarea"
+                    label="Zkušenost v této dávce"
+                    required
+                  />
+                  <details
+                    id={"proposal-step-#{step["id"]}"}
+                    phx-mounted={JS.ignore_attributes("open")}
+                  >
+                    <summary class="min-h-12 p-3 cursor-pointer">
+                      Navrhnout konkrétní změnu pro příště
+                    </summary>
+                    <.input
+                      name="note[field]"
+                      value={get_in(@note_drafts, [step["id"], "field"]) || ""}
+                      type="select"
+                      label="Co změnit"
+                      options={proposal_fields(@session, step)}
+                    />
+                    <.input
+                      name="note[value]"
+                      value={get_in(@note_drafts, [step["id"], "value"]) || ""}
+                      label="Navrhovaná hodnota (u časů minuty, např. 0,5 = 30 s)"
+                    />
+                    <details
+                      :if={norm_available?(@session, step)}
+                      id={"norm-proposal-#{step["id"]}"}
+                      phx-mounted={JS.ignore_attributes("open")}
+                    >
+                      <summary>Pro změnu normy vyberte řádek základní dávky</summary>
+                      <label
+                        :for={line <- component_lines(@session, step)}
+                        class="flex min-h-12 items-center gap-3"
+                      >
+                        <input
+                          type="radio"
+                          name="note[line_id]"
+                          value={line["id"]}
+                          checked={get_in(@note_drafts, [step["id"], "line_id"]) == line["id"]}
+                        />
+                        {line["name"]} · řádek {if is_integer(line["position"]),
+                          do: line["position"] + 1,
+                          else: line["id"]} · {line["norm_quantity"]} {line["norm_unit"]} / základní dávka
+                      </label>
+                      <p>
+                        Změna normy ovlivní příští nákup a náklady, také opětovný přepočet starších menu. Toto vaření ani finanční snímky se nezmění.
+                      </p>
+                    </details>
+                  </details>
+                  <button disabled={!@owned} class="btn min-h-12">Uložit poznámku a návrh</button>
+                </.form>
+              </details>
               <div :if={!@session.finished_at} class="flex flex-wrap gap-2 print:hidden">
                 <button
-                  :if={status(@session, step) == "started"}
-                  disabled={!@owned}
-                  class="btn"
-                  phx-click="step"
-                  phx-value-id={step["id"]}
-                  phx-value-action="waiting"
-                >Teď čeká</button>
-                <button
-                  :if={is_nil(status(@session, step))}
-                  disabled={!@owned}
-                  class="btn"
+                  :if={
+                    is_nil(status(@session, step)) and is_integer(step["timer"]) and step["timer"] > 0
+                  }
+                  disabled={!@owned or @availability[step["id"]] != :ready}
+                  class="btn btn-primary min-h-12"
                   phx-click="step"
                   phx-value-id={step["id"]}
                   phx-value-action="started"
-                >Začít</button>
+                >Spustit proces · {duration(step["timer"])}</button>
                 <button
-                  :if={status(@session, step) not in ~w(done skipped)}
-                  disabled={!@owned}
-                  class="btn btn-primary"
+                  :if={
+                    status(@session, step) not in ~w(done skipped) and
+                      (not is_nil(status(@session, step)) or (step["timer"] || 0) == 0)
+                  }
+                  disabled={
+                    !@owned or
+                      (is_nil(status(@session, step)) and @availability[step["id"]] != :ready)
+                  }
+                  class="btn btn-primary min-h-12"
                   phx-click="step"
                   phx-value-id={step["id"]}
                   phx-value-action="done"
                 >Hotovo</button>
                 <button
-                  :if={step["timer"] && !Map.has_key?(@session.state["timers"], step["id"])}
+                  :if={
+                    (status(@session, step) in ~w(started waiting) and
+                       get_in(@session.state, ["timers", step["id"], "deadline"])) &&
+                      @session.state["timers"][step["id"]]["deadline"] <= @now
+                  }
                   disabled={!@owned}
-                  class="btn"
+                  class="btn min-h-12"
                   phx-click="timer"
                   phx-value-id={step["id"]}
-                  phx-value-action="start"
-                >Spustit {duration(step["timer"])}</button>
+                  phx-value-action="plus"
+                >Ještě minutu</button>
                 <details
                   id={"cooking-step-actions-#{@session.id}-#{step["id"]}"}
                   phx-mounted={JS.ignore_attributes("open")}
                 >
                   <summary class="cursor-pointer p-3">Další</summary>
                   <button
+                    :if={
+                      status(@session, step) == "started" and (step["wait"] || 0) > 0 and
+                        step["active"] != 0
+                    }
                     disabled={!@owned}
                     class="btn"
                     phx-click="step"
                     phx-value-id={step["id"]}
+                    phx-value-action="waiting"
+                  >Příprava hotová · nechat běžet</button>
+
+                  <button
+                    disabled={
+                      !@owned or
+                        (is_nil(status(@session, step)) and @availability[step["id"]] != :ready)
+                    }
+                    class="btn"
+                    phx-click="step"
+                    phx-value-id={step["id"]}
                     phx-value-action="skipped"
+                    data-confirm={skip_warning(@session, step)}
                   >Přeskočit</button>
                   <button
+                    :if={not is_nil(status(@session, step))}
                     disabled={!@owned}
-                    class="btn"
+                    class="btn min-h-12"
                     phx-click="step"
                     phx-value-id={step["id"]}
                     phx-value-action="undo"
@@ -746,25 +1105,14 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               </div>
             </article>
           </div>
-          <div :if={@session.state["phase"] == "serve"} class="space-y-3">
+          <div
+            :if={Enum.all?(@session.snapshot["steps"], &(status(@session, &1) in ~w(done skipped)))}
+            class="space-y-3"
+          >
             <p :for={c <- @session.snapshot["components"]}>{c["cooking_notes"]["storage"]}</p>
-            <.form for={to_form(%{}, as: :experience)} id="cooking-experience" phx-submit="note">
-              <.input
-                name="experience"
-                value={@session.state["experience"]}
-                type="textarea"
-                label="Zkušenost pro příště"
-              />
-              <button disabled={!@owned} class="btn">Uložit poznámku</button>
-            </.form>
-            <button
-              :for={c <- @session.snapshot["components"]}
-              :if={@session.state["experience"] not in [nil, ""]}
-              disabled={!@owned}
-              class="btn"
-              phx-click="promote"
-              phx-value-id={c["id"]}
-            >Přenést zkušenost do {c["name"]}</button>
+            <p :if={@session.state["experience"] not in [nil, ""]}>
+              Historická zkušenost: {@session.state["experience"]}
+            </p>
             <button
               :if={!@session.finished_at}
               disabled={!@owned}
@@ -772,6 +1120,54 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               phx-click="finish"
             >Dokončit vaření</button>
           </div>
+          <details
+            :if={(@session.state["step_notes"] || []) != []}
+            id="cooking-improvements"
+            phx-mounted={JS.ignore_attributes("open")}
+          >
+            <summary class="min-h-12 cursor-pointer p-3">Zkušenosti a změny pro příště</summary>
+            <button type="button" class="btn min-h-12" phx-click="review_notes" disabled={!@owned}>Porovnat s aktuálním receptem</button>
+            <.form
+              for={to_form(%{})}
+              id="accept-improvements"
+              phx-submit="accept_notes"
+              class="space-y-4"
+            >
+              <div
+                :for={note <- @session.state["step_notes"] || []}
+                class="rounded border p-3 break-words"
+              >
+                <p>
+                  {note["recipe_name"]} · {note["step_title"]} · {note["method_name"]}<br />
+                  {note["text"]} · várka {note["batch"]} · {note["adults"]} dospělých + {note[
+                    "children"
+                  ]} dětí
+                </p>
+                <p :if={note["field"] == "quantity"}>{norm_context(@session, note)}</p>
+                <label
+                  :if={note["field"] != "" and !note["applied"]}
+                  class="flex min-h-12 items-center gap-3"
+                >
+                  <input type="checkbox" name={"selected[#{note["id"]}]"} value="true" />
+                  {field_label(note["field"])}: {proposal_label(note["field"], note["old"])} → {proposal_label(
+                    note["field"],
+                    note["new"]
+                  )}
+                </label>
+                <p :if={Map.has_key?(note, "recorded_old")}>
+                  Při vaření: {proposal_label(note["field"], note["recorded_old"])} · nyní v receptu: {proposal_label(
+                    note["field"],
+                    note["old"]
+                  )}
+                </p>
+                <p :if={note["applied"]}>Uloženo do receptu</p>
+              </div>
+              <button class="btn btn-primary min-h-12" disabled={!@owned}>Uložit vybrané změny do receptu</button>
+              <p>
+                Uloží se pouze označené návrhy. Změněné parametry je nutné znovu ověřit při vaření.
+              </p>
+            </.form>
+          </details>
           <section class="hidden print:block space-y-3" id="cooking-print-plan">
             <article :for={step <- @session.snapshot["steps"]} class="break-inside-avoid">
               <h2 class="font-bold">
@@ -787,15 +1183,17 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
             </article>
           </section>
           <details id="cooking-plan" phx-mounted={JS.ignore_attributes("open")}>
-            <summary>Suroviny a celý plán</summary>
+            <summary>Souhrn surovin a odhad</summary>
             <p :if={target_plan(@session)}>
               {if elem(target_plan(@session), 1),
                 do: "Výdej je ohrožený; odhad dokončení",
                 else: "Orientační dokončení"}: {elem(target_plan(@session), 0)}
             </p>
-            <p>Zbývá nejméně: {finish_time(@session)}</p>
+            <p :if={!Enum.any?(@session.snapshot["steps"], & &1["unknown_time"])}>
+              Zbývá nejméně: {finish_time(@session)}
+            </p>
             <p :if={Enum.any?(@session.snapshot["steps"], & &1["unknown_time"])}>
-              Některé časy nejsou zadané.
+              Čas dokončení nelze určit: některé doby nejsou zadané.
             </p>
             <p :if={Enum.any?(@session.snapshot["steps"], & &1["unknown_capacity"])}>
               Kapacita vybavení není ověřená.
@@ -830,7 +1228,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               {duration(s["start"])} · {s["recipe"]} · {s["title"]}
               <button
                 :if={!@session.finished_at}
-                class="btn btn-sm print:hidden"
+                class="btn min-h-12 print:hidden"
                 disabled={!@owned}
                 phx-click="order"
                 phx-value-id={s["id"]}
@@ -839,7 +1237,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               >↑</button>
               <button
                 :if={!@session.finished_at}
-                class="btn btn-sm print:hidden"
+                class="btn min-h-12 print:hidden"
                 disabled={!@owned}
                 phx-click="order"
                 phx-value-id={s["id"]}
@@ -849,12 +1247,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
             </p>
           </details>
           <details
-            :if={!@session.finished_at}
+            :if={!@session.finished_at and map_size(@session.state["steps"]) == 0}
             id="cooking-replan-settings"
             phx-mounted={JS.ignore_attributes("open")}
             class="print:hidden"
           >
-            <summary>Změnit porce a přeplánovat</summary>
+            <summary>Změnit porce před zahájením práce</summary>
             <.form
               for={to_form(%{}, as: :replan)}
               id="cooking-replan"
@@ -884,24 +1282,24 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                 value={Decimal.mult(Decimal.new(@session.snapshot["factor"]), 100)}
                 label="Dětská porce %"
               />
-              <button class="btn" disabled={!@owned}>Přepočítat plán; zachovat hotové kroky</button>
+              <button class="btn" disabled={!@owned}>Přepočítat plán</button>
             </.form>
           </details>
 
-          <div :if={!@session.finished_at} class="flex gap-3 print:hidden">
-            <button
-              class="btn"
-              disabled={!@owned}
-              phx-click={if @session.state["paused_at"], do: "resume", else: "pause"}
-            >{if @session.state["paused_at"], do: "Pokračovat", else: "Pauza"}</button>
-            <button class="btn" disabled={!@owned} phx-click="single_step">{if @session.state[
-                                                                                 "single_step"
-                                                                               ],
-                                                                               do: "Celý postup",
-                                                                               else: "Jeden krok"}</button>
-            <button class="btn" type="button" data-cooking-wake>Neuspávat displej</button>
-            <button class="btn" type="button" data-cooking-sound>Vyzkoušet zvuk</button>
-          </div>
+          <details id="cooking-tools" phx-mounted={JS.ignore_attributes("open")} class="print:hidden">
+            <summary class="min-h-12 p-3 cursor-pointer">Nastavení</summary>
+            <div class="flex flex-wrap gap-3">
+              <button type="button" data-cooking-print class="btn min-h-12">Tisk</button>
+              <button class="btn min-h-12" type="button" data-cooking-wake>Neuspávat displej</button>
+              <button class="btn min-h-12" type="button" data-cooking-sound>Zapnout a vyzkoušet zvuk</button>
+            </div>
+            <p>
+              Zvuk funguje na aktivní stránce. Zamčený telefon nebo stránka na pozadí nemusí upozornit.
+            </p>
+            <p>
+              Odchod nezastaví minutky. Návrat přes tuto adresu obnoví uložený stav; přístup zůstává chráněný PINem.
+            </p>
+          </details>
         </div>
       </div>
     </Layouts.app>

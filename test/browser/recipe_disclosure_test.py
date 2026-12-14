@@ -27,13 +27,13 @@ with sync_playwright() as p:
 
     def set_all(opened):
         # Open parents first; close children before hiding their summaries.
-        panels = page.locator('main details').all()
+        panels = page.locator('main details:not(#recipe-dose)').all()
         for panel in panels if opened else reversed(panels):
             toggle(panel, opened)
         settled()
 
     def check_all(opened):
-        for panel in page.locator('main details').all():
+        for panel in page.locator('main details:not(#recipe-dose)').all():
             expect(panel).to_have_js_property('open', opened)
 
     page.goto('http://127.0.0.1:4002/admin/recipes')
@@ -52,6 +52,7 @@ with sync_playwright() as p:
     expect(preview).to_have_js_property('open', True)
 
     visit(f'/admin/recipes/{recipe_id}')
+    toggle(page.locator('#recipe-dose'), True)
     # The single method starts open; a deliberate collapse must also survive.
     for opened, adults in [(False, '11'), (True, '12'), (False, '13')]:
         set_all(opened)
@@ -77,13 +78,13 @@ with sync_playwright() as p:
         settled()
         check_all(opened)
     step = page.locator('[data-procedure-step]').first
-    panel = step.locator('details')
+    panel = step.locator(':scope > details')
     panel_id = panel.get_attribute('id')
     toggle(panel, True)
     step.locator('[phx-click="move"][phx-value-direction="down"]').click()
     settled()
     expect(page.locator(f'[id="{panel_id}"]')).to_have_js_property('open', True)
-    expect(page.locator('[data-procedure-step]').last.locator('details')).to_have_attribute('id', panel_id)
+    expect(page.locator('[data-procedure-step]').last.locator(':scope > details')).to_have_attribute('id', panel_id)
     # Native selects keep their selection while their surrounding panel stays open.
     page.locator(f'[id="{panel_id}"] select[name$="[phase]"]').select_option('prepare')
     settled()
@@ -94,9 +95,7 @@ with sync_playwright() as p:
     visit(f'/admin/recipes/{recipe_id}/cook')
     page.locator('#start-cooking button[type="submit"]').click()
     page.wait_for_url('**/admin/cooking/*')
-    page.locator('[phx-click="phase"][phx-value-phase="cook"]').click()
-    settled()
-    page.locator('[phx-click="timer"][phx-value-action="start"]').first.click()
+    page.locator('[phx-click="step"][phx-value-action="started"]').first.click()
     settled()
     set_all(True)
     # More than two real five-second clock refreshes.
@@ -109,8 +108,13 @@ with sync_playwright() as p:
     check_all(True)
     set_all(False)
     before = countdown.get_attribute('data-deadline')
+    timer_options = page.locator('#cooking-timers details').first
+    toggle(timer_options, True)
     page.locator('#cooking-timers [phx-value-action="minus"]').first.click()
     expect(countdown).not_to_have_attribute('data-deadline', before)
+    expect(timer_options).to_have_js_property('open', True)
+    toggle(timer_options, False)
+    page.wait_for_timeout(5500)
     check_all(False)
     assert not errors, errors
     browser.close()

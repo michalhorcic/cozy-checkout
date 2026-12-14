@@ -44,17 +44,29 @@ defmodule CozyCheckout.Cooking do
            {result.adults, result.children, result.factor} != expected_counts,
          do: Repo.rollback(:stale_menu)
 
-      case start(
-             Enum.map(result.recipes, & &1.id),
-             selections,
-             adults,
-             children,
-             factor,
-             controller,
-             opts
-           ) do
-        {:ok, session} -> session
-        {:error, error} -> Repo.rollback(error)
+      existing =
+        Repo.one(
+          from s in Session,
+            where: is_nil(s.finished_at) and fragment("?->>'menu_item_id' = ?", s.snapshot, ^id),
+            order_by: [desc: s.inserted_at],
+            limit: 1
+        )
+
+      if existing do
+        existing
+      else
+        case start(
+               Enum.map(result.recipes, & &1.id),
+               selections,
+               adults,
+               children,
+               factor,
+               controller,
+               Map.put(opts, "menu_item_id", id)
+             ) do
+          {:ok, session} -> session
+          {:error, error} -> Repo.rollback(error)
+        end
       end
     end)
   end
@@ -84,11 +96,15 @@ defmodule CozyCheckout.Cooking do
             _ -> :ok
           end
 
+          issues = Procedure.issues(method.document, recipe.lines)
+          if issues != [], do: Repo.rollback({:incomplete_procedure, recipe.name, issues})
+
           rows = Consumption.by_line(recipe, adults, children, factor)
 
           steps =
             Enum.map(method.document["steps"], fn s ->
               s
+              |> Map.put("source_step_id", s["id"])
               |> Map.put("id", recipe.id <> ":" <> s["id"])
               |> Map.put("recipe", recipe.name)
               |> Map.update!("after", fn deps ->
@@ -123,6 +139,7 @@ defmodule CozyCheckout.Cooking do
             "base_servings" => to_string(recipe.base_servings),
             "status" => method.status,
             "revision" => recipe.lock_version,
+            "method_revision" => method.lock_version,
             "notes" => recipe.notes,
             "cooking_notes" => recipe.cooking_notes,
             "steps" => steps,
@@ -135,6 +152,9 @@ defmodule CozyCheckout.Cooking do
                   "name" => r.name,
                   "quantity" => Decimal.to_string(r.quantity, :normal),
                   "base_quantity" => base_quantity(recipe, id),
+                  "norm_quantity" => to_string(Enum.find(recipe.lines, &(&1.id == id)).quantity),
+                  "norm_unit" => Enum.find(recipe.lines, &(&1.id == id)).unit,
+                  "position" => Enum.find(recipe.lines, &(&1.id == id)).position,
                   "base_range_max" => base_range_max(recipe, id),
                   "unit" => r.unit,
                   "notes" => r.notes
@@ -162,6 +182,7 @@ defmodule CozyCheckout.Cooking do
         "target" => opts["target"],
         "capacities" => opts["capacities"] || %{},
         "back" => opts["back"],
+        "menu_item_id" => opts["menu_item_id"],
         "created_at" => System.system_time(:second)
       }
 
@@ -195,7 +216,7 @@ defmodule CozyCheckout.Cooking do
         do: Repo.rollback(:other_device)
 
       if not is_nil(current.finished_at) and command != :takeover and
-           not match?({:note, _}, command),
+           not match?({:note, _}, command) and not match?({:experience, _, _}, command),
          do: Repo.rollback(:finished)
 
       attrs =
@@ -248,6 +269,12 @@ defmodule CozyCheckout.Cooking do
     {:ok, planned} = Planner.plan(ordered, snapshot["capacities"])
     Map.put(snapshot, "steps", planned)
   end
+
+  def accept_experiences(session, controller, ids),
+    do: CozyCheckout.Cooking.Experience.accept(session, controller, ids) |> publish()
+
+  def review_experiences(session, controller),
+    do: CozyCheckout.Cooking.Experience.review(session, controller) |> publish()
 
   def promote_experience(session, controller, recipe_id) do
     Repo.transaction(fn ->
@@ -396,6 +423,9 @@ defmodule CozyCheckout.Cooking do
                 Decimal.compare(factor, 0) != :lt and Decimal.compare(factor, 1) != :gt),
          do: Repo.rollback(:invalid_portions)
 
+      if map_size(current.state["steps"]) > 0 or map_size(current.state["timers"]) > 0,
+        do: Repo.rollback(:work_started)
+
       effective = Decimal.add(adults, Decimal.mult(children, factor))
 
       components = Enum.map(current.snapshot["components"], &materialize_component(&1, effective))
@@ -445,6 +475,17 @@ defmodule CozyCheckout.Cooking do
     |> publish()
   end
 
+  defp start_timer(state, step, now) do
+    timer = %{
+      "name" => step["recipe"] <> " · " <> step["title"],
+      "duration" => step["timer"],
+      "deadline" => now + step["timer"],
+      "remaining" => nil
+    }
+
+    Map.update!(state, "timers", &Map.put_new(&1, step["id"], timer))
+  end
+
   defp apply_command(session, command, now) do
     state = session.state
 
@@ -455,25 +496,12 @@ defmodule CozyCheckout.Cooking do
       {:phase, phase} when phase in ~w(prepare cook serve) ->
         Map.put(state, "phase", phase)
 
-      :pause ->
-        if state["paused_at"], do: state, else: Map.put(state, "paused_at", now)
+      action when action in [:pause, :resume] ->
+        # Old clients may still send these commands. Real processes never stop globally.
+        Map.delete(state, "paused_at")
 
-      :resume ->
-        paused = state["paused_at"] || now
-        delta = now - paused
-
-        state
-        |> Map.put("paused_at", nil)
-        |> Map.update!("timers", fn timers ->
-          Map.new(timers, fn {id, t} ->
-            {id, if(t["deadline"], do: Map.update!(t, "deadline", &(&1 + delta)), else: t)}
-          end)
-        end)
-        |> Map.update!("steps", fn steps ->
-          Map.new(steps, fn {id, s} ->
-            {id, if(s["status"] == "started", do: Map.update!(s, "at", &(&1 + delta)), else: s)}
-          end)
-        end)
+      {:experience, id, params} ->
+        CozyCheckout.Cooking.Experience.record(session, id, params)
 
       {:note, note} when is_binary(note) and byte_size(note) <= 4000 ->
         Map.put(state, "experience", note)
@@ -491,9 +519,7 @@ defmodule CozyCheckout.Cooking do
         step =
           Enum.find(session.snapshot["steps"], &(&1["id"] == id)) || Repo.rollback(:invalid_step)
 
-        if state["paused_at"], do: Repo.rollback(:paused)
-
-        if action in ~w(started done) and is_nil(get_in(state, ["steps", id])) and
+        if action in ~w(started done skipped) and is_nil(get_in(state, ["steps", id])) and
              not Enum.any?(
                Planner.available(
                  session.snapshot["steps"],
@@ -515,18 +541,40 @@ defmodule CozyCheckout.Cooking do
         statuses = state["steps"]
         if action == "started" and statuses[id], do: Repo.rollback(:already_started)
 
+        if action != "undo" and get_in(statuses, [id, "status"]) in ~w(done skipped),
+          do: Repo.rollback(:invalid_state)
+
         if action == "waiting" and get_in(statuses, [id, "status"]) != "started",
           do: Repo.rollback(:invalid_state)
 
         status =
           case action do
-            "undo" -> nil
-            "started" -> %{"status" => action, "at" => now}
-            "waiting" -> Map.put(statuses[id], "status", "waiting")
-            _ -> Map.merge(statuses[id] || %{"at" => now}, %{"status" => action, "ended" => now})
+            "undo" ->
+              nil
+
+            "started" ->
+              if is_integer(step["timer"]) and step["timer"] > 0,
+                do: %{"status" => "waiting", "at" => now, "passive_at" => now},
+                else: %{"status" => action, "at" => now}
+
+            "waiting" ->
+              statuses[id] |> Map.put("status", "waiting") |> Map.put("passive_at", now)
+
+            _ ->
+              Map.merge(statuses[id] || %{"at" => now}, %{"status" => action, "ended" => now})
           end
 
-        _ = step
+        state =
+          if action == "started" and is_integer(step["timer"]) and step["timer"] > 0 do
+            start_timer(state, step, now)
+          else
+            state
+          end
+
+        state =
+          if action in ~w(undo done skipped),
+            do: Map.update!(state, "timers", &Map.delete(&1, id)),
+            else: state
 
         Map.put(
           state,
@@ -538,6 +586,17 @@ defmodule CozyCheckout.Cooking do
         step =
           Enum.find(session.snapshot["steps"], &(&1["id"] == id)) || Repo.rollback(:invalid_step)
 
+        state =
+          if action == :start and not Map.has_key?(state["timers"], id) do
+            case get_in(state, ["steps", id, "status"]) do
+              nil -> apply_command(session, {:step, id, "started"}, now)
+              status when status in ~w(started waiting) -> state
+              _ -> Repo.rollback(:invalid_state)
+            end
+          else
+            state
+          end
+
         timers = state["timers"]
 
         timer =
@@ -547,7 +606,6 @@ defmodule CozyCheckout.Cooking do
               "duration" => step["timer"] || 0
             }
 
-        if state["paused_at"], do: Repo.rollback(:paused)
         duration = step["timer"]
         if action != :start and not Map.has_key?(timers, id), do: Repo.rollback(:invalid_timer)
 
@@ -578,7 +636,12 @@ defmodule CozyCheckout.Cooking do
 
             {:adjust, seconds} when seconds in [-60, 60] ->
               if timer["deadline"],
-                do: Map.update!(timer, "deadline", &(&1 + seconds)),
+                do:
+                  Map.update!(
+                    timer,
+                    "deadline",
+                    &(if(seconds > 0, do: max(&1, now), else: &1) + seconds)
+                  ),
                 else: Map.update(timer, "remaining", seconds, &((&1 || 0) + seconds))
 
             _ ->
