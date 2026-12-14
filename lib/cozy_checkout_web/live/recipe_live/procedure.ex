@@ -492,7 +492,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               type="textarea"
               label="Pokyn"
             />
-            <details>
+            <details
+              id={"procedure-step-options-#{@method && @method.id || "draft"}-#{step["id"]}"}
+              phx-mounted={JS.ignore_attributes("open")}
+            >
               <summary class="cursor-pointer">Čas, suroviny a návaznosti</summary>
               <button type="button" class="btn" phx-click="ai_step" phx-value-id={step["id"]}>Vybrat pro zpřesnění AI</button>
               <div class="mt-3 space-y-3">
@@ -579,7 +582,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
             </details>
           </div>
           <button type="button" class="btn" phx-click="add">+ Krok</button>
-          <details>
+          <details id="procedure-checks" phx-mounted={JS.ignore_attributes("open")}>
             <summary>Kontrola a další informace</summary>
             <p :for={proposal <- @doc["ingredient_proposals"]} class="text-amber-800">
               Návrh změny surovin (nepřebírá se): {proposal}
@@ -617,7 +620,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
             do: "Převzít zkontrolovaný postup",
             else: "Uložit postup"}</button>
         </.form>
-        <details>
+        <details id="procedure-additional" phx-mounted={JS.ignore_attributes("open")}>
           <summary class="cursor-pointer">Další informace a varianty</summary>
           <button :if={@method} type="button" class="btn" phx-click="archive_method">Archivovat tuto metodu</button>
           <.form
@@ -670,7 +673,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
             <button class="btn">Založit variantu</button>
           </.form>
         </details>
-        <details>
+        <details id="procedure-ai" phx-mounted={JS.ignore_attributes("open")}>
           <summary class="cursor-pointer">AI návrh</summary>
           <p :if={@ai_scope}>
             Zpřesnit vybraný krok: {Enum.find(@doc["steps"], &(&1["id"] == @ai_scope))["title"]}
@@ -711,7 +714,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
               "accepted" -> "Převzato"
               _ -> "Nepodařilo se"
             end}</span>
-            <details :if={run.input["web_source"]} class="w-full min-w-0 text-sm">
+            <details
+              :if={run.input["web_source"]}
+              id={"procedure-web-source-#{run.id}"}
+              phx-mounted={JS.ignore_attributes("open")}
+              class="w-full min-w-0 text-sm"
+            >
               <summary>Podklad z webu</summary>
               <a
                 href={run.input["web_source"]["url"]}
@@ -737,7 +745,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Procedure do
             >Zkontrolovat</button>
           </div>
         </details>
-        <details>
+        <details id="procedure-source-notes" phx-mounted={JS.ignore_attributes("open")}>
           <summary>Původní poznámky</summary><p class="whitespace-pre-line">{@recipe.notes}</p>
         </details>
       </div>

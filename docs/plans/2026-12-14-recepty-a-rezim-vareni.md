@@ -215,3 +215,9 @@ Na výslovný požadavek uživatele bylo původně odložené čtení webových 
 Reprodukována také klientská chyba na lokální HTTP síti: společné parametry LiveView vyžadovaly `crypto.randomUUID`, které bez bezpečného kontextu není dostupné. Výjimka zabránila připojení všech LiveView, včetně inline změn rezervací, a ponechala počáteční modrou lištu. Opraven fallback ID i stavové události indikátoru. Skutečný prohlížečový test ověřuje připojení bez tohoto API a trvalé uložení inline počtů i při blokovaném úložišti. HTTPS není podmínkou běžného provozu; volitelný Wake Lock se nabízí pouze při podpoře prohlížeče.
 
 Ověření tohoto rozšíření: 45 cílených backendových testů, 5 klientských testů a prohlížečový test v Chromium prošly lokálně. Do CI jsou přidány klientské i prohlížečové regrese; celý CI běh a WebKit varianta tohoto nového testu zůstávají k ověření uživateli. Bez placených volání a bez nové migrace.
+
+### Následná oprava: stav rozbalovacích částí
+
+Všech 20 míst s `<details>` v knihovně, detailu, editorech a vaření má stabilní identitu a vestavěné `JS.ignore_attributes("open")`. LiveView při přepočtech, změnách formulářů a obnovování vaření zachovává uživatelovo otevření i zavření, zatímco obsah se dál aktualizuje. Nezavádí se globální JavaScript ani ignorování celých částí DOM.
+
+Prohlížečový test na původním kódu reprodukoval přepsání zavřeného postupu přepočtem porcí. Na opraveném kódu prošla kontrola knihovny, detailu, poznámek surovin, editoru včetně přesunu kroků a nativního selectu i vaření přes více pětisekundových obnov a změny časovače. Lokálně prošlo také 26 souvisejících LiveView testů. Nová prohlížečová regrese je v CI; lokálně byla ověřena varianta Chromium, WebKit a celý CI běh zůstávají k ověření uživateli. Bez migrací a nové konfigurace.

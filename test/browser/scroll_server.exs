@@ -4,6 +4,7 @@ if Mix.env() != :test, do: raise("Browser fixture requires MIX_ENV=test")
 Application.put_env(:cozy_checkout, :mailbox_smtp, enabled: false)
 Application.put_env(:cozy_checkout, :mailbox_sync, enabled: false)
 Application.put_env(:cozy_checkout, :mailbox_reply_ai, enabled: false)
+Application.put_env(:cozy_checkout, :recipe_ai, enabled: false)
 
 Application.ensure_all_started(:crypto)
 Application.put_env(:cozy_checkout, :admin_pin_hash, CozyCheckoutWeb.AdminAuth.hash_pin("654321"))
@@ -48,6 +49,38 @@ end
   CozyCheckout.Guests.create_guest(%{
     name: "Recipient Browser Guest",
     email: "recipient-browser@example.cz"
+  })
+
+# Real recipes for disclosure-state regressions; no external AI or HTTP requests.
+alias CozyCheckout.Recipes
+alias CozyCheckout.Recipes.Procedure
+
+ingredient = hd(Recipes.list_ingredients())
+
+{:ok, recipe} =
+  Recipes.create_recipe(%{
+    name: "Disclosure browser recipe #{System.unique_integer([:positive])}",
+    base_servings: "10",
+    notes: "Původní poznámky pro ověření rozbalení.",
+    lines: [%{ingredient_id: ingredient.id, quantity: "2", unit: "kg", notes: "Nadrobno"}]
+  })
+
+steps =
+  for title <- ["První krok", "Druhý krok"] do
+    Map.merge(Procedure.step(), %{
+      "title" => title,
+      "instruction" => "Promíchat",
+      "active" => 0,
+      "wait" => 180,
+      "timer" => 120,
+      "uses" => [%{"line_id" => hd(recipe.lines).id, "share" => "0.5", "preparation" => ""}]
+    })
+  end
+
+{:ok, _} =
+  Recipes.save_method(recipe, nil, %{
+    "name" => "Sporák",
+    "document" => Map.put(Procedure.empty(), "steps", steps)
   })
 
 Process.sleep(:infinity)

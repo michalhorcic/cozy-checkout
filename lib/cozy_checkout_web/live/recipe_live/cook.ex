@@ -475,9 +475,13 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               />
             </div>
             <div :for={recipe <- @recipes} class="space-y-2">
-              <details :if={
-                Enum.any?(recipe.methods, &(&1.status == "draft" or &1.document["questions"] != []))
-              }>
+              <details
+                :if={
+                  Enum.any?(recipe.methods, &(&1.status == "draft" or &1.document["questions"] != []))
+                }
+                id={"cooking-method-review-#{recipe.id}"}
+                phx-mounted={JS.ignore_attributes("open")}
+              >
                 <summary>Postup k ověření</summary>
                 <div :for={method <- recipe.methods}>
                   <p>{method.name}</p><p :for={q <- method.document["questions"]}>{q}</p>
@@ -503,6 +507,8 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               />
               <details
                 :if={recipe.cooking_notes["unlinked_side"] && is_nil(recipe.recommended_side_id)}
+                id={"cooking-unlinked-side-#{recipe.id}"}
+                phx-mounted={JS.ignore_attributes("open")}
                 class="text-amber-800"
               >
                 <summary>Příloha v podkladu není propojená s menu</summary>{recipe.cooking_notes[
@@ -544,7 +550,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
             <p :for={issue <- if(@result, do: @result.issues, else: [])} class="text-amber-800">
               {issue}
             </p>
-            <details>
+            <details id="cooking-settings" phx-mounted={JS.ignore_attributes("open")}>
               <summary class="cursor-pointer">Výdej a vybavení</summary>
               <div class="space-y-3 py-3">
                 <input type="hidden" name="cooking[target_offset]" value="0" />
@@ -571,7 +577,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               class="btn btn-primary"
             >Začít vařit</button>
           </.form>
-          <details :if={@recent != []}>
+          <details :if={@recent != []} id="cooking-recent" phx-mounted={JS.ignore_attributes("open")}>
             <summary>Rozvařené plány</summary>
             <.link
               :for={s <- @recent}
@@ -717,7 +723,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                   phx-value-id={step["id"]}
                   phx-value-action="start"
                 >Spustit {duration(step["timer"])}</button>
-                <details>
+                <details
+                  id={"cooking-step-actions-#{@session.id}-#{step["id"]}"}
+                  phx-mounted={JS.ignore_attributes("open")}
+                >
                   <summary class="cursor-pointer p-3">Další</summary>
                   <button
                     disabled={!@owned}
@@ -777,7 +786,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               <p>{step["result"]}</p>
             </article>
           </section>
-          <details>
+          <details id="cooking-plan" phx-mounted={JS.ignore_attributes("open")}>
             <summary>Suroviny a celý plán</summary>
             <p :if={target_plan(@session)}>
               {if elem(target_plan(@session), 1),
@@ -799,7 +808,11 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                 <span :if={row["notes"]}>· podklad: {row["notes"]}</span>
               </p>
             </div>
-            <details :if={@session.state["replans"]}>
+            <details
+              :if={@session.state["replans"]}
+              id="cooking-replan-history"
+              phx-mounted={JS.ignore_attributes("open")}
+            >
               <summary>Předchozí množství zahájených a dokončených kroků</summary>
               <div :for={revision <- @session.state["replans"]}>
                 <div :for={step <- revision["completed"]}>
@@ -835,7 +848,12 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               >↓</button>
             </p>
           </details>
-          <details :if={!@session.finished_at} class="print:hidden">
+          <details
+            :if={!@session.finished_at}
+            id="cooking-replan-settings"
+            phx-mounted={JS.ignore_attributes("open")}
+            class="print:hidden"
+          >
             <summary>Změnit porce a přeplánovat</summary>
             <.form
               for={to_form(%{}, as: :replan)}

@@ -139,6 +139,7 @@
             <details
               id={"recipe-ingredients-#{recipe.id}"}
               phx-hook="MenuPreview"
+              phx-mounted={JS.ignore_attributes("open")}
               class="text-sm"
             >
               <summary class="w-fit cursor-pointer py-1 text-xs text-tertiary-600 underline">
@@ -282,7 +283,11 @@
                     aria-label="Odebrat surovinu"
                     class="mb-2 rounded-lg p-2 text-primary-300 hover:bg-red-50 hover:text-red-700"
                   ><.icon name="hero-trash" class="h-5 w-5" /></button>
-                </div><details class="mt-2 text-xs text-primary-400">
+                </div><details
+                  id={"recipe-line-notes-#{line[:id].value || line.index}"}
+                  phx-mounted={JS.ignore_attributes("open")}
+                  class="mt-2 text-xs text-primary-400"
+                >
                   <summary class="cursor-pointer">Poznámka nebo pracovní odhad</summary><.input
                     field={line[:notes]}
                     label="Poznámka k množství"

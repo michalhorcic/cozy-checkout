@@ -107,6 +107,8 @@
           </section>
           <details
             :if={@recipe.source_reference || @recipe.notes}
+            id="recipe-source-notes"
+            phx-mounted={JS.ignore_attributes("open")}
             class="rounded-lg border border-secondary-200 bg-white p-5"
           >
             <summary class="text-sm font-bold text-primary-500 cursor-pointer">
@@ -136,7 +138,12 @@
           <.consumption_table result={@result} />
           <section :if={@recipe.methods != []} class="rounded-lg border bg-white p-5 space-y-3">
             <h2 class="font-bold">Postup</h2>
-            <details :for={method <- @recipe.methods} open={length(@recipe.methods) == 1}>
+            <details
+              :for={method <- @recipe.methods}
+              id={"recipe-method-#{method.id}"}
+              phx-mounted={JS.ignore_attributes("open")}
+              open={length(@recipe.methods) == 1}
+            >
               <summary class="cursor-pointer font-semibold">
                 {method.name} · {case method.status do
                   "tried" -> "Vyzkoušeno"
@@ -159,6 +166,7 @@
           </section>
           <details
             id="recipe-portion-costs"
+            phx-mounted={JS.ignore_attributes("open")}
             class="space-y-3 rounded-lg border border-secondary-200 bg-white p-5"
           >
             <summary class="font-bold cursor-pointer">Náklady na porci</summary>
@@ -188,7 +196,11 @@
             </div>
             <.link navigate={~p"/admin/kitchen-costs/prices"} class="text-tertiary-700">Doplnit ceny a historii surovin</.link>
           </details>
-          <details class="rounded-lg border border-secondary-200 bg-white p-5">
+          <details
+            id="recipe-source-amounts"
+            phx-mounted={JS.ignore_attributes("open")}
+            class="rounded-lg border border-secondary-200 bg-white p-5"
+          >
             <summary class="cursor-pointer text-sm font-semibold text-primary-500">
               Původní dávka a poznámky k surovinám
             </summary><div id="recipe-source-lines" class="mt-4 divide-y divide-secondary-200">
