@@ -62,6 +62,6 @@ HTTP používá Req bez automatických retry; Oban má jediný pokus. Timeout m�
 
 ## Ověření a omezení přejímky
 
-Regresní testy jsou v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs`. Pokrývají výpočty, opakované řádky, rozsahy a várky, závislosti, kapacity, čekání, snapshot, CAS a převzetí, časovače, import, dotazové počty, AI přes Req.Test a chráněné LiveView cesty. Lokální testy podle AGENTS.md nebyly spuštěny; výsledky GitHub CI ověří uživatel.
+Regresní testy jsou v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs`. Pokrývají výpočty, opakované řádky, rozsahy a várky, závislosti, kapacity, čekání, snapshot, CAS a převzetí, časovače, import, dotazové počty, AI přes Req.Test a chráněné LiveView cesty. Při původní implementaci byly testy podle AGENTS.md ponechány CI. Při opravě selhání CI 14.12. 2026 bylo lokálně reprodukováno pět původních pádů a ověřena celá sada pro vaření: 28 testů prošlo, včetně nové regrese dokončené session. Celá aplikační sada a navazující browser testy zůstávají k ověření v GitHub CI.
 
 Kompilace, sestavení assetů a kontrola formátu se ověřují samostatně. Skutečné podání, velká várka, telefon/tablet, usínání zařízení a produkční kvalita AI dosud neprošly provozní přejímkou. Neznámé časy a převedené texty proto zůstávají návrhy k ověření.

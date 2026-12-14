@@ -1,6 +1,6 @@
 # Recepty jako pracovní plán vaření
 
-- Stav: implementace všech čtyř etap připravena k revizi; CI a provozní přejímka dosud neověřeny.
+- Stav: implementace všech čtyř etap připravena k revizi; první CI vyhodnoceno, oprava ověřena lokálně, nový CI běh a provozní přejímka zůstávají otevřené.
 - Vytvořeno a aktualizováno: 14.12. 2026.
 - Podklady: aktuální `origin/main` na commitu `a2dc89a`, včetně importu vegetariánských receptů z PR #212.
 - Potvrzená preference: zkušenější kuchař, především přehled a dobré načasování.
@@ -184,9 +184,9 @@ Etapy byly použity jako pořadí práce; implementace zahrnuje i společné pod
 | Etapa | Dodaný kód | Stav ověření |
 | --- | --- | --- |
 | 1. Pilot | Tři verzované podklady, rozdělené máslo v lasagních, návaznosti přílohy u výpečků; bezpečný import jen nezměněných receptur | Kompilace; recepty jsou návrhy, nikoli provozně ověřené normy nebo časy |
-| 2. Jeden recept | Metody, fáze, řádky surovin, podíly a výjimky, editor, stavy kontroly, dávkování do várek, session, časovače, obnovování, verze a převzetí, tisk | Přidány výpočtové a LiveView testy; lokálně podle AGENTS.md nespouštěny |
-| 3. AI | Tři záměry, výběr jednoho kroku, striktní kontrakt a serverová validace, samostatný návrh, lidské převzetí, revize zdroje, Oban, deduplikace a limity | Přidány Req.Test mocky a Oban testy; žádná placená volání ani porovnání produkčních modelů |
-| 4. Podání | Start z menu s ověřením aktuálnosti, více receptů, alternativní metody, výdej, závislosti, jeden kuchař, vybavení, kapacity, várky, pořadí a nabídka práce během čekání | Přidány regresní testy plánovače; skutečný telefon/tablet a reálné podání dosud neověřeny |
+| 2. Jeden recept | Metody, fáze, řádky surovin, podíly a výjimky, editor, stavy kontroly, dávkování do várek, session, časovače, obnovování, verze a převzetí, tisk | Výpočtové a LiveView testy zahrnuté v lokálně ověřené sadě vaření; viz oprava CI níže |
+| 3. AI | Tři záměry, výběr jednoho kroku, striktní kontrakt a serverová validace, samostatný návrh, lidské převzetí, revize zdroje, Oban, deduplikace a limity | Req.Test mocky a Oban testy prošly lokálně; žádná placená volání ani porovnání produkčních modelů |
+| 4. Podání | Start z menu s ověřením aktuálnosti, více receptů, alternativní metody, výdej, závislosti, jeden kuchař, vybavení, kapacity, várky, pořadí a nabídka práce během čekání | Regresní testy plánovače prošly lokálně; skutečný telefon/tablet a reálné podání dosud neověřeny |
 
 ### Přizpůsobení skutečné implementaci
 
@@ -201,3 +201,9 @@ Etapy byly použity jako pořadí práce; implementace zahrnuje i společné pod
 Zbývá uživatelsky ověřit čitelnost na telefonu/tabletu, alarm a uspání konkrétních zařízení a načasování skutečné větší várky. U pilotů i dalších receptů musí kuchař ověřit neznámé časy, kapacity a podklady. AI model je nutné zvolit a porovnat na vlastních vzorcích před produkční aktivací. Tyto kontroly nejsou označeny jako provedené.
 
 Plný offline režim, současná spolupráce více kuchařů a hlasové ovládání zůstávají mimo rozsah. Obnovení session a převzetí zařízení jsou implementované součásti rozsahu.
+
+### Oprava po prvním CI běhu
+
+První běh CI pro PR #214 dokončil 1 668 z 1 673 testů úspěšně. Všech pět selhání mělo jednu příčinu: ochrana dokončené session používala `finished_at and ...`, přestože `finished_at` je `nil` nebo `DateTime`, nikoli boolean. Oprava testuje výslovně `not is_nil(finished_at)`. Chování zámků, převzetí a povolených poznámek zůstává stejné.
+
+Pád byl reprodukován lokálně. Přidán test aktivní i dokončené session, povolené poznámky a převzetí a odmítnutí dalšího vaření. Po opravě lokálně prošlo všech 28 testů v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/cooking_live_test.exs` na PostgreSQL 17 bez placeného API. Ostatní části celé sady a navazující browser testy tím nejsou označeny za znovu ověřené. Provozní přejímka uvedená výše zůstává otevřená.

@@ -93,6 +93,38 @@ defmodule CozyCheckout.Cooking.SessionsTest do
     assert finished.finished_at
   end
 
+  test "finished sessions allow notes and takeover while rejecting further cooking commands" do
+    {recipe, method} = setup_recipe()
+    {:ok, session} = Cooking.start([recipe.id], %{recipe.id => method.id}, 10, 0, "0.7", "first")
+    assert is_nil(session.finished_at)
+    {:ok, session} = Cooking.command(session, "first", {:phase, "cook"}, 100)
+
+    session =
+      Enum.reduce(session.snapshot["steps"], session, fn step, current ->
+        {:ok, updated} = Cooking.command(current, "first", {:step, step["id"], "done"}, 110)
+        updated
+      end)
+
+    {:ok, finished} = Cooking.command(session, "first", :finish, 120)
+    assert finished.finished_at == DateTime.from_unix!(120)
+    assert {:error, :finished} = Cooking.command(finished, "first", {:phase, "cook"}, 130)
+    assert Cooking.get!(finished.id).lock_version == finished.lock_version
+
+    {:ok, noted} = Cooking.command(finished, "first", {:note, "Potřebovalo delší pečení."}, 140)
+    assert noted.state["experience"] == "Potřebovalo delší pečení."
+    {:ok, taken} = Cooking.command(noted, "second", :takeover, 150)
+    assert taken.finished_at == finished.finished_at
+    assert taken.controller == "second"
+
+    assert {:error, :other_device} =
+             Cooking.command(taken, "first", {:note, "Stará obrazovka"}, 160)
+
+    assert {:error, :finished} = Cooking.command(taken, "second", :pause, 170)
+
+    assert {:ok, _} =
+             Cooking.command(taken, "second", {:note, "Ověřeno na druhém zařízení."}, 180)
+  end
+
   test "explicit replan uses snapshot norms even after source changes and preserves completed work" do
     {r, m} = setup_recipe()
     {:ok, s} = Cooking.start([r.id], %{r.id => m.id}, 0, 0, "0.7", "device")

@@ -3,7 +3,7 @@ defmodule CozyCheckout.Cooking.ProcedureTest do
   alias CozyCheckout.Recipes.Procedure
   alias CozyCheckout.Cooking.Planner
 
-  defp step(id, attrs \\ %{}),
+  defp step(id, attrs),
     do:
       Map.merge(
         Procedure.step(),

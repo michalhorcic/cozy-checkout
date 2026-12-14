@@ -194,8 +194,9 @@ defmodule CozyCheckout.Cooking do
       if command != :takeover and current.controller != controller,
         do: Repo.rollback(:other_device)
 
-      if current.finished_at and command != :takeover and not match?({:note, _}, command),
-        do: Repo.rollback(:finished)
+      if not is_nil(current.finished_at) and command != :takeover and
+           not match?({:note, _}, command),
+         do: Repo.rollback(:finished)
 
       attrs =
         case command do
