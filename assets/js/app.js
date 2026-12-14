@@ -25,6 +25,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/cozy_checkout"
 import topbar from "../vendor/topbar"
+import {initPageProgress} from "./page_progress"
 import {initScrollLock, ScrollLock} from "./scroll_lock"
 import {BillingPopover} from "./hooks/billing_popover"
 import {BillingActions, BillingDraftForm, BillingInfo, BillingSummaryFooter} from "./hooks/billing_workspace"
@@ -300,8 +301,7 @@ const liveSocket = new LiveSocket("/live", Socket, {
 
 // Show progress bar on live navigation and form submits
 topbar.config({barColors: {0: "#29d"}, shadowColor: "rgba(0, 0, 0, .3)"})
-window.addEventListener("phx:page-loading-start", _info => topbar.show(300))
-window.addEventListener("phx:page-loading-stop", _info => topbar.hide())
+initPageProgress(topbar, liveSocket.getSocket())
 
 window.addEventListener("phx:download_csv", (event) => {
   const {content, filename} = event.detail

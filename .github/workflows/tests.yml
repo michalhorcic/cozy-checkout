@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   scroll-lock:
-    name: Scroll lock unit tests
+    name: Client utility unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -26,8 +26,8 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Check shared scroll-lock regressions
-        run: node --test test/cozy_checkout_web/scroll_lock_test.mjs
+      - name: Check shared scroll-lock and LiveView connection regressions
+        run: node --test test/cozy_checkout_web/scroll_lock_test.mjs test/cozy_checkout_web/cooking_connection_test.mjs
 
   tests:
     name: Elixir and browser tests
@@ -127,3 +127,4 @@ jobs:
           trap 'kill "$scroll_server_pid"' EXIT
           python test/browser/ingredients_scroll_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
           python test/browser/mail_editor_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
+          python test/browser/http_live_updates_test.py || { cat /tmp/scroll-browser-server.log; exit 1; }
