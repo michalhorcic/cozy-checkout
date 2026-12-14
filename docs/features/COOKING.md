@@ -81,3 +81,5 @@ Regresní testy jsou v `test/cozy_checkout/cooking/` a `test/cozy_checkout_web/c
 Kompilace, sestavení assetů a kontrola formátu se ověřují samostatně. Skutečné podání, velká várka, telefon/tablet, usínání zařízení a produkční kvalita AI dosud neprošly provozní přejímkou. Neznámé časy a převedené texty proto zůstávají návrhy k ověření.
 
 Rozšíření o web a oprava HTTP připojení byly ověřeny 45 cílenými backendovými testy (včetně Req.Test), pěti klientskými testy a reálným Chromium prohlížečem: připojení bez `randomUUID`, blokované sessionStorage, inline počty stravování zachované po reloadu a ukončení lišty při chybě spojení. Placené volání ani dostupnost všech externích receptových webů tím nejsou označeny za ověřené.
+
+Rozbalovací části knihovny, detailu, editorů a vaření zachovávají otevření i ruční zavření při aktualizacích LiveView. Jejich obsah se dál aktualizuje. Prohlížečová regrese `test/browser/recipe_disclosure_test.py` ověřuje také přepočet porcí, přesun kroků a běžící časovače.
