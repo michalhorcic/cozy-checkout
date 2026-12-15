@@ -62,6 +62,20 @@ with sync_playwright() as p:
     stale.close()
 
     page.goto(BASE + '/admin/correspondence?scope=all')
+    page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
+    sync_panel = page.locator('#mailbox-sync-status')
+    sync_panel.locator('summary').first.click()
+    sync_panel.scroll_into_view_if_needed()
+    page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+    panel_top = sync_panel.bounding_box()['y']
+    scroll_top = page.evaluate('window.scrollY')
+    # Two real three-second mail refreshes must leave the sync details in place.
+    page.wait_for_timeout(6500)
+    expect(sync_panel).to_have_attribute('open', '')
+    assert abs(sync_panel.bounding_box()['y'] - panel_top) <= 1
+    assert abs(page.evaluate('window.scrollY') - scroll_top) <= 1
+    sync_panel.locator('summary').first.click()
+    page.evaluate('window.scrollTo(0, 0)')
     page.locator('button[phx-click=compose]').click()
     connected(page)
     body = page.get_by_role('textbox', name='Text', exact=True)

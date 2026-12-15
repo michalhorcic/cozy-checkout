@@ -112,6 +112,9 @@ jobs:
       - name: Verify scrolling and overlay lifecycle in WebKit
         run: python test/cozy_checkout_web/scroll_lock_browser_test.py
 
+      - name: Check mailbox refresh scroll stability
+        run: python test/cozy_checkout_web/mail_workspace_browser_test.py
+
       - name: Build production assets for LiveView browser regression
         run: |
           mix assets.setup
