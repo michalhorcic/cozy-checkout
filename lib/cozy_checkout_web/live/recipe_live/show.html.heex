@@ -6,7 +6,7 @@
   main_class=""
   content_class=""
 >
-  <div class="food-page recipe-workspace">
+  <div class="food-page recipe-workspace recipe-detail">
     <div class="w-full">
       <.kitchen_header
         title={@recipe.name}
@@ -15,11 +15,13 @@
         subtitle={"Základní dávka: #{Decimal.to_string(Decimal.normalize(@recipe.base_servings),:normal)} porcí · #{length(@recipe.lines)} surovin"}
       >
         <:actions>
-          <.link
-            id="recipe-procedure"
-            navigate={~p"/admin/recipes/#{@recipe.id}/procedure"}
-            class="btn"
-          >Upravit postup</.link>
+          <button
+            type="button"
+            class="recipe-quiet-action"
+            phx-click={JS.push_focus() |> JS.exec("data-show", to: "#recipe-information")}
+            aria-haspopup="dialog"
+          >O receptu <.icon name="hero-information-circle" class="h-5 w-5" /></button>
+
           <.link
             :if={@recipe.methods != []}
             id="start-recipe"
@@ -29,16 +31,6 @@
             class="btn btn-primary"
           >Začít vařit</.link>
           <.recipe_pictogram pictogram={@recipe.pictogram} class="h-10 w-10" />
-          <.link
-            id="edit-recipe"
-            navigate={
-              CozyCheckoutWeb.FoodNavigation.with_context(
-                ~p"/admin/recipes/#{@recipe.id}/edit",
-                @food_context
-              )
-            }
-            class="btn"
-          ><.icon name="hero-pencil-square" class="h-4 w-4" />Upravit recept</.link>
         </:actions>
       </.kitchen_header>
       <p
@@ -56,25 +48,20 @@
         Příloha:
         <.link navigate={~p"/admin/recipes/#{@recipe.recommended_side.id}"} class="underline">{@recipe.recommended_side.name}</.link>
       </p>
-      <div class="grid items-start gap-6 lg:grid-cols-[20rem_1fr]">
-        <aside class="space-y-5 lg:sticky lg:top-6">
+      <div class="recipe-detail-layout">
+        <aside class="recipe-detail-portions">
           <section
             id="recipe-dose"
             class="rounded-lg border border-secondary-200 bg-white p-4 shadow-sm"
           >
-            <span class="inline-flex rounded-lg bg-secondary-50 p-3 text-tertiary-600"><.icon
-              name="hero-calculator"
-              class="h-6 w-6"
-            /></span><h2 class="mt-4 text-lg font-bold text-primary-500">
-              Pro kolik lidí vaříte?
-            </h2>
+            <h2 class="recipe-eyebrow">Počet porcí</h2>
             <.form
               for={@calculator}
               id="recipe-calculator"
               phx-change="calculate"
-              class="mt-5 space-y-4"
+              class="recipe-portions-form"
             >
-              <div class="grid grid-cols-2 gap-3">
+              <div class="recipe-portions-counts">
                 <.input
                   field={@calculator[:adults]}
                   type="number"
@@ -96,11 +83,11 @@
                 min="0"
                 max="100"
                 step="any"
-                label="Dětská porce (% dospělé)"
+                label="Dětská porce (%)"
                 class={field_class()}
               /><p :if={@error} id="calculator-error" class="text-sm text-red-700">{@error}</p>
             </.form>
-            <div class="mt-5 rounded-lg bg-secondary-50 p-4">
+            <div class="recipe-portions-total">
               <p class="text-xs font-semibold uppercase tracking-wide text-tertiary-600">
                 Připravíte
               </p><p id="actual-portions" class="mt-1 text-3xl font-bold text-primary-500">
@@ -108,37 +95,10 @@
               </p>
             </div>
           </section>
-          <section
-            :if={@recipe.source_reference || @recipe.notes}
-            id="recipe-source-notes"
-            class="rounded-lg border border-secondary-200 bg-white p-5"
-          >
-            <h2 class="text-sm font-bold text-primary-500">
-              Zdroj a poznámky
-            </h2>
-            <p
-              :if={@recipe.source_reference && is_nil(CozyCheckout.Recipes.source_url(@recipe))}
-              id="recipe-source-attribution"
-              class="mt-3 text-sm text-primary-400"
-            >
-              {@recipe.source_reference}
-            </p><p
-              :if={@recipe.notes}
-              class="mt-3 whitespace-pre-line text-sm leading-relaxed text-primary-400"
-            >
-              {@recipe.notes}
-            </p><a
-              :if={CozyCheckout.Recipes.source_url(@recipe)}
-              href={CozyCheckout.Recipes.source_url(@recipe)}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-tertiary-600"
-            >Původní recept <.icon name="hero-arrow-top-right-on-square" class="h-4 w-4" /></a>
-          </section>
         </aside>
-        <div class="space-y-6">
+        <div class="recipe-detail-content">
           <.consumption_table result={@result} />
-          <section :if={@recipe.methods != []} class="rounded-lg border bg-white p-5 space-y-3">
+          <section :if={@recipe.methods != []} class="recipe-directions">
             <h2 class="font-bold">Postup</h2>
             <section
               :for={method <- @recipe.methods}
@@ -159,93 +119,152 @@
               <p :if={method.document["verified_for"] != ""} class="text-sm">
                 Ověřeno pro: {method.document["verified_for"]}
               </p>
-              <p :for={step <- method.document["steps"]} class="py-2">
-                <strong>{step["title"]}</strong>
-                · {step["instruction"]}
-                <span :if={get_in(step, ["parameters", "temperature"]) not in [nil, ""]}> · {step[
-                  "parameters"
-                ]["temperature"]} °C zařízení</span>
-                <span :if={get_in(step, ["parameters", "mode"]) not in [nil, ""]}> · {step[
-                  "parameters"
-                ]["mode"]}</span>
-                <span :if={get_in(step, ["parameters", "core_temperature"]) not in [nil, ""]}> · jádro {step[
-                  "parameters"
-                ]["core_temperature"]} °C</span>
-                <span :if={get_in(step, ["parameters", "humidity"]) not in [nil, ""]}> · vlhkost {step[
-                  "parameters"
-                ]["humidity"]} %</span>
-                <span :if={get_in(step, ["parameters", "tip"]) not in [nil, ""]} class="block">Rada: {step[
-                  "parameters"
-                ]["tip"]}</span>
-              </p>
+              <div class="recipe-direction-list">
+                <p :for={step <- method.document["steps"]} class="recipe-direction">
+                  <strong>{step["title"]}</strong>
+                  {step["instruction"]}
+                  <span :if={get_in(step, ["parameters", "temperature"]) not in [nil, ""]}> · {step[
+                    "parameters"
+                  ]["temperature"]} °C zařízení</span>
+                  <span :if={get_in(step, ["parameters", "mode"]) not in [nil, ""]}> · {step[
+                    "parameters"
+                  ]["mode"]}</span>
+                  <span :if={get_in(step, ["parameters", "core_temperature"]) not in [nil, ""]}> · jádro {step[
+                    "parameters"
+                  ]["core_temperature"]} °C</span>
+                  <span :if={get_in(step, ["parameters", "humidity"]) not in [nil, ""]}> · vlhkost {step[
+                    "parameters"
+                  ]["humidity"]} %</span>
+                  <span :if={get_in(step, ["parameters", "tip"]) not in [nil, ""]} class="block">Rada: {step[
+                    "parameters"
+                  ]["tip"]}</span>
+                </p>
+              </div>
             </section>
           </section>
-          <details
-            id="recipe-reference"
-            class="recipe-disclosure"
-            phx-mounted={JS.ignore_attributes("open")}
-          >
-            <summary>
-              Podklady receptu <span class="recipe-panel-hint">Náklady a původní dávka</span>
-            </summary>
-            <div class="recipe-panel-stack">
-              <section
-                id="recipe-portion-costs"
-                class="space-y-3 rounded-lg border border-secondary-200 bg-white p-5"
-              >
-                <h3 class="recipe-panel-title">Náklady na porci</h3>
-                <p class="text-sm">
-                  Podle současné receptury a cen včetně DPH k dnešnímu dni. Bez práce, energií a odpadu.
-                </p>
-                <div :for={{label, costs} <- @portion_costs} class="border-t pt-3">
-                  <p class="font-semibold">
-                    {label} · dětský koeficient {CozyCheckoutWeb.CurrencyHelper.format_number(
-                      costs.child.factor
-                    )}
-                  </p>
-                  <p>
-                    Dospělá porce: {CozyCheckoutWeb.CurrencyHelper.format_currency(
-                      costs.adult.known_total
-                    )} · dětská porce: {CozyCheckoutWeb.CurrencyHelper.format_currency(
-                      costs.child.known_total
-                    )}
-                  </p>
-                  <p
-                    :if={!costs.adult.complete? or !costs.child.complete?}
-                    class="font-semibold text-amber-800"
-                  >
-                    Neúplná kalkulace — zobrazen je pouze známý mezisoučet.
-                  </p>
-                  <p :for={issue <- costs.adult.issues} class="text-sm text-amber-800">{issue}</p>
-                </div>
-                <.link navigate={~p"/admin/kitchen-costs/prices"} class="text-tertiary-700">Doplnit ceny a historii surovin</.link>
-              </section>
-              <section
-                id="recipe-source-amounts"
-                class="rounded-lg border border-secondary-200 bg-white p-5"
-              >
-                <h3 class="recipe-panel-title">
-                  Původní dávka a poznámky k surovinám
-                </h3><div id="recipe-source-lines" class="mt-4 divide-y divide-secondary-200">
-                  <div :for={line <- @recipe.lines} class="py-3">
-                    <div class="flex justify-between gap-4 text-sm">
-                      <span class="font-medium text-primary-500">{line.ingredient.name}</span><span class="font-semibold text-primary-500">{CozyCheckout.Recipes.format_quantity(
-                        line.quantity,
-                        line.unit
-                      )}</span>
-                    </div><p
-                      :if={line.notes}
-                      class="mt-1 text-xs leading-relaxed text-primary-400"
-                    >
-                      {line.notes}
-                    </p>
-                  </div>
-                </div>
-              </section>
-            </div>
-          </details>
+          <section :if={@recipe.methods == []} class="recipe-directions recipe-missing-method">
+            <.icon name="hero-book-open" class="h-8 w-8 text-tertiary-500" />
+            <h2 class="mt-4 font-bold">Postup zatím chybí</h2>
+            <p class="recipe-muted">
+              Suroviny už máte. Doplňte postup a recept vás příště provede vařením.
+            </p>
+            <.link navigate={~p"/admin/recipes/#{@recipe.id}/procedure"} class="btn mt-4">Doplnit postup</.link>
+          </section>
         </div>
       </div>
     </div>
   </div>
+  <.modal id="recipe-information">
+    <div class="recipe-workspace recipe-information">
+      <h2 id="recipe-information-title" class="text-2xl font-bold">O receptu</h2>
+      <p id="recipe-information-description" class="recipe-muted">
+        Zdroje, původní dávka a správa receptu.
+      </p>
+      <div class="recipe-information-actions">
+        <.link
+          id="edit-recipe"
+          navigate={
+            CozyCheckoutWeb.FoodNavigation.with_context(
+              ~p"/admin/recipes/#{@recipe.id}/edit",
+              @food_context
+            )
+          }
+          class="btn"
+        ><.icon name="hero-pencil-square" class="h-4 w-4" />Upravit recept</.link><.link
+          id="recipe-procedure"
+          navigate={~p"/admin/recipes/#{@recipe.id}/procedure"}
+          class="btn"
+        >Upravit postup</.link>
+      </div>
+      <section
+        :if={@recipe.source_reference || @recipe.notes}
+        id="recipe-source-notes"
+        class="rounded-lg border border-secondary-200 bg-white p-5"
+      >
+        <h2 class="text-sm font-bold text-primary-500">
+          Zdroj a poznámky
+        </h2>
+        <p
+          :if={@recipe.source_reference && is_nil(CozyCheckout.Recipes.source_url(@recipe))}
+          id="recipe-source-attribution"
+          class="mt-3 text-sm text-primary-400"
+        >
+          {@recipe.source_reference}
+        </p><p
+          :if={@recipe.notes}
+          class="mt-3 whitespace-pre-line text-sm leading-relaxed text-primary-400"
+        >
+          {@recipe.notes}
+        </p><a
+          :if={CozyCheckout.Recipes.source_url(@recipe)}
+          href={CozyCheckout.Recipes.source_url(@recipe)}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-tertiary-600"
+        >Původní recept <.icon name="hero-arrow-top-right-on-square" class="h-4 w-4" /></a>
+      </section><section
+        id="recipe-reference"
+        class="recipe-disclosure"
+      >
+        <h3 class="recipe-panel-title">
+          Podklady receptu
+        </h3>
+        <div class="recipe-panel-stack">
+          <section
+            id="recipe-portion-costs"
+            class="space-y-3 rounded-lg border border-secondary-200 bg-white p-5"
+          >
+            <h3 class="recipe-panel-title">Náklady na porci</h3>
+            <p class="text-sm">
+              Podle současné receptury a cen včetně DPH k dnešnímu dni. Bez práce, energií a odpadu.
+            </p>
+            <div :for={{label, costs} <- @portion_costs} class="border-t pt-3">
+              <p class="font-semibold">
+                {label} · dětský koeficient {CozyCheckoutWeb.CurrencyHelper.format_number(
+                  costs.child.factor
+                )}
+              </p>
+              <p>
+                Dospělá porce: {CozyCheckoutWeb.CurrencyHelper.format_currency(
+                  costs.adult.known_total
+                )} · dětská porce: {CozyCheckoutWeb.CurrencyHelper.format_currency(
+                  costs.child.known_total
+                )}
+              </p>
+              <p
+                :if={!costs.adult.complete? or !costs.child.complete?}
+                class="font-semibold text-amber-800"
+              >
+                Neúplná kalkulace — zobrazen je pouze známý mezisoučet.
+              </p>
+              <p :for={issue <- costs.adult.issues} class="text-sm text-amber-800">{issue}</p>
+            </div>
+            <.link navigate={~p"/admin/kitchen-costs/prices"} class="text-tertiary-700">Doplnit ceny a historii surovin</.link>
+          </section>
+          <section
+            id="recipe-source-amounts"
+            class="rounded-lg border border-secondary-200 bg-white p-5"
+          >
+            <h3 class="recipe-panel-title">
+              Původní dávka a poznámky k surovinám
+            </h3><div id="recipe-source-lines" class="mt-4 divide-y divide-secondary-200">
+              <div :for={line <- @recipe.lines} class="py-3">
+                <div class="flex justify-between gap-4 text-sm">
+                  <span class="font-medium text-primary-500">{line.ingredient.name}</span><span class="font-semibold text-primary-500">{CozyCheckout.Recipes.format_quantity(
+                    line.quantity,
+                    line.unit
+                  )}</span>
+                </div><p
+                  :if={line.notes}
+                  class="mt-1 text-xs leading-relaxed text-primary-400"
+                >
+                  {line.notes}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+  </.modal>
 </Layouts.app>

@@ -177,8 +177,7 @@ defmodule CozyCheckoutWeb.FlopComponents do
             <span class="font-medium">
               {min(@meta.current_offset + @meta.page_size, @meta.total_count)}
             </span>
-            of <span class="font-medium">{@meta.total_count}</span>
-            results
+            of <span class="font-medium">{@meta.total_count}</span> results
           </p>
         </div>
 

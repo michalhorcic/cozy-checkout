@@ -479,12 +479,13 @@ defmodule CozyCheckoutWeb.CoreComponents do
     <div
       id={@id}
       phx-mounted={@show && show_modal(@id)}
+      data-show={show_modal(@id)}
       phx-remove={hide_modal(@id)}
       data-cancel={JS.exec(@on_cancel, "phx-remove")}
       class="relative z-50 hidden"
     >
       <div
-        id="#{@id}-bg"
+        id={"#{@id}-bg"}
         class="fixed inset-0 bg-primary-900/50 transition-opacity"
         aria-hidden="true"
       />
