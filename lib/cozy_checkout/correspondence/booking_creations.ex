@@ -91,6 +91,32 @@ defmodule CozyCheckout.Correspondence.BookingCreations do
     end
   end
 
+  @doc "Loads an explicit selection in one query, rejecting unavailable or assigned sources."
+  def selected_sources(origin, ids) do
+    with {:ok, ids} <- selected_ids(ids) do
+      rows =
+        Repo.all(
+          from [m, a] in sources(origin),
+            where: m.id in ^ids and is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant),
+            order_by: [asc: m.sent_at, asc: m.id],
+            select: %{
+              id: m.id,
+              direction: m.direction,
+              sent_at: m.sent_at,
+              updated_at: m.updated_at,
+              sender: m.sender,
+              recipients: m.recipients,
+              subject: fragment("left(?, 200)", m.subject),
+              text: fragment("left(?, 4000)", m.text_body)
+            }
+        )
+
+      if length(rows) == length(ids),
+        do: {:ok, rows},
+        else: {:error, :source_conflict}
+    end
+  end
+
   def contact_guests(person) do
     email = person["address"] |> to_string() |> String.trim() |> String.downcase()
 

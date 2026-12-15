@@ -1,17 +1,17 @@
 # E-mailová komunikace u rezervace
 
-- Stav: etapy 1–5 a ruční etapa 6a sloučené; sloučené také odesílání bez dialogu a výslovné mazání pošty; další implementace je volitelná AI extrakce 6b, potom etapy 7 a 8. Merge sám nepotvrzuje nasazení ani ostré ověření.
+- Stav: etapy 1–5 a ruční etapa 6a sloučené; sloučené také odesílání bez dialogu a výslovné mazání pošty; AI extrakce 6b je implementována v tomto PR; zbývají etapy 7 a 8. Merge sám nepotvrzuje nasazení ani ostré ověření.
 - Vytvořeno: 2026-12-02
-- Aktualizováno: 2026-12-04
+- Aktualizováno: 15.12. 2026
 - Související dokumentace: [E-maily hostům](../features/GUEST_EMAILS.md), [Fakturace ubytování](../features/BILLING.md)
 - Původní ověřený základ: hlavní větev na commitu 72da97498f63b6c0e793b147b05769abb724bfd9
-- Základ další práce: `origin/main` na `01556e1` po sloučení [PR #187](https://github.com/michalhorcic/cozy-checkout/pull/187); před implementací znovu načíst aktuální main.
+- Základ implementace 6b: čerstvě načtený `origin/main` na `996433d`.
 
-## Aktuální stav po merge k 04.12. 2026
+## Stav po doplnění etapy 6b k 15.12. 2026
 
-Ověřený main `01556e1` obsahuje #183/#184 (SMTP a kopie), #185 (AI odpovědi),
+Základ poštovního workflow obsahuje #183/#184 (SMTP a kopie), #185 (AI odpovědi),
 #186 (kontakty a samostatný e-mail) a #187 (ruční založení rezervace, odesílání bez
-dialogu a mazání). Souhrn, checklist a předání níže jsou aktuální zadání; záznamy
+dialogu a mazání). Tento PR doplňuje etapu 6b; etapy 7 a 8 zbývají. Záznamy
 v části **Historie implementace a ověření** popisují stav v době jednotlivých dodávek.
 
 | Etapa | Skutečný stav |
@@ -23,7 +23,7 @@ v části **Historie implementace a ověření** popisují stav v době jednotli
 | 5 — AI návrh odpovědi | Implementováno: omezený kontext, záměr, náhled s upozorněním, výslovné převzetí svázané s verzí konceptu. |
 | 6a — ruční založení rezervace | Dokončeno a sloučeno v #187: stávající formulář, výběr zdrojů, atomické přiřazení, připravený host a idempotence. |
 | Doplňky pošty | Sloučeno v #187: odesílání bez dalšího dialogu, kontrola předmětu, výslovné místní a cílené serverové smazání, ochrana před reimportem a úklid irelevantní pošty. |
-| 6b — AI předvyplnění nové rezervace | **Nejbližší další implementace.** Zatím není implementováno. |
+| 6b — AI předvyplnění nové rezervace | Implementováno: vybrané zdroje, ověřované citace, upravitelný návrh, výslovné převzetí a kontrola změn formuláře/zdrojů. |
 | 7 — souhrny dohod a otázek | Zbývá po 6b. |
 | 8 — návrhy změn existující rezervace | Zbývá po 7. |
 | Provozní pilot | Testovací transporty pokryté; SMTP je ověřené zadavatelem; ostré ověření kopie a kvality AI zůstává na zadavateli, retenční parametry zůstávají otevřené. |
@@ -44,39 +44,23 @@ Zadavatel následně potvrdil, že izolovaný účet nemá, a výslovně schvál
 s falešným transportem a vlastním následným testem na ostré schránce. Toto rozhodnutí
 nahrazuje původní blokující podmínku izolovaného účtu; detaily dodávky 4b jsou níže.
 
-## Nejbližší krok: etapa 6b — AI předvyplnění nové rezervace
+## Etapa 6b — AI předvyplnění nové rezervace
 
-Navázat na hotovou ruční cestu 6a, nikoli znovu vytvářet formulář, hosta nebo
-odesílání. **AI pouze nabídne hodnoty s citacemi; stávající ruční uložení zůstane
-jedinou akcí, která založí hosta/rezervaci a přiřadí vybrané zprávy.**
+Implementace navazuje na ruční cestu 6a. `BookingAI` využívá stávající
+konfiguraci poštovní AI včetně `MAILBOX_REPLY_AI_MODEL`; žádný nový přepínač.
+`BookingSuggestions` připravuje omezený kontext z výslovně vybraných zpráv,
+kontroluje citace a před převzetím ověřuje snímek formuláře i dostupnost zdrojů.
+Hromadné načítání zpráv a přiřazení bylo schváleno pro prevenci N+1.
 
-1. Prozkoumat `BookingCreations`, `MailBookingLive`, `MailBookingSourcesComponent`
-   a `BookingLive.FormComponent` včetně odloženého vytvoření hosta. Pro API navázat
-   na vzory `ReplyAI` a `ReplySuggestions` (Req, Responses API, strict JSON,
-   `store: false`, bez nástrojů a automatického retry). Samotná extrakce v kódu zatím není.
-2. Před implementací určit model, samostatné zapnutí/config, rozsah osobních údajů,
-   počet/délku vybraných zpráv, timeout a nákladové limity. `gpt-5.4-mini` je již
-   zavedený pro odpovědi, ale schválený rozsah etapy 5 není automaticky souhlasem
-   s rozšířeným kontextem extrakce. Přílohy a nepotřebné údaje vynechat; konkrétní
-   hromadné načítání předložit ke schválení N+1 podle AGENTS.md.
-3. Z výslovně vybraných zpráv nabídnout kontakt, termín, počty hostů, stravování
-   a poznámky. Každou hodnotu svázat s existujícím ID zdroje a ověřitelnou citací;
-   označit nejistotu a rozpory. Neodhadovat chybějící rok ani nepotvrzenou dohodu,
-   nerozpoznávat totožnost hosta jen podle domény. E-maily jsou nedůvěryhodná data.
-4. Zobrazit oddělený upravitelný návrh a výslovné převzetí hodnot. Návrh svázat se
-   snímkem formuláře a výběru zdrojů, aby nepřepsal ruční úpravy během generování.
-   Před převzetím ověřit také dostupnost zdrojů, jejich přiřazení a případné smazání.
-   AI nesmí ukládat, přiřazovat, odesílat ani zasahovat do fakturace.
-5. Zachovat idempotenci a atomické uložení 6a. Timeout, odmítnutí a chybný výstup
-   ponechají formulář i běžné ruční založení funkční. Připravit testy přes Req.Test
-   pro rozpory, citace mimo zdroje, podvržené instrukce, chybějící údaje, souběžné
-   úpravy, změnu výběru a smazání zdroje; žádné skutečné API, účetní nebo SMTP operace.
+Obsluha zkontroluje citace, upraví návrh a výslovně převezme vybrané jisté
+hodnoty do původního formuláře. AI nevytváří hosty ani rezervace; vytvoření
+zůstává v původní idempotentní transakci 6a. Nejisté hodnoty se řeší ručně.
+Limity, osobní údaje odesílané do OpenAI, chování při souběžných změnách a
+konfiguraci popisuje [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md#ai-předvyplnění-rezervace-z-pošty-etapa-6b).
 
-**Hotovo pro 6b:** obsluha zkontroluje návrh a zdroje, výslovně převezme vybrané
-hodnoty a dokončí původní formulář; opakování nevytvoří duplicity a výpadek AI
-neblokuje ruční cestu. Potom pokračovat [etapou 7](#7-přehled-dohod-a-otevřených-otázek)
-a [etapou 8](#8-návrh-změny-existující-rezervace-ze-zprávy).
-Souhrny musí reagovat i na smazání zdrojů a nesmějí znovu zveřejnit odstraněný obsah.
+Další samostatné etapy jsou [7](#7-přehled-dohod-a-otevřených-otázek) a
+[8](#8-návrh-změny-existující-rezervace-ze-zprávy). Souhrny musí reagovat i na
+smazání zdrojů a nesmějí znovu zveřejnit odstraněný obsah.
 
 ## Problém a očekávaný výsledek
 
@@ -130,10 +114,9 @@ Vyhledávání kandidátů zohlední termíny, explicitní kontakty, ověřené 
 
 ## Nejbližší navazující etapy
 
-Etapy 1–5 a ruční část 6a jsou dokončené. Níže zůstává jejich věcný rozsah pro
+Etapy 1–5 a ruční část 6a jsou dokončené; 6b je implementována v tomto PR. Níže zůstává jejich věcný rozsah pro
 orientaci a regresní kontroly; jejich dokončené kroky se znovu neimplementují.
-Další pořadí je **6b → 7 → 8**, s konkrétním prvním postupem v části
-**Nejbližší krok** výše. Nasazení a ostré ověření se evidují odděleně od implementace.
+Další pořadí je **7 → 8**. Nasazení a ostré ověření se evidují odděleně od implementace.
 
 ### 1. Vstupy do komunikace, rychlá synchronizace a nepřečtená pošta
 
@@ -187,8 +170,8 @@ Další pořadí je **6b → 7 → 8**, s konkrétním prvním postupem v část
 
 ### 6. Založení rezervace ze zprávy nebo vlákna, volitelně s AI
 
-**Stav:** ruční část **6a je sloučená v #187**. Z této etapy zbývá pouze volitelná
-**6b — AI předvyplnění**, s postupem v části **Nejbližší krok** výše.
+**Stav:** ruční část **6a je sloučená v #187**; volitelná **6b — AI předvyplnění**
+je implementována v tomto PR, s popisem v části **Etapa 6b** výše.
 
 - Přidat akci **Vytvořit rezervaci** u zprávy i konverzace. Otevře existující rezervační formulář s editovatelným předvyplněním a odkazy na zdrojové zprávy. Nabídnout výběr existujícího hosta/kontaktu a upozornit na možné existující rezervace; samotná shoda domény neznamená totožnost hosta.
 - Nejprve dodat ruční cestu, která funguje bez AI. Volitelná AI extrakce navrhne kontakt, termín, počty hostů, stravování a poznámky z vybraných zpráv. Každý odvozený údaj doplní zdrojem/citací a označí nejistotu či rozpory; chybějící rok, počty nebo dohodu o termínu nesmí vydávat za potvrzené údaje. Odlišit aktuální dohodu od starších citací, návrhů a zrušených variant.
@@ -247,32 +230,12 @@ Při doplnění odpovědního workflow je doporučené pořadí: vstupy/nepřeč
 - [x] Kontakty, označení konceptů a samostatný nový e-mail (#186).
 - [x] Etapa 6a: ruční založení rezervace ze zpráv, výběr zdrojů, odložený host a atomické idempotentní uložení (#187).
 - [x] Doplňky #187: odesílání bez dialogu, kontrola předmětu, výslovné místní/serverové mazání, potlačení reimportu a přehled irelevantní pošty.
-- [ ] **Etapa 6b: AI předvyplnění nové rezervace s citacemi a výslovným převzetím — další implementace.**
+- [x] Etapa 6b: AI předvyplnění nové rezervace s citacemi a výslovným převzetím (tento PR; nasazení a ověření CI evidovat zvlášť).
 - [ ] Etapa 7: souhrn dohod a otevřených otázek s citacemi a označením neaktuálnosti.
 - [ ] Etapa 8: porovnání a ruční potvrzení návrhů změn existující rezervace.
 
 Automatické přiřazování není zbývající úkol: platí pouze ručně potvrzované návrhy.
 Provozní ověření z předchozí části není označeno jako dokončené samotnou implementací.
-
-## Předání agentovi v novém vlákně
-
-- Začít načtením aktuálního main podle AGENTS.md. Ověřený základ tohoto předání je
-  `01556e1` po merge #187; #187 se už neopravuje jako otevřená větev. Novou etapu
-  založit samostatně z čerstvého main, případné opravy hotové pošty jasně oddělit.
-- Přečíst aktuální souhrn, **Nejbližší krok: etapa 6b**, checklist a
-  MAILBOX_SYNC.md; historii níže používat jako záznam dřívějších rozhodnutí a testů,
-  nikoli jako seznam stále otevřených etap. Bez další změny priority navázat 6b.
-- Relevantní kód: `lib/cozy_checkout/correspondence/booking_creations.ex`,
-  `reply_ai.ex`, `reply_suggestions.ex`, `deletions.ex` a
-  `lib/cozy_checkout_web/live/{mail_booking_live,mail_booking_sources_component}.ex`,
-  `booking_live/form_component.ex`, `booking_live/guest_form_component.ex`.
-  Zkontrolovat jejich kontextové a LiveView testy před návrhem řešení.
-- Zachovat ruční rozhodnutí a hranice vláken, lokální nepřečtenost, PIN, neměnný
-  outbox, nezávislé APPEND a mazání, technické otisky proti reimportu, atomické
-  uložení 6a a existující finanční pravidla. AI není nová cesta k automatickému zápisu.
-- Před 6b upřesnit data/model/limity a nechat schválit konkrétní řešení N+1.
-  Testy externího API připravit přes Req.Test. Dodržet aktuální pravidla AGENTS.md
-  pro spouštění testů a formatter; CI nepollovat, výsledek ověří zadavatel.
 
 ## Ověření a podmínky dokončení MVP
 

@@ -5,6 +5,7 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
   alias CozyCheckout.Guests
   alias CozyCheckout.Rooms
   alias CozyCheckout.Correspondence.BookingCreations
+  alias CozyCheckout.Correspondence.{BookingAI, BookingSuggestions}
   import CozyCheckoutWeb.MealComponents
 
   @impl true
@@ -49,7 +50,87 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
           id={"mail-booking-sources-" <> @mail_origin.request_id}
           origin={@mail_origin}
           initial_sources={@mail_sources}
+          form_component_id={@id}
         />
+        <section :if={@mail_origin} id="booking-ai" class="my-4 rounded-lg border p-3">
+          <h2 class="font-semibold">Předvyplnit pomocí AI</h2>
+          <p class="text-sm">
+            AI načte text a kontakty z 1 až 8 vybraných zpráv (výřezy do 4 000 znaků), bez příloh.
+            Údaje zkontrolujte podle citací. Dostupnost ani dohodu AI nepotvrzuje.
+          </p>
+          <p :if={not BookingAI.enabled?()} class="text-sm">Poštovní AI není nakonfigurovaná.</p>
+          <button
+            id="booking-ai-generate"
+            type="submit"
+            name="mail_action"
+            value="suggest"
+            formnovalidate
+            class="btn btn-sm my-2"
+            disabled={not BookingAI.enabled?() or @mail_ai_loading}
+          >{if @mail_ai_loading, do: "Načítám návrh…", else: "Navrhnout údaje z vybraných zpráv"}</button>
+          <p :if={@mail_ai_error} role="alert" class="text-error">{@mail_ai_error}</p>
+          <div :if={@mail_ai_suggestion} id="booking-ai-preview">
+            <p class="text-sm font-semibold">
+              Návrh AI – vyberte hodnoty k převzetí, případně je upravte.
+            </p>
+            <p :for={warning <- @mail_ai_suggestion.warnings} class="text-sm text-warning-dark">
+              {warning}
+            </p>
+            <p :if={@mail_ai_suggestion.fields == []} class="text-sm">Žádné doložené údaje.</p>
+            <div :for={item <- @mail_ai_suggestion.fields} class="border-t py-2">
+              <label class="flex gap-2 items-center text-sm">
+                <input
+                  type="checkbox"
+                  name="ai_fields[]"
+                  value={item["field"]}
+                  disabled={item["uncertain"]}
+                  checked={item["field"] in @mail_ai_fields}
+                /> Převzít: {BookingAI.fields()[item["field"]]}
+              </label>
+              <.input
+                id={"booking-ai-value-" <> item["field"]}
+                name={"ai_values[#{item["field"]}]"}
+                value={Map.get(@mail_ai_edits, item["field"], item["value"])}
+                type={ai_input_type(item["field"])}
+                label={BookingAI.fields()[item["field"]]}
+                options={ai_options(item["field"])}
+              />
+              <p :if={item["uncertain"]} class="text-sm text-warning-dark">
+                Nejistý nebo rozporný údaj – ověřte a doplňte ručně, nelze převzít.
+              </p>
+              <blockquote class="text-sm whitespace-pre-wrap break-words">{item["quote"]}</blockquote>
+              <.link
+                href={~p"/admin/correspondence/messages/#{item["source_id"]}"}
+                target="_blank"
+                rel="noopener"
+                class="text-sm underline"
+              >Zdrojová zpráva</.link>
+            </div>
+            <button
+              id="booking-ai-adopt"
+              type="submit"
+              name="mail_action"
+              value="adopt"
+              formnovalidate
+              class="btn btn-sm mt-2"
+              disabled={@mail_ai_fields == []}
+            >Převzít vybrané hodnoty do formuláře</button>
+          </div>
+        </section>
+        <div :if={@mail_guest_attrs} id="mail-prepared-contact" class="my-3 text-sm">
+          <p>
+            Připravený kontakt: {@mail_guest_attrs["name"]} · {@mail_guest_attrs["email"]} · {@mail_guest_attrs[
+              "phone"
+            ]}
+          </p>
+          <p>Host se uloží až s rezervací. Existujícího hosta vyberte ve vyhledávání.</p>
+          <button
+            type="button"
+            phx-click="show_create_guest_modal"
+            phx-target={@myself}
+            class="btn btn-sm"
+          >Upravit kontakt</button>
+        </div>
         <div class="mb-4">
           <label class="block text-sm font-semibold leading-6 text-zinc-800 mb-2">
             Hlavní host <span class="text-rose-600">*</span>
@@ -429,6 +510,12 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
      |> assign_new(:mail_guest_attrs, fn -> nil end)
      |> assign_new(:mail_possible_bookings, fn -> [] end)
      |> assign_new(:mail_error, fn -> nil end)
+     |> assign_new(:mail_ai_loading, fn -> false end)
+     |> assign_new(:mail_ai_suggestion, fn -> nil end)
+     |> assign_new(:mail_ai_error, fn -> nil end)
+     |> assign_new(:mail_ai_form, fn -> nil end)
+     |> assign_new(:mail_ai_fields, fn -> [] end)
+     |> assign_new(:mail_ai_edits, fn -> %{} end)
      |> assign(:rooms, rooms)
      |> assign(:selected_room_ids, selected_room_ids)
      |> assign(:room_error, nil)
@@ -446,6 +533,10 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
      |> assign_new(:form, fn ->
        to_form(Bookings.change_booking(booking))
      end)}
+  end
+
+  def update(%{mail_selection: ids}, socket) do
+    {:ok, assign(socket, mail_selected_ids: ids)}
   end
 
   def update(%{guest_prepared: attrs}, socket) do
@@ -549,7 +640,119 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
       end
 
     changeset = Bookings.change_booking(socket.assigns.booking, booking_params)
-    {:noreply, assign(socket, form: to_form(changeset, action: :validate))}
+
+    {:noreply,
+     assign(socket,
+       form: to_form(changeset, action: :validate),
+       mail_ai_fields: if(is_list(params["ai_fields"]), do: params["ai_fields"], else: []),
+       mail_ai_edits: if(is_map(params["ai_values"]), do: params["ai_values"], else: %{})
+     )}
+  end
+
+  def handle_event("save", %{"mail_action" => "suggest", "booking" => attrs} = params, socket) do
+    socket = mail_form(socket, attrs, params)
+
+    if socket.assigns.mail_origin && not socket.assigns.mail_ai_loading do
+      snapshot = mail_form_snapshot(socket)
+
+      case BookingSuggestions.prepare(
+             socket.assigns.mail_origin,
+             socket.assigns.mail_selected_ids,
+             snapshot
+           ) do
+        {:ok, prepared} ->
+          {:noreply,
+           socket
+           |> assign(
+             mail_ai_loading: true,
+             mail_ai_suggestion: nil,
+             mail_ai_error: nil,
+             mail_ai_form: snapshot
+           )
+           |> start_async(:booking_ai, fn -> BookingSuggestions.generate(prepared) end)}
+
+        _ ->
+          {:noreply,
+           assign(socket,
+             mail_ai_error:
+               "Vyberte 1 až 8 dostupných nepřiřazených zpráv a ověřte nastavení poštovní AI. Ručně můžete pokračovat."
+           )}
+      end
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("save", %{"mail_action" => "adopt", "booking" => attrs} = params, socket) do
+    socket = mail_form(socket, attrs, params)
+    suggestion = socket.assigns.mail_ai_suggestion
+
+    result =
+      if suggestion do
+        BookingSuggestions.adopt(
+          suggestion,
+          socket.assigns.mail_origin,
+          socket.assigns.mail_selected_ids,
+          mail_form_snapshot(socket),
+          params["ai_fields"] || [],
+          params["ai_values"] || %{}
+        )
+      else
+        {:error, :unavailable}
+      end
+
+    case result do
+      {:ok, values} ->
+        contact = Map.take(values, ~w(name email phone))
+
+        if map_size(contact) > 0 and socket.assigns.selected_guest_id do
+          {:noreply,
+           assign(socket,
+             mail_ai_error:
+               "Kontakt vybraného hosta nelze přepsat. Převezměte pouze údaje pobytu, nebo nejprve zrušte výběr hosta."
+           )}
+        else
+          booking_attrs = Map.merge(attrs, Map.drop(values, ~w(name email phone)))
+
+          guest =
+            if map_size(contact) > 0,
+              do: Map.merge(socket.assigns.mail_guest_attrs || %{}, contact),
+              else: socket.assigns.mail_guest_attrs
+
+          socket =
+            assign(socket,
+              form:
+                to_form(Bookings.change_booking(socket.assigns.booking, booking_attrs),
+                  action: :validate
+                ),
+              mail_guest_attrs: guest,
+              mail_ai_suggestion: nil,
+              mail_ai_error: nil
+            )
+
+          socket =
+            if guest,
+              do:
+                assign(socket,
+                  selected_guest_name: guest["name"],
+                  guest_search_text: guest["name"] || "",
+                  guest_suggestions:
+                    BookingCreations.contact_guests(%{"address" => guest["email"]}),
+                  show_suggestions: true
+                ),
+              else: socket
+
+          {:noreply, socket}
+        end
+
+      _ ->
+        {:noreply,
+         assign(socket,
+           mail_ai_suggestion: nil,
+           mail_ai_error:
+             "Formulář nebo zdroje se změnily, případně výběr není platný. Návrh nebyl převzat; vytvořte nový. Ručně můžete pokračovat."
+         )}
+    end
   end
 
   def handle_event("save", %{"booking" => booking_params} = params, socket) do
@@ -590,6 +793,60 @@ defmodule CozyCheckoutWeb.BookingLive.FormComponent do
        to_form(Bookings.change_booking(socket.assigns.booking, attrs), action: :validate)
      )}
   end
+
+  @impl true
+  def handle_async(:booking_ai, result, socket) do
+    socket = assign(socket, mail_ai_loading: false)
+
+    case result do
+      {:ok, {:ok, suggestion}} ->
+        if mail_form_snapshot(socket) == socket.assigns.mail_ai_form and
+             BookingSuggestions.current_sources?(suggestion) do
+          {:noreply,
+           assign(socket,
+             mail_ai_suggestion: suggestion,
+             mail_ai_fields: [],
+             mail_ai_edits: Map.new(suggestion.fields, &{&1["field"], &1["value"]})
+           )}
+        else
+          {:noreply,
+           assign(socket,
+             mail_ai_error:
+               "Formulář nebo zdroje se během generování změnily. Vytvořte nový návrh."
+           )}
+        end
+
+      _ ->
+        {:noreply,
+         assign(socket,
+           mail_ai_error:
+             "AI návrh se nepodařil. Formulář zůstal zachován; pokračujte ručně nebo zkuste nový návrh."
+         )}
+    end
+  end
+
+  defp mail_form(socket, attrs, params) do
+    assign(socket,
+      form: to_form(Bookings.change_booking(socket.assigns.booking, attrs)),
+      mail_selected_ids:
+        if(is_list(params["mail_message_ids"]), do: params["mail_message_ids"], else: [])
+    )
+  end
+
+  defp mail_form_snapshot(socket) do
+    a = socket.assigns
+
+    {a.form.params || %{}, a.selected_guest_id, a.mail_guest_attrs,
+     Enum.sort(a.selected_room_ids), Enum.sort(a.mail_selected_ids), a.guest_search_text}
+  end
+
+  defp ai_input_type(field) when field in ~w(check_in_date check_out_date), do: "date"
+  defp ai_input_type(field) when field in ~w(meal_plan first_meal last_meal), do: "select"
+  defp ai_input_type(field) when field in ~w(notes dietary_restrictions), do: "textarea"
+  defp ai_input_type(_), do: "text"
+  defp ai_options("meal_plan"), do: meal_plan_options()
+  defp ai_options(field) when field in ~w(first_meal last_meal), do: meal_options()
+  defp ai_options(_), do: []
 
   defp date_value(value) when is_struct(value, Date), do: value
 
