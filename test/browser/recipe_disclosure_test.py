@@ -53,7 +53,14 @@ with sync_playwright() as p:
 
     visit(f'/admin/recipes/{recipe_id}')
     expect(page.locator('#recipe-calculator')).to_be_visible()
-    # Optional reference panels keep their state while visible methods recalculate.
+    information = page.get_by_role('dialog', name='O receptu')
+    expect(information).not_to_be_visible()
+    page.get_by_role('button', name='O receptu').click()
+    expect(information).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(information).not_to_be_visible()
+    expect(page.get_by_role('button', name='O receptu')).to_be_focused()
+    # Portion changes leave reference material outside the main reading flow.
     for opened, adults in [(False, '11'), (True, '12'), (False, '13')]:
         set_all(opened)
         page.locator('[name="calculator[adults]"]').fill(adults)

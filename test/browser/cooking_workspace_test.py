@@ -31,7 +31,8 @@ with sync_playwright() as p:
         # Theme changes must preserve readable primary and secondary actions.
         for theme in ['light', 'noir']:
             page.evaluate('(theme) => document.documentElement.dataset.theme = theme', theme)
-            failures = page.locator('.recipe-workspace .btn:visible:not(:disabled)').evaluate_all("""buttons => {
+            failures = page.evaluate("""() => {
+                const buttons = [...document.querySelectorAll('.recipe-workspace .btn:not(:disabled)')].filter(button => button.checkVisibility());
                 const canvas = document.createElement('canvas');
                 canvas.width = canvas.height = 1;
                 const ctx = canvas.getContext('2d', {willReadFrequently: true});
@@ -49,7 +50,7 @@ with sync_playwright() as p:
                     const style = getComputedStyle(button);
                     const fg = luminance(style.color), bg = luminance(style.backgroundColor);
                     const ratio = (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
-                    return ratio < 4.5 ? [{text: button.textContent.trim(), ratio}] : [];
+                    return ratio < 4.5 ? [{text: button.textContent.trim(), ratio, color: style.color, background: style.backgroundColor}] : [];
                 });
             }""")
             assert not failures, (theme, failures)
@@ -60,6 +61,7 @@ with sync_playwright() as p:
     page.locator('#admin-pin-form button').click()
     page.wait_for_url('**/admin/recipes')
     page.locator('#recipe-search').fill('Cooking workspace browser fixture')
+    page.wait_for_function("[...document.querySelectorAll('article[id^=recipes-]')].every(row => row.textContent.includes('Cooking workspace browser fixture'))")
     row = page.locator('article[id^="recipes-"]').filter(has_text='Cooking workspace browser fixture').last
     recipe_id = row.get_attribute('id').removeprefix('recipes-')
     check_button_contrast()
@@ -83,12 +85,12 @@ with sync_playwright() as p:
     expect(page.get_by_text('Připojeno', exact=True)).to_be_visible()
     expect(page.get_by_text('Spojení přerušeno.', exact=False)).not_to_be_visible()
     expect(page.locator('article[id^="cooking-step-"]')).to_have_count(1)
-    expect(page.locator('article[id^="cooking-step-"] h2')).to_contain_text('Trouba')
+    expect(page.locator('article[id^="cooking-step-"] > h2')).to_contain_text('Trouba')
     initial_amount = page.locator('article[id^="cooking-step-"] .font-medium p').first.inner_text()
     norm_value, expected_amount = ('1.5', '750 g') if '1 kg' in initial_amount else ('2', '1 kg')
     page.locator('article[id^="cooking-step-"] [phx-value-action="started"]').click()
     settled()
-    expect(page.locator('article[id^="cooking-step-"] h2')).to_contain_text('Příloha')
+    expect(page.locator('article[id^="cooking-step-"] > h2')).to_contain_text('Příloha')
     page.locator('article[id^="cooking-step-"] [phx-value-action="started"]').click()
     settled()
     expect(page.locator('#cooking-timers [data-cooking-countdown]')).to_have_count(2)
@@ -103,11 +105,11 @@ with sync_playwright() as p:
     settled()
 
     # Clock patches and overdue controls must not move the card or erase a draft.
-    card_title = page.locator('article[id^="cooking-step-"] h2').inner_text()
-    page.locator('article[id^="cooking-step-"] details[id^="note-step-"] > summary').click()
+    card_title = page.locator('article[id^="cooking-step-"] > h2').inner_text()
+    page.locator('article[id^="cooking-step-"] .cooking-note-entry button').click()
     page.locator('article[id^="cooking-step-"] textarea[name="note[text]"]').fill('Přilévat na dvakrát.')
     page.wait_for_timeout(6000)
-    expect(page.locator('article[id^="cooking-step-"] h2')).to_have_text(card_title)
+    expect(page.locator('article[id^="cooking-step-"] > h2')).to_have_text(card_title)
     expect(page.locator('article[id^="cooking-step-"] textarea[name="note[text]"]')).to_have_value('Přilévat na dvakrát.')
     page.evaluate('window.liveSocket.disconnect()')
     expect(page.get_by_text('Spojení přerušeno.', exact=False)).to_be_visible()
@@ -135,7 +137,9 @@ with sync_playwright() as p:
     page.locator('article[id^="cooking-step-"] button', has_text='Uložit poznámku a návrh').click()
     settled()
     improvements = page.locator('#cooking-improvements')
-    improvements.locator(':scope > summary').click()
+    page.keyboard.press('Escape')
+    page.locator('#open-cooking-tools').click()
+    expect(improvements).to_be_visible()
     expect(improvements).to_contain_text(advice)
     improvements.locator('input[type="checkbox"]').check()
     improvements.get_by_role('button', name='Uložit vybrané změny do receptu').click()
@@ -156,7 +160,7 @@ with sync_playwright() as p:
     page.wait_for_url('**/admin/cooking/*')
     expect(page.locator('article[id^="cooking-step-"]')).to_contain_text(advice)
     # A norm proposal is expressed for the source dose, never for this batch.
-    page.locator('article[id^="cooking-step-"] details[id^="note-step-"] > summary').click()
+    page.locator('article[id^="cooking-step-"] .cooking-note-entry button').click()
     page.locator('article[id^="cooking-step-"] textarea[name="note[text]"]').fill('Pro základní dávku stačí méně.')
     expect(page.locator('article[id^="cooking-step-"] select[name="note[field]"]')).to_be_visible()
     page.locator('article[id^="cooking-step-"] select[name="note[field]"]').select_option('quantity')
@@ -165,7 +169,8 @@ with sync_playwright() as p:
     page.locator('article[id^="cooking-step-"] input[name="note[line_id]"]').check()
     page.locator('article[id^="cooking-step-"] button', has_text='Uložit poznámku a návrh').click()
     settled()
-    page.locator('#cooking-improvements > summary').click()
+    page.keyboard.press('Escape')
+    page.locator('#open-cooking-tools').click()
     page.locator('#cooking-improvements input[type="checkbox"]').check()
     page.locator('#cooking-improvements').get_by_role('button', name='Uložit vybrané změny do receptu').click()
     expect(page.locator('#cooking-improvements')).to_contain_text('Uloženo do receptu')
