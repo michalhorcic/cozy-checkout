@@ -834,3 +834,8 @@ h1, h2, h3, h4, h5, h6,
 .recipe-portions-form :is(label, .label) { white-space: normal; }
 .recipe-missing-method { align-self: center; padding: 2rem; text-align: center; }
 .cooking-connection { color: var(--color-primary-400); font-size: 0.75rem; }
+.cooking-completion { padding: clamp(1.5rem, 5vw, 3rem); background: white; border: 1px solid var(--color-secondary-200); border-radius: 1rem; text-align: center; }
+.cooking-completion-icon { display: inline-flex; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; margin-bottom: 1.25rem; border-radius: 50%; color: var(--color-tertiary-700); background: var(--color-tertiary-50); }
+.cooking-completion h2 { margin-top: 0.75rem; }
+.cooking-completion-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 1.5rem; }
+@media screen { [data-theme="noir"] .cooking-completion { border-radius: 0.5rem; } }
