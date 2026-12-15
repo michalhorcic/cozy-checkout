@@ -46,7 +46,7 @@ defmodule CozyCheckout.Correspondence.BookingCreations do
     entries =
       Repo.all(
         from [m, a] in sources(origin),
-          order_by: [asc: m.sent_at, asc: m.id],
+          order_by: [desc: m.sent_at, desc: m.id],
           limit: ^(@page_size + 1),
           offset: ^((page - 1) * @page_size),
           select: %{
@@ -79,6 +79,16 @@ defmodule CozyCheckout.Correspondence.BookingCreations do
     else
       _ -> nil
     end
+  end
+
+  def default_selection(origin) do
+    Repo.all(
+      from [m, a] in sources(origin),
+        where: is_nil(a.booking_id) and (is_nil(a.id) or not a.irrelevant),
+        order_by: [desc: m.sent_at, desc: m.id],
+        limit: 8,
+        select: m.id
+    )
   end
 
   def contact(entries) do
@@ -133,7 +143,7 @@ defmodule CozyCheckout.Correspondence.BookingCreations do
           distinct: true,
           order_by: g.name,
           limit: 10,
-          select: struct(g, [:id, :name, :email])
+          select: struct(g, [:id, :name, :email, :phone])
       )
     end
   end

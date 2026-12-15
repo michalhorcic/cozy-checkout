@@ -14,6 +14,7 @@ defmodule CozyCheckoutWeb.MailBookingLive do
              page_title: "Rezervace z pošty",
              origin: origin,
              sources: BookingCreations.page(origin),
+             selected_ids: BookingCreations.default_selection(origin),
              booking: %CozyCheckout.Bookings.Booking{}
            )}
         end
@@ -40,10 +41,7 @@ defmodule CozyCheckoutWeb.MailBookingLive do
     ~H"""
     <Layouts.app flash={@flash}>
       <div :if={assigns[:origin]} class="max-w-3xl mx-auto">
-        <.link navigate={~p"/admin/correspondence?scope=all"} class="btn btn-sm mb-3">Zrušit a zpět do pošty</.link>
-        <p class="text-sm">
-          Doplňte a ověřte údaje podle zpráv. Host i rezervace se uloží až po vašem potvrzení.
-        </p>
+        <.link navigate={~p"/admin/correspondence?scope=all"} class="btn btn-sm mb-3">Zpět do pošty</.link>
         <.live_component
           module={CozyCheckoutWeb.BookingLive.FormComponent}
           id={:mail_new}
@@ -52,6 +50,7 @@ defmodule CozyCheckoutWeb.MailBookingLive do
           action={:new}
           mail_origin={@origin}
           mail_sources={@sources}
+          mail_selected_ids={@selected_ids}
           mail_contact={BookingCreations.contact(@sources.entries)}
           patch={~p"/admin/correspondence?scope=all"}
         />

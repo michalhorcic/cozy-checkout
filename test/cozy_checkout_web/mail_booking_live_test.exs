@@ -76,6 +76,7 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     {:ok, view, _} = live(conn, route)
     assert has_element?(view, "input#guest-search[value='Nová škola']")
     refute has_element?(view, "[phx-click=toggle-ai]")
+    view |> element("#guest-search") |> render_focus()
     view |> element("[phx-click=show_create_guest_modal]") |> render_click()
 
     assert has_element?(
@@ -115,6 +116,7 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
   test "cancelling prepared guest and source selection writes nothing", %{conn: conn} do
     message = mail()
     {:ok, view, _} = live(conn, creation_path("message", message.id))
+    view |> element("#guest-search") |> render_focus()
     view |> element("[phx-click=show_create_guest_modal]") |> render_click()
     view |> form("#guest-form", guest: %{name: "Never saved"}) |> render_submit()
 
@@ -122,7 +124,7 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     |> element("#booking-source-#{message.id} input[type=checkbox]")
     |> render_change(%{"mail_message_ids" => [message.id]})
 
-    view |> element("a", "Zrušit a zpět do pošty") |> render_click()
+    view |> element("a", "Zpět do pošty") |> render_click()
     assert Repo.aggregate(Guest, :count) == 0
     assert Repo.aggregate(Booking, :count) == 0
     assert Repo.aggregate(Assignment, :count) == 0
@@ -141,22 +143,26 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     guest = Repo.insert!(%Guest{name: "Known school", email: "school@example.org"})
     {:ok, view, _} = live(conn, creation_path("conversation", first.conversation_id))
 
+    latest = List.last(rest)
+
     view
-    |> element("#booking-source-#{first.id} input[type=checkbox]")
-    |> render_change(%{"mail_message_ids" => [first.id]})
+    |> element("#booking-source-#{latest.id} input[type=checkbox]")
+    |> render_change(%{"mail_message_ids" => [latest.id]})
 
     view |> element("button[phx-click=source-page][phx-value-step=next]") |> render_click()
 
     assert has_element?(
              view,
-             "input[type=hidden][name='mail_message_ids[]'][value='#{first.id}']"
+             "input[type=hidden][name='mail_message_ids[]'][value='#{latest.id}']"
            )
 
-    last = List.last(rest)
+    last = first
 
     view
     |> element("#booking-source-#{last.id} input[type=checkbox]")
-    |> render_change(%{"mail_message_ids" => [first.id, last.id]})
+    |> render_change(%{"mail_message_ids" => [latest.id, last.id]})
+
+    view |> element("#guest-search") |> render_focus()
 
     view
     |> element("[phx-click=select_guest][phx-value-guest-id='#{guest.id}']")
@@ -169,7 +175,7 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     |> render_submit()
 
     assert Repo.all(from a in Assignment, select: a.message_id) |> Enum.sort() ==
-             Enum.sort([first.id, last.id])
+             Enum.sort([latest.id, last.id])
   end
 
   test "known guest requires explicit selection and existing bookings are visible", %{conn: conn} do
@@ -187,17 +193,23 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     assert has_element?(view, "input[type=hidden][name='booking[guest_id]']")
     refute has_element?(view, "input[name='booking[guest_id]'][value='#{guest.id}']")
 
+    view |> element("#guest-search") |> render_focus()
+
     view
     |> element("[phx-click=select_guest][phx-value-guest-id='#{guest.id}']")
     |> render_click()
 
-    assert has_element?(view, "p", "Tento host už má rezervace")
+    assert has_element?(view, "#mail-possible-bookings summary", "Další rezervace hosta")
 
     assert has_element?(
              view,
              "a[href='/admin/bookings/#{booking.id}?communication=true']",
              "11.01. 2027"
            )
+
+    view
+    |> element("#booking-source-#{message.id} input[type=checkbox]")
+    |> render_change(%{"mail_message_ids" => []})
 
     view |> form("#booking-form", booking: %{check_in_date: "2027-01-11"}) |> render_submit()
     assert has_element?(view, "[role=alert]", "Výslovně vyberte")
@@ -277,11 +289,6 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
       message = mail(%{text_body: "Příjezd 11.01. 2027, 2 dospělí. <script>unsafe</script>"})
       route = creation_path("message", message.id)
       {:ok, view, _} = live(conn, route)
-
-      view
-      |> element("#booking-source-#{message.id} input[type=checkbox]")
-      |> render_change(%{"mail_message_ids" => [message.id]})
-
       {view, message, route}
     end
 
@@ -291,109 +298,141 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
       render_async(view)
     end
 
-    test "cited editable values require explicit adoption, then the original atomic save", %{
+    test "one action fills the form, highlights AI values and creates the guest before saving", %{
       conn: conn
     } do
       {view, message, route} = ai_form(conn)
+      assert has_element?(view, "#booking-source-#{message.id} input[checked]")
+      refute has_element?(view, "details[id^=mail-booking-sources-][open]")
+      refute has_element?(view, "#guest-suggestions")
       generate(view, message)
-      assert has_element?(view, "#booking-ai-preview blockquote", "<script>unsafe</script>")
-      refute has_element?(view, "#booking-ai-preview script")
-
-      assert has_element?(
-               view,
-               "#booking-ai-preview a[href='/admin/correspondence/messages/#{message.id}']"
-             )
-
-      assert has_element?(view, "#booking-ai-preview", "Odjezd není uveden")
-      assert Repo.aggregate(Guest, :count) == 0
+      refute has_element?(view, "#booking-ai-adopt")
+      refute has_element?(view, "input[name='ai_fields[]']")
+      assert has_element?(view, "input[name='booking[adults]'][value='2']")
+      assert has_element?(view, "[data-ai-filled=adults] label", "AI")
+      assert has_element?(view, "input[name='booking[check_in_date]'][value='2027-01-11']")
+      assert has_element?(view, "[data-ai-filled=notes] textarea", "<script>unsafe</script>")
+      assert has_element?(view, "#booking-ai-sources", "<script>unsafe</script>")
+      refute has_element?(view, "#booking-form script")
+      assert has_element?(view, "#booking-ai-guest", "Nový host")
+      assert has_element?(view, "#booking-ai-guest", "school@example.org")
+      guest = Repo.one!(Guest)
       assert Repo.aggregate(Booking, :count) == 0
       assert Repo.aggregate(Assignment, :count) == 0
 
-      view
-      |> form("#booking-form",
-        ai_fields: ~w(name email check_in_date adults),
-        ai_values: %{adults: "3"}
-      )
-      |> render_submit(%{"mail_action" => "adopt"})
-
-      assert has_element?(view, "input[name='booking[adults]'][value='3']")
-      assert has_element?(view, "input[name='booking[check_in_date]'][value='2027-01-11']")
-      assert has_element?(view, "#mail-prepared-contact", "school@example.org")
-      refute has_element?(view, "#booking-ai-preview")
-      assert Repo.aggregate(Guest, :count) == 0
+      view |> form("#booking-form", booking: %{adults: "3"}) |> render_change()
+      refute has_element?(view, "[data-ai-filled=adults]")
+      assert has_element?(view, "[data-ai-filled=check_in_date]")
       view |> form("#booking-form") |> render_submit()
       booking = Repo.one!(Booking)
       assert booking.adults == 3
-      assert booking.notes in [nil, ""]
+      assert booking.notes == "<script>unsafe</script>"
+      assert booking.guest_id == guest.id
       assert_redirect(view, "/admin/bookings/#{booking.id}?communication=true")
       assert Repo.get_by!(Assignment, message_id: message.id).booking_id == booking.id
-      assert Repo.get!(Guest, booking.guest_id).email == "school@example.org"
       assert {:error, {:live_redirect, _}} = live(conn, route)
-      assert Repo.aggregate(Booking, :count) == 1
+      assert Repo.aggregate(Guest, :count) == 1
     end
 
-    test "edits during generation and the final keystroke at adoption are preserved", %{
+    test "matches an existing contact automatically and never overwrites that guest", %{
       conn: conn
     } do
+      guest =
+        Repo.insert!(%Guest{name: "Known school", email: "PRIMARY@school.org", phone: "123"})
+
+      Correspondence.Contacts.link("school@example.org", guest.id)
       {view, message, _} = ai_form(conn)
-      owner = self()
+      generate(view, message)
+      assert has_element?(view, "input[name='booking[guest_id]'][value='#{guest.id}']")
+      assert has_element?(view, "#booking-ai-guest", "PRIMARY@school.org")
+      refute has_element?(view, "#booking-ai-guest", "Nový host")
+      assert Repo.get!(Guest, guest.id) == guest
+      assert Repo.aggregate(Guest, :count) == 1
+      generate(view, message)
+      assert Repo.aggregate(Guest, :count) == 1
+    end
+
+    test "manual edits or source changes during generation preserve the form and create no guest",
+         %{conn: conn} do
+      for change <- [:edit, :deselect, :delete] do
+        {view, message, _} = ai_form(conn)
+        owner = self()
+
+        Req.Test.expect(__MODULE__, fn conn ->
+          send(owner, {:booking_ai_started, self()})
+
+          receive do
+            :release_ai -> ai_response(conn, message)
+          after
+            5000 -> raise "test did not release AI"
+          end
+        end)
+
+        view |> form("#booking-form") |> render_submit(%{"mail_action" => "suggest"})
+        assert_receive {:booking_ai_started, task}
+        assert has_element?(view, "#booking-ai-generate[disabled]")
+
+        case change do
+          :edit ->
+            view |> form("#booking-form", booking: %{notes: "Ruční úprava"}) |> render_change()
+
+          :deselect ->
+            view
+            |> element("#booking-source-#{message.id} input[type=checkbox]")
+            |> render_change(%{"mail_message_ids" => []})
+
+          :delete ->
+            Repo.delete!(message)
+        end
+
+        send(task, :release_ai)
+        render_async(view)
+        assert has_element?(view, "[role=alert]", "se změnily")
+        refute has_element?(view, "[data-ai-filled=adults]")
+        assert Repo.aggregate(Guest, :count) == 0
+      end
+    end
+
+    test "uncertain values stay for manual completion", %{conn: conn} do
+      {view, message, _} = ai_form(conn)
 
       Req.Test.expect(__MODULE__, fn conn ->
-        send(owner, {:booking_ai_started, self()})
-
-        receive do
-          :release_ai -> ai_response(conn, message)
-        after
-          5000 -> raise "test did not release AI"
-        end
+        Req.Test.json(conn, %{
+          "status" => "completed",
+          "output" => [
+            %{
+              "type" => "message",
+              "content" => [
+                %{
+                  "type" => "output_text",
+                  "text" =>
+                    Jason.encode!(%{
+                      fields: [
+                        %{
+                          field: "check_in_date",
+                          value: "2027-01-11",
+                          source_id: message.id,
+                          quote: "11.01. 2027",
+                          uncertain: true
+                        }
+                      ],
+                      warnings: ["Termín je nutné upřesnit."]
+                    })
+                }
+              ]
+            }
+          ]
+        })
       end)
 
       view |> form("#booking-form") |> render_submit(%{"mail_action" => "suggest"})
-      assert_receive {:booking_ai_started, task}
-      assert has_element?(view, "#booking-ai-generate[disabled]")
-      view |> form("#booking-form", booking: %{notes: "Ruční úprava"}) |> render_change()
-      send(task, :release_ai)
       render_async(view)
-      refute has_element?(view, "#booking-ai-preview")
-      assert has_element?(view, "[role=alert]", "během generování změnily")
-      assert has_element?(view, "textarea[name='booking[notes]']", "Ruční úprava")
-
-      generate(view, message)
-
-      view
-      |> form("#booking-form", booking: %{notes: "Poslední klávesa"}, ai_fields: ["adults"])
-      |> render_submit(%{"mail_action" => "adopt"})
-
-      assert has_element?(view, "textarea[name='booking[notes]']", "Poslední klávesa")
-      assert has_element?(view, "[role=alert]", "Návrh nebyl převzat")
-      assert Repo.aggregate(Booking, :count) == 0
+      refute has_element?(view, "input[name='booking[check_in_date]'][value='2027-01-11']")
+      assert has_element?(view, "#booking-dates", "Doplňte podle e-mailu")
+      refute has_element?(view, "#booking-ai-adopt")
     end
 
-    test "source deselection or deletion invalidates adoption", %{conn: conn} do
-      for change <- [:deselect, :delete] do
-        {view, message, _} = ai_form(conn)
-        generate(view, message)
-
-        if change == :deselect do
-          view
-          |> element("#booking-source-#{message.id} input[type=checkbox]")
-          |> render_change(%{"mail_message_ids" => []})
-        else
-          Repo.delete!(message)
-        end
-
-        view
-        |> form("#booking-form", ai_fields: ["adults"])
-        |> render_submit(%{"mail_action" => "adopt"})
-
-        assert has_element?(view, "[role=alert]", "Návrh nebyl převzat")
-        refute has_element?(view, "input[name='booking[adults]'][value='2']")
-      end
-
-      assert Repo.aggregate(Booking, :count) == 0
-    end
-
-    test "provider timeout leaves the manual form usable", %{conn: conn} do
+    test "provider timeout leaves the manual form usable and creates no guest", %{conn: conn} do
       {view, _message, _} = ai_form(conn)
       Req.Test.expect(__MODULE__, &Req.Test.transport_error(&1, :timeout))
 
@@ -402,31 +441,19 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
       |> render_submit(%{"mail_action" => "suggest"})
 
       render_async(view)
-      assert has_element?(view, "[role=alert]", "AI návrh se nepodařil")
+      assert has_element?(view, "[role=alert]", "AI se nepodařilo načíst")
       assert has_element?(view, "textarea[name='booking[notes]']", "Zachovat")
-      assert has_element?(view, "button[type=submit]", "Uložit rezervaci")
       refute has_element?(view, "#booking-ai-generate[disabled]")
+      assert Repo.aggregate(Guest, :count) == 0
     end
 
-    test "AI contact cannot overwrite the selected existing guest", %{conn: conn} do
-      guest = Repo.insert!(%Guest{name: "Known school", email: "school@example.org"})
+    test "cancelling after AI keeps its guest but creates no booking", %{conn: conn} do
       {view, message, _} = ai_form(conn)
-
-      view
-      |> element("[phx-click=select_guest][phx-value-guest-id='#{guest.id}']")
-      |> render_click()
-
       generate(view, message)
-
-      view
-      |> form("#booking-form", ai_fields: ["name"])
-      |> render_submit(%{"mail_action" => "adopt"})
-
-      assert has_element?(view, "[role=alert]", "Kontakt vybraného hosta nelze přepsat")
-      assert has_element?(view, "input[name='booking[guest_id]'][value='#{guest.id}']")
-      assert Repo.get!(Guest, guest.id) == guest
+      view |> element("a", "Zpět do pošty") |> render_click()
       assert Repo.aggregate(Guest, :count) == 1
       assert Repo.aggregate(Booking, :count) == 0
+      assert Repo.aggregate(Assignment, :count) == 0
     end
   end
 end

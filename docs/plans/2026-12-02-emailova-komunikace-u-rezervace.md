@@ -23,7 +23,7 @@ v části **Historie implementace a ověření** popisují stav v době jednotli
 | 5 — AI návrh odpovědi | Implementováno: omezený kontext, záměr, náhled s upozorněním, výslovné převzetí svázané s verzí konceptu. |
 | 6a — ruční založení rezervace | Dokončeno a sloučeno v #187: stávající formulář, výběr zdrojů, atomické přiřazení, připravený host a idempotence. |
 | Doplňky pošty | Sloučeno v #187: odesílání bez dalšího dialogu, kontrola předmětu, výslovné místní a cílené serverové smazání, ochrana před reimportem a úklid irelevantní pošty. |
-| 6b — AI předvyplnění nové rezervace | Implementováno: vybrané zdroje, ověřované citace, upravitelný návrh, výslovné převzetí a kontrola změn formuláře/zdrojů. |
+| 6b — AI předvyplnění nové rezervace | Implementováno: předvýběr e-mailů, přímé vyplnění formuláře s označením AI, automatický host a kontrola změn formuláře/zdrojů. |
 | 7 — souhrny dohod a otázek | Zbývá po 6b. |
 | 8 — návrhy změn existující rezervace | Zbývá po 7. |
 | Provozní pilot | Testovací transporty pokryté; SMTP je ověřené zadavatelem; ostré ověření kopie a kvality AI zůstává na zadavateli, retenční parametry zůstávají otevřené. |
@@ -48,13 +48,15 @@ nahrazuje původní blokující podmínku izolovaného účtu; detaily dodávky 
 
 Implementace navazuje na ruční cestu 6a. `BookingAI` využívá stávající
 konfiguraci poštovní AI včetně `MAILBOX_REPLY_AI_MODEL`; žádný nový přepínač.
-`BookingSuggestions` připravuje omezený kontext z výslovně vybraných zpráv,
-kontroluje citace a před převzetím ověřuje snímek formuláře i dostupnost zdrojů.
+`BookingSuggestions` připravuje omezený kontext z vybraných zpráv,
+kontroluje citace a před vyplněním ověřuje snímek formuláře i dostupnost zdrojů.
 Hromadné načítání zpráv a přiřazení bylo schváleno pro prevenci N+1.
 
-Obsluha zkontroluje citace, upraví návrh a výslovně převezme vybrané jisté
-hodnoty do původního formuláře. AI nevytváří hosty ani rezervace; vytvoření
-zůstává v původní idempotentní transakci 6a. Nejisté hodnoty se řeší ručně.
+Po změně zadání AI rovnou vyplňuje běžný formulář; mezikrok převzetí byl odstraněn.
+Aplikace automaticky vybere existujícího hosta podle přesného e-mailu/kontaktu
+nebo nového hosta ihned vytvoří. Vyplněná pole označí AI; obsluha je zkontroluje
+a uloží rezervaci původní idempotentní cestou 6a. Nejisté hodnoty se řeší ručně.
+Založený host zůstává uložený i při zrušení neuložené rezervace.
 Limity, osobní údaje odesílané do OpenAI, chování při souběžných změnách a
 konfiguraci popisuje [MAILBOX_SYNC.md](../integrations/MAILBOX_SYNC.md#ai-předvyplnění-rezervace-z-pošty-etapa-6b).
 
@@ -230,7 +232,7 @@ Při doplnění odpovědního workflow je doporučené pořadí: vstupy/nepřeč
 - [x] Kontakty, označení konceptů a samostatný nový e-mail (#186).
 - [x] Etapa 6a: ruční založení rezervace ze zpráv, výběr zdrojů, odložený host a atomické idempotentní uložení (#187).
 - [x] Doplňky #187: odesílání bez dialogu, kontrola předmětu, výslovné místní/serverové mazání, potlačení reimportu a přehled irelevantní pošty.
-- [x] Etapa 6b: AI předvyplnění nové rezervace s citacemi a výslovným převzetím (tento PR; nasazení a ověření CI evidovat zvlášť).
+- [x] Etapa 6b: přímé AI předvyplnění nové rezervace, citace a automatický host (tento PR; nasazení a ověření CI evidovat zvlášť).
 - [ ] Etapa 7: souhrn dohod a otevřených otázek s citacemi a označením neaktuálnosti.
 - [ ] Etapa 8: porovnání a ruční potvrzení návrhů změn existující rezervace.
 
