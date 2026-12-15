@@ -1017,7 +1017,10 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                   ]}</span>
                 </p>
                 <span
-                  :if={row["notes"] && !Regex.match?(~r/^[0-9]/u, row["notes"])}
+                  :if={
+                    row["notes"] && !Regex.match?(~r/^[0-9]/u, row["notes"]) &&
+                      !Regex.match?(~r/\bstřed\b/iu, row["notes"])
+                  }
                   class="text-sm font-normal"
                 >{row["notes"]}</span>
               </div>
