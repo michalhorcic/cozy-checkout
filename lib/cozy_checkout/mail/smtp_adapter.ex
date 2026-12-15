@@ -71,12 +71,13 @@ defmodule CozyCheckout.Mail.SMTPAdapter do
       {"From", config[:from]},
       {"Reply-To", config[:from]},
       {"To", Enum.join(to, ", ")},
-      {"Cc", Enum.join(cc, ", ")},
       {"Subject", email.subject},
       {"Message-ID", header},
       {"Date", Calendar.strftime(now, "%a, %d %b %Y %H:%M:%S +0000")},
       {"MIME-Version", "1.0"}
     ]
+
+    headers = if cc == [], do: headers, else: headers ++ [{"Cc", Enum.join(cc, ", ")}]
 
     files =
       Enum.map(email.attachments, fn attachment ->

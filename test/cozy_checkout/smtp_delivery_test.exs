@@ -1,7 +1,7 @@
 defmodule CozyCheckout.SMTPDeliveryTest do
   use CozyCheckout.DataCase, async: false
   import CozyCheckout.BillingFixtures
-  import Swoosh.Email
+  import Swoosh.Email, except: [from: 2]
   alias CozyCheckout.{Billing, GuestEmails, Mailer}
   alias CozyCheckout.Correspondence.{Outbox, Outgoing, MIME, AttachmentMIME}
   alias CozyCheckout.Workers.{BillingEmailWorker, BookingEmailWorker, ReplySendWorker}
@@ -145,10 +145,11 @@ defmodule CozyCheckout.SMTPDeliveryTest do
                  }
                ])
 
+      job = Repo.get!(Oban.Job, job.id)
       assert :ok = BookingEmailWorker.perform(job)
       assert_receive {:smtp, outgoing}
       assert outgoing.html_body == job.args["html_body"]
-      assert outgoing.body == job.args["text_body"]
+      assert outgoing.body == (job.args["text_body"] || "")
       assert outgoing.guest_delivery_id == job.args["delivery_id"]
       assert Repo.get!(GuestEmails.Delivery, job.args["delivery_id"]).state == "accepted"
       assert :ok = BookingEmailWorker.perform(job)
@@ -160,7 +161,7 @@ defmodule CozyCheckout.SMTPDeliveryTest do
   test "two concurrent application deliveries share a durable SMTP claim", %{booking: booking} do
     email =
       new()
-      |> from("house@example.com")
+      |> Swoosh.Email.from("house@example.com")
       |> to("guest@example.com")
       |> subject("Pobyt")
       |> text_body("Dobrý den")
@@ -177,6 +178,25 @@ defmodule CozyCheckout.SMTPDeliveryTest do
     assert {:ok, _} = Task.await(task)
   end
 
+  test "SMTP encodes a populated Cc header and includes the copy recipient in the envelope", %{
+    booking: booking
+  } do
+    email =
+      new()
+      |> Swoosh.Email.from("house@example.com")
+      |> to("guest@example.com")
+      |> cc("copy@example.com")
+      |> subject("Pobyt")
+      |> text_body("Dobrý den")
+      |> put_private(:booking_id, booking.id)
+      |> put_provider_option(:idempotency_key, Ecto.UUID.generate())
+
+    assert {:ok, _} = Mailer.deliver(email)
+    assert_receive {:smtp, outgoing}
+    assert outgoing.cc_addresses == ["copy@example.com"]
+    assert outgoing.raw =~ "\r\nCc: copy@example.com\r\n"
+  end
+
   test "guest unknown results can be resolved without resending and keep history in sync", %{
     booking: booking
   } do
@@ -189,6 +209,7 @@ defmodule CozyCheckout.SMTPDeliveryTest do
                }
              ])
 
+    job = Repo.get!(Oban.Job, job.id)
     Application.put_env(:cozy_checkout, :smtp_delivery_result, {:unknown, "smtp_result_unknown"})
     assert {:discard, _} = BookingEmailWorker.perform(job)
     assert_receive {:smtp, outgoing}
