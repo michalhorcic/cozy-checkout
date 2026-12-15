@@ -14,11 +14,38 @@ defmodule CozyCheckout.Workers.BookingEmailWorker do
   require Logger
 
   @impl Oban.Worker
-  def perform(%Oban.Job{args: args, id: job_id} = job) do
+  def perform(%Oban.Job{args: args} = job) do
+    delivery =
+      if args["delivery_id"], do: CozyCheckout.Repo.get(GuestEmails.Delivery, args["delivery_id"])
+
+    cond do
+      (Mailer.smtp?() and delivery) && delivery.state == "accepted" ->
+        :ok
+
+      (Mailer.smtp?() and delivery) && delivery.state == "unknown" ->
+        {:discard, :smtp_result_unknown}
+
+      true ->
+        perform_delivery(job)
+    end
+  end
+
+  defp perform_delivery(%Oban.Job{args: args, id: job_id} = job) do
     delivery_id = args["delivery_id"]
     :ok = GuestEmails.mark_sending(delivery_id, job.attempt)
 
     case deliver_job(job_id, args) do
+      {:smtp_terminal, "sending"} ->
+        :ok
+
+      {:smtp_terminal, "unknown"} ->
+        :ok = GuestEmails.mark_unknown(delivery_id)
+        {:discard, :smtp_result_unknown}
+
+      {:smtp_terminal, state} ->
+        :ok = GuestEmails.mark_failed(delivery_id, state)
+        {:discard, :smtp_rejected}
+
       :ok ->
         :ok = GuestEmails.mark_accepted(delivery_id)
         :ok
@@ -44,6 +71,7 @@ defmodule CozyCheckout.Workers.BookingEmailWorker do
          {:ok, _response} <-
            deliver(
              job_id,
+             args,
              args["recipient_email"],
              args["subject"],
              content.html,
@@ -52,8 +80,11 @@ defmodule CozyCheckout.Workers.BookingEmailWorker do
       :ok
     else
       false ->
-        Logger.error("Booking email #{job_id} was not sent: RESEND_API_KEY is not configured")
-        {:discard, :resend_api_key_not_configured}
+        reason = if Mailer.smtp?(), do: :smtp_not_configured, else: :resend_api_key_not_configured
+        {:discard, reason}
+
+      {:error, {:smtp_terminal, state}} ->
+        {:smtp_terminal, state}
 
       {:error, {:template_read_failed, template_id, reason}} ->
         Logger.error(
@@ -90,7 +121,9 @@ defmodule CozyCheckout.Workers.BookingEmailWorker do
 
   defp content_for_delivery(_args), do: {:error, :missing_email_content}
 
-  defp deliver(job_id, recipient_email, subject, html, text) do
+  defp deliver(job_id, args, recipient_email, subject, html, text) do
+    identity = if Mailer.smtp?(), do: args["delivery_id"] || job_id, else: job_id
+
     email =
       new()
       |> from(Application.fetch_env!(:cozy_checkout, :email_from_address))
@@ -99,10 +132,18 @@ defmodule CozyCheckout.Workers.BookingEmailWorker do
       |> subject(subject)
       |> html_body(html)
       |> maybe_text_body(text)
-      |> put_provider_option(:idempotency_key, "booking-email-#{job_id}")
+      |> put_private(:booking_id, args["booking_id"])
+      |> put_private(:guest_delivery_id, args["delivery_id"])
+      |> put_private(:sent_at, delivery_date(args["delivery_id"]))
+      |> put_provider_option(:idempotency_key, "booking-email-#{identity}")
 
     Mailer.deliver(email)
   end
+
+  defp delivery_date(nil), do: nil
+
+  defp delivery_date(id),
+    do: CozyCheckout.Repo.get!(CozyCheckout.GuestEmails.Delivery, id).inserted_at
 
   defp maybe_text_body(email, text) when is_binary(text), do: text_body(email, text)
   defp maybe_text_body(email, _text), do: email

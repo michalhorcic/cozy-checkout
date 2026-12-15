@@ -69,11 +69,20 @@ with sync_playwright() as p:
     page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
     panel_top = sync_panel.bounding_box()['y']
     scroll_top = page.evaluate('window.scrollY')
+    page.evaluate('''() => {
+      window.syncPanelReopened = false
+      new MutationObserver(records => {
+        if (records.some(record => record.oldValue === null)) window.syncPanelReopened = true
+      }).observe(document.querySelector('#mailbox-sync-status'), {
+        attributes: true, attributeFilter: ['open'], attributeOldValue: true
+      })
+    }''')
     # Two real three-second mail refreshes must leave the sync details in place.
     page.wait_for_timeout(6500)
     expect(sync_panel).to_have_attribute('open', '')
-    assert abs(sync_panel.bounding_box()['y'] - panel_top) <= 1
-    assert abs(page.evaluate('window.scrollY') - scroll_top) <= 1
+    assert not page.evaluate('window.syncPanelReopened'), 'Refresh collapsed and reopened sync details'
+    assert abs(sync_panel.bounding_box()['y'] - panel_top) <= 1, (panel_top, sync_panel.bounding_box())
+    assert abs(page.evaluate('window.scrollY') - scroll_top) <= 1, (scroll_top, page.evaluate('window.scrollY'))
     sync_panel.locator('summary').first.click()
     page.evaluate('window.scrollTo(0, 0)')
     page.locator('button[phx-click=compose]').click()

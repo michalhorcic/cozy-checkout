@@ -34,8 +34,8 @@ defmodule CozyCheckout.Bookings.CommunicationSummary do
         select: %{
           booking_id: d.booking_id,
           accepted: filter(count(e.id), e.state == "accepted") > 0 or count(m.document_id) > 0,
-          pending: filter(count(e.id), e.state in ["queued", "retrying"]) > 0,
-          failed: filter(count(e.id), e.state == "failed") > 0
+          pending: filter(count(e.id), e.state in ["queued", "sending", "retrying"]) > 0,
+          failed: filter(count(e.id), e.state in ["failed", "unknown"]) > 0
         }
       )
       |> Repo.all()
@@ -52,7 +52,7 @@ defmodule CozyCheckout.Bookings.CommunicationSummary do
           booking_id: e.booking_id,
           accepted: filter(count(e.id), e.state == "accepted") > 0,
           pending: filter(count(e.id), e.state in ["queued", "sending", "retrying"]) > 0,
-          failed: filter(count(e.id), e.state == "failed") > 0
+          failed: filter(count(e.id), e.state in ["failed", "unknown"]) > 0
         }
       )
       |> Repo.all()

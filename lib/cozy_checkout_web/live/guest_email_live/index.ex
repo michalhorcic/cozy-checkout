@@ -433,7 +433,7 @@ defmodule CozyCheckoutWeb.GuestEmailLive.Index do
   defp job_state_label("scheduled"), do: "Naplánováno k opakování"
   defp job_state_label("executing"), do: "Odesílá se"
   defp job_state_label("retryable"), do: "Opakuje se"
-  defp job_state_label("completed"), do: "Přijato Resendem"
+  defp job_state_label("completed"), do: "Přijato poštovním serverem"
   defp job_state_label("discarded"), do: "Selhalo"
   defp job_state_label("cancelled"), do: "Zrušeno"
   defp job_state_label(_state), do: "Ve frontě"
@@ -512,8 +512,8 @@ defmodule CozyCheckoutWeb.GuestEmailLive.Index do
             class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900"
           >
             <strong>Odesílání není nakonfigurováno.</strong>
-            <span> Na produkčním serveru nastavte secret <code>RESEND_API_KEY</code>
-            a ověřte doménu v Resendu.</span>
+            <span> Na produkčním serveru ověřte nastavení SMTP účtu a zapněte
+              <code>MAILBOX_SMTP_ENABLED</code>.</span>
           </div>
 
           <div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.85fr)]">

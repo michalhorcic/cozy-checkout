@@ -23,7 +23,7 @@ Ruční export z detailu zůstává dostupný.
    původní číslování a jejich nastavení se nemění.
 4. V **Ceník ubytování** založte sezony. Kalendář žlutě označuje dny bez ceny.
    Začátek a konec platí včetně; překryvy blokuje i databázové omezení.
-5. Ověřte `RESEND_API_KEY` a `EMAIL_FROM_ADDRESS` (ověřený odesílatel v Resend).
+5. Ověřte existující `MAILBOX_SMTP_*` a `MAILBOX_SMTP_ENABLED=true`; kopie do Odeslané pošty používají `MAILBOX_IMAP_*`, `MAILBOX_SENT_FOLDER` a `MAILBOX_SENT_COPY_MODE=imap` (viz [konfigurace pošty](../integrations/MAILBOX_SYNC.md)).
    Pro práci s doklady není ABRA ani přístup do účetnictví potřeba.
 
 Volitelná proměnná `CHROME_EXECUTABLE` určuje cestu k prohlížeči (CI ji nastavuje
@@ -331,12 +331,34 @@ neuloží jako IBAN. U starších dokladů s nesprávným uloženým údajem se 
 neplatný QR kód. Oprava profilu nemění již vystavený doklad; u nesprávné zálohové
 výzvy vystavte novou výzvu s opravenými údaji.
 
+Předmět e-mailu se v editoru předvyplňuje názvem druhu dokladu a termínem pobytu
+z uloženého snapshotu dokladu, bez čísla dokladu. Tělo obsahuje podpis penzionu;
+obsah lze před odesláním upravit. Zpráva obsahuje textovou i HTML verzi,
+ve které jsou první dva řádky podpisu tučné a web je klikací. Uživatelský text
+se při převodu do HTML bezpečně escapuje.
+
 Fronta Oban `billing` má souběžnost 2. Generování PDF i e-mail se opakují až
 pětkrát. Při chybě prvotního generování lze PDF znovu připravit stažením. E-mail
-vyžaduje zaznamenaný souhlas s elektronickou podobou. Každé vědomé nové odeslání
-má vlastní záznam; opakování stejného úkolu používá stejný idempotency key Resend.
-Resend omezuje dobu platnosti svého idempotency key; po nejasné síťové chybě a
-pozdním ručním obnovení úkolu zkontrolujte historii poskytovatele.
+vyžaduje zaznamenaný souhlas s elektronickou podobou. Produkční odesílání používá
+společný SMTP outbox se stabilní identitou každého požadavku. SMTP pokus se trvale
+označí před připojením; opakovaná úloha jej znovu neodešle. Při nejasném výsledku
+se automatické odesílání zastaví. Stav ověřte v komunikaci rezervace, kde lze
+potvrdit přijetí nebo neodeslání a následně výslovně opakovat pokus. Vědomé nové
+odeslání z fakturace vytváří nový požadavek; před ním ověřte nejasné předchozí pokusy.
+
+Přijatá zpráva včetně nezměněného PDF dostane samostatnou úlohu pro uložení
+kopie do Odeslané pošty přes IMAP. Chyba ukládání kopie nikdy znovu nevolá SMTP.
+PDF MIME zdroj používá existující privátní úložiště příloh; v Coolify zachovejte
+trvalý svazek pro `MAILBOX_ATTACHMENTS_SPOOL_DIR`. Historie faktury se aktualizuje
+i po ručním vyřešení nejasného výsledku nebo nalezení shodné serverové kopie.
+Resend zůstává dostupnou závislostí pro případný budoucí návrat; produkce ho
+nepoužívá ani při výpadku SMTP. Již přijaté požadavky se nepřevádějí a neodesílají znovu.
+
+Při nasazení nejprve nechte doběhnout nebo pozastavte staré emailové workery,
+pak spusťte migraci a novou verzi. Migrace označí staré stavy `sending`/`retrying`
+jako nejasné, aby se dřívější pokus přes Resend automaticky neopakoval přes SMTP.
+Tyto staré požadavky ověřte v historii poskytovatele/schránce a případně odešlete
+novou zprávu. Nové SMTP požadavky se řeší přímo ve společné komunikaci.
 
 Pokud doklad odešlete mimo aplikaci (například samostatným e-mailem škole),
 zvolte u konkrétního dokladu **Zaznamenat ruční odeslání**. Vyplňte datum

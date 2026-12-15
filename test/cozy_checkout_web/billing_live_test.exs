@@ -857,6 +857,19 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     assert has_element?(view, "#billing-email-modal")
     assert has_element?(view, "#billing-email-modal-description", document.number)
 
+    defaults = Billing.Email.defaults(document)
+
+    assert has_element?(
+             view,
+             "#billing-booking-email input[name='email[subject]'][value='#{defaults["subject"]}']"
+           )
+
+    assert has_element?(
+             view,
+             "#billing-booking-email textarea[name='email[body]']",
+             "Michal a Lucka"
+           )
+
     assert has_element?(
              view,
              "#billing-booking-email input[name='email[recipient]'][value='school@example.com']"

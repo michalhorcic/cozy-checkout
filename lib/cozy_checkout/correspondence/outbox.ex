@@ -330,6 +330,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
               |> Repo.update!()
 
             %{outbox_id: id, attempt: outgoing.attempt} |> ReplySendWorker.new() |> Oban.insert!()
+            CozyCheckout.Mail.DeliveryStatus.sync!(outgoing)
             {:ok, outgoing}
           else
             false -> {:error, :identity_changed}
@@ -366,7 +367,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
             )
             |> Repo.update!()
 
-          {:ok, materialize!(outgoing)}
+          {:ok, outgoing |> materialize!() |> CozyCheckout.Mail.DeliveryStatus.sync!()}
 
         true ->
           outgoing
@@ -375,7 +376,9 @@ defmodule CozyCheckout.Correspondence.Outbox do
             result_source: "manual_admin_pin",
             error_category: "confirmed_not_sent"
           )
-          |> Repo.update()
+          |> Repo.update!()
+          |> CozyCheckout.Mail.DeliveryStatus.sync!()
+          |> then(&{:ok, &1})
       end
     end)
     |> SentCopies.schedule_after_accept()
@@ -431,6 +434,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
                 )
                 |> Repo.update!()
 
+              CozyCheckout.Mail.DeliveryStatus.sync!(outgoing)
               {:ok, {outgoing, config}}
             else
               fail_config(outgoing, "identity_changed")
@@ -456,6 +460,7 @@ defmodule CozyCheckout.Correspondence.Outbox do
       finished_at: DateTime.utc_now()
     )
     |> Repo.update!()
+    |> CozyCheckout.Mail.DeliveryStatus.sync!()
 
     {:ok, :skip}
   end
@@ -484,7 +489,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
           )
           |> Repo.update!()
 
-        {:ok, if(state == "accepted", do: materialize!(outgoing), else: outgoing)}
+        outgoing = if(state == "accepted", do: materialize!(outgoing), else: outgoing)
+        {:ok, CozyCheckout.Mail.DeliveryStatus.sync!(outgoing)}
       else
         {:ok, outgoing}
       end
@@ -551,7 +557,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
             ],
         else: changes
 
-    outgoing |> Ecto.Changeset.change(changes) |> Repo.update!(log: false)
+    updated = outgoing |> Ecto.Changeset.change(changes) |> Repo.update!(log: false)
+    if source == :imap, do: CozyCheckout.Mail.DeliveryStatus.sync!(updated)
 
     if outgoing.booking_id do
       # This belongs to the explicit reply action, never a matching heuristic.
@@ -580,6 +587,8 @@ defmodule CozyCheckout.Correspondence.Outbox do
           updated_at: DateTime.utc_now()
         ]
       )
+
+      CozyCheckout.Mail.DeliveryStatus.reconcile!()
 
       queued =
         Repo.all(

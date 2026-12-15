@@ -27,8 +27,11 @@ export const ReservationDisclosure = {
       this.el.removeEventListener("keydown", this.dismiss)
     }
   },
-  beforeUpdate() {
+  beforeUpdate(toEl) {
     this.wasOpen = this.el.open
+    // Keep details open during the patch too: a transient collapse can clamp
+    // the page scroll before updated() restores the user's choice.
+    toEl.open = this.wasOpen || toEl.dataset.forceOpen === "true"
   },
   updated() {
     this.el.open = this.wasOpen || this.el.dataset.forceOpen === "true"

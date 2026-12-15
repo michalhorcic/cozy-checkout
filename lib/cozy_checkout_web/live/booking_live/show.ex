@@ -455,6 +455,7 @@ defmodule CozyCheckoutWeb.BookingLive.Show do
   defp email_delivery_state_label("retrying"), do: "Retrying"
   defp email_delivery_state_label("accepted"), do: "Accepted by provider"
   defp email_delivery_state_label("failed"), do: "Failed"
+  defp email_delivery_state_label("unknown"), do: "Nejasný výsledek SMTP – ověřte komunikaci"
   defp email_delivery_state_label(_state), do: "Unknown"
 
   defp email_delivery_badge_class("accepted"), do: "bg-success-light text-success-dark"

@@ -9,6 +9,8 @@ defmodule CozyCheckout.Correspondence.Outgoing do
     field :deleted_source_message_id, :binary_id
     field :deleted_sent_message_id, :binary_id
     belongs_to :booking, CozyCheckout.Bookings.Booking
+    belongs_to :billing_delivery, CozyCheckout.Billing.Delivery
+    belongs_to :guest_delivery, CozyCheckout.GuestEmails.Delivery
     field :local_time, :naive_datetime, virtual: true
     field :account, :string
     field :from_address, :string

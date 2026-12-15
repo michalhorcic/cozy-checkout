@@ -61,7 +61,8 @@ defmodule CozyCheckout.BillingPdfEmailTest do
       [attachment] = email.attachments
 
       attachment.data == stored.pdf and attachment.filename == "#{final.number}.pdf" and
-        email.subject == "Česká faktura"
+        email.subject == "Česká faktura" and email.text_body == attrs["body"] and
+        email.html_body == Billing.Email.html_body(attrs["body"])
     end)
 
     assert Repo.get!(Delivery, delivery.id).state == "accepted"
