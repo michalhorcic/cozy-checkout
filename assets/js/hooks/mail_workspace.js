@@ -7,7 +7,9 @@ export const MailWorkspace = {
     const page = this.el.closest(".mail-page")
     if (page) {
       this.fitViewport = () => {
-        const top = this.el.getBoundingClientRect().top
+        // Use the document position: scrolling down to sync details must not
+        // make the workspace taller on the next three-second mail refresh.
+        const top = this.el.getBoundingClientRect().top + window.scrollY
         this.el.style.setProperty("--mail-available-height", `${Math.max(256, (window.visualViewport?.height || window.innerHeight) - top - 16)}px`)
       }
       this.viewportObserver = new ResizeObserver(this.fitViewport)
