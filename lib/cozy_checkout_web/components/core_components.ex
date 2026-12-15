@@ -485,7 +485,7 @@ defmodule CozyCheckoutWeb.CoreComponents do
       class="relative z-50 hidden"
     >
       <div
-        id="#{@id}-bg"
+        id={"#{@id}-bg"}
         class="fixed inset-0 bg-primary-900/50 transition-opacity"
         aria-hidden="true"
       />
