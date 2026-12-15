@@ -419,7 +419,9 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
           session.snapshot["capacities"]
         ),
       now: now,
-      owned: session.controller == socket.assigns.device
+      owned: session.controller == socket.assigns.device,
+      steps_complete:
+        Enum.all?(session.snapshot["steps"], &(status(session, &1) in ~w(done skipped)))
     )
   end
 
@@ -850,7 +852,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
             <button class="btn min-h-12" phx-click="recommended">Zpět k práci</button>
           </p>
 
-          <p :if={!@card and !@session.finished_at}>
+          <p :if={!@card and !@session.finished_at and !@steps_complete}>
             Žádná dostupná práce. Otevřete celý postup a zkontrolujte návaznosti.
           </p>
           <div :if={map_size(@session.state["timers"]) > 0} id="cooking-timers" class="space-y-3">
@@ -903,6 +905,58 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               @suggestions
             )["recipe"]} · {hd(@suggestions)["title"]}</button>
           </p>
+          <section
+            :if={@steps_complete || @session.finished_at}
+            id="cooking-completion"
+            class="cooking-completion"
+            aria-labelledby="cooking-completion-title"
+          >
+            <span class="cooking-completion-icon" aria-hidden="true"><.icon
+              name="hero-check"
+              class="h-7 w-7"
+            /></span>
+            <p class="recipe-eyebrow">
+              {@session.snapshot["adults"] + @session.snapshot["children"]} porcí · {length(
+                @session.snapshot["steps"]
+              )} uzavřených kroků
+            </p>
+            <h2 id="cooking-completion-title" class="text-2xl font-bold">
+              {if @session.finished_at, do: "Vaření dokončeno", else: "Máte dovařeno"}
+            </h2>
+            <p class="recipe-muted">
+              {if @session.finished_at,
+                do: "Průběh je uložený. Můžete se k němu kdykoliv vrátit.",
+                else: "Všechny kroky jsou uzavřené. Zbývá potvrdit dokončení této dávky."}
+            </p>
+            <p :for={c <- @session.snapshot["components"]}>{c["cooking_notes"]["storage"]}</p>
+            <p :if={@session.state["experience"] not in [nil, ""]}>
+              Historická zkušenost: {@session.state["experience"]}
+            </p>
+
+            <div class="cooking-completion-actions">
+              <button
+                :if={!@session.finished_at}
+                disabled={!@owned}
+                class="btn btn-primary"
+                phx-click="finish"
+              >Dokončit vaření</button>
+              <.link
+                :if={@session.finished_at}
+                id="cooking-completion-back"
+                navigate={@session.snapshot["back"] || "/admin/recipes"}
+                class="btn btn-primary"
+              >{if @session.snapshot["menu_item_id"], do: "Zpět na podání", else: "Zpět na recept"}</.link>
+              <button type="button" class="recipe-quiet-action" phx-click="overview">{if @overview,
+                do: "Skrýt dokončené kroky",
+                else: "Prohlédnout průběh"}</button>
+              <button
+                :if={(@session.state["step_notes"] || []) != []}
+                type="button"
+                class="recipe-quiet-action"
+                phx-click={JS.push_focus() |> JS.exec("data-show", to: "#cooking-information")}
+              >Poznámky a změny pro příště</button>
+            </div>
+          </section>
           <div class="space-y-3">
             <article
               :for={
@@ -1139,22 +1193,6 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               </div>
             </article>
           </div>
-          <div
-            :if={Enum.all?(@session.snapshot["steps"], &(status(@session, &1) in ~w(done skipped)))}
-            class="space-y-3"
-          >
-            <p :for={c <- @session.snapshot["components"]}>{c["cooking_notes"]["storage"]}</p>
-            <p :if={@session.state["experience"] not in [nil, ""]}>
-              Historická zkušenost: {@session.state["experience"]}
-            </p>
-            <button
-              :if={!@session.finished_at}
-              disabled={!@owned}
-              class="btn btn-primary"
-              phx-click="finish"
-            >Dokončit vaření</button>
-          </div>
-
           <section class="hidden print:block space-y-3" id="cooking-print-plan">
             <article :for={step <- @session.snapshot["steps"]} class="break-inside-avoid">
               <h2 class="font-bold">

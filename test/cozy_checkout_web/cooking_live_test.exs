@@ -123,4 +123,36 @@ defmodule CozyCheckoutWeb.CookingLiveTest do
     assert Cooking.get!(session.id).controller == "other"
     assert has_element?(other, "#cooking-print-plan")
   end
+
+  test "completion stays visible after finishing and reloading the session", %{
+    conn: conn,
+    recipe: r,
+    method: m
+  } do
+    conn = put_connect_params(conn, %{"cooking_device" => "completion-device"})
+    {:ok, view, _} = live(conn, "/admin/recipes/#{r.id}/cook")
+
+    view
+    |> form("#start-cooking",
+      cooking: %{adults: "10", children: "2", percent: "70", methods: %{r.id => m.id}}
+    )
+    |> render_submit()
+
+    {path, _} = assert_redirect(view)
+    {:ok, cook, _} = live(conn, path)
+    refute has_element?(cook, "#cooking-completion")
+    cook |> element("button[phx-value-action=started]") |> render_click()
+    cook |> element("button[phx-value-action=done]") |> render_click()
+    assert has_element?(cook, "#cooking-completion-title", "Máte dovařeno")
+    refute render(cook) =~ "Žádná dostupná práce"
+    cook |> element("#cooking-completion button[phx-click=finish]") |> render_click()
+    assert has_element?(cook, "#cooking-completion-title", "Vaření dokončeno")
+    refute has_element?(cook, "button[phx-click=finish]")
+    assert has_element?(cook, "#cooking-completion-back[href='/admin/recipes/#{r.id}']")
+    {:ok, restored, _} = live(conn, path)
+    assert has_element?(restored, "#cooking-completion-title", "Vaření dokončeno")
+    restored |> element("#cooking-completion button[phx-click=overview]") |> render_click()
+    assert has_element?(restored, "article[id^=cooking-step-]", "Promíchat")
+    assert has_element?(restored, "#cooking-completion-title", "Vaření dokončeno")
+  end
 end
