@@ -17,6 +17,9 @@ defmodule CozyCheckout.GuestEmails do
     mailer_config = Application.get_env(:cozy_checkout, CozyCheckout.Mailer, [])
 
     case Keyword.get(mailer_config, :adapter) do
+      CozyCheckout.Mail.SMTPAdapter ->
+        match?({:ok, _}, CozyCheckout.Correspondence.ReplyConfig.get())
+
       Swoosh.Adapters.Resend ->
         case Keyword.get(mailer_config, :api_key) do
           key when is_binary(key) -> String.trim(key) != ""
@@ -235,6 +238,15 @@ defmodule CozyCheckout.GuestEmails do
     })
   end
 
+  def mark_unknown(nil), do: :ok
+
+  def mark_unknown(delivery_id) do
+    update_delivery!(delivery_id, %{
+      state: "unknown",
+      last_error: "Nejasný výsledek SMTP; ověřte historii komunikace"
+    })
+  end
+
   def mark_failed(nil, _reason), do: :ok
 
   def mark_failed(delivery_id, reason) do
@@ -258,6 +270,7 @@ defmodule CozyCheckout.GuestEmails do
     do: "Poskytovatel odmítl email (HTTP #{status})"
 
   defp delivery_error(:resend_api_key_not_configured), do: "Resend není nakonfigurován"
+  defp delivery_error(:smtp_not_configured), do: "SMTP není nakonfigurováno"
   defp delivery_error(_reason), do: "Dočasná chyba při odesílání"
 
   defp validate_subject(subject) do

@@ -122,10 +122,15 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
     end
   end
 
-  defp encode(headers, body, html_body, files, id) do
+  @doc false
+  def encode(headers, body, html_body, files, id) do
     html =
-      "<!doctype html><html><body style='font-family: sans-serif; line-height: 1.5'>" <>
-        html_body <> "</body></html>"
+      if Regex.match?(~r/\A\s*(?:<!doctype\s+html|<html\b)/i, html_body) do
+        html_body
+      else
+        "<!doctype html><html><body style='font-family: sans-serif; line-height: 1.5'>" <>
+          html_body <> "</body></html>"
+      end
 
     parts = [
       {"text", "plain",
@@ -148,9 +153,14 @@ defmodule CozyCheckout.Correspondence.ReplyContent do
           Enum.map(files, fn file ->
             name = CozyCheckout.Correspondence.AttachmentMIME.filename(file.filename)
 
-            {"application", "octet-stream",
+            [type, subtype] =
+              String.split(Map.get(file, :content_type, "application/octet-stream"), "/",
+                parts: 2
+              )
+
+            {type, subtype,
              [
-               {"Content-Type", "application/octet-stream"},
+               {"Content-Type", "#{type}/#{subtype}"},
                {"Content-Transfer-Encoding", "base64"},
                {"Content-Disposition",
                 "attachment; filename*=UTF-8''" <> URI.encode(name, &URI.char_unreserved?/1)}

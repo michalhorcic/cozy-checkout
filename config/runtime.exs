@@ -29,9 +29,7 @@ config :cozy_checkout,
        System.get_env("EMAIL_FROM_ADDRESS", "jindrichuvdum@jindrichuvdum.cz")
 
 if config_env() == :prod do
-  config :cozy_checkout, CozyCheckout.Mailer,
-    adapter: Swoosh.Adapters.Resend,
-    api_key: System.get_env("RESEND_API_KEY")
+  config :cozy_checkout, CozyCheckout.Mailer, adapter: CozyCheckout.Mail.SMTPAdapter
 
   database_url =
     System.get_env("DATABASE_URL") ||
@@ -274,7 +272,7 @@ config :cozy_checkout, :correspondence_matching,
   days_before: matching_days.("MAILBOX_MATCH_DAYS_BEFORE", "180"),
   days_after: matching_days.("MAILBOX_MATCH_DAYS_AFTER", "30")
 
-# SMTP replies are separate from read-only import and the existing Resend mailer.
+# Shared SMTP identity for replies, billing documents and guest emails.
 config :cozy_checkout, :mailbox_smtp,
   enabled: System.get_env("MAILBOX_SMTP_ENABLED", "false") == "true",
   host: System.get_env("MAILBOX_SMTP_HOST"),
@@ -291,6 +289,13 @@ config :cozy_checkout, :mailbox_smtp,
 
 # Client-side filing is independent of SMTP delivery. "server" disables APPEND.
 config :cozy_checkout, :mailbox_sent_copy, mode: System.get_env("MAILBOX_SENT_COPY_MODE", "imap")
+
+if config_env() == :prod do
+  config :cozy_checkout,
+         :email_from_address,
+         System.get_env("MAILBOX_SMTP_FROM") || System.get_env("MAILBOX_IMAP_USERNAME") ||
+           System.get_env("EMAIL_FROM_ADDRESS", "jindrichuvdum@jindrichuvdum.cz")
+end
 
 # Reply suggestions are opt-in and never send mail or modify bookings.
 config :cozy_checkout, :mailbox_reply_ai,

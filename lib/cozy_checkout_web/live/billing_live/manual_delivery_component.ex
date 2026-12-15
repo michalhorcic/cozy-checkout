@@ -193,6 +193,12 @@ defmodule CozyCheckoutWeb.BillingLive.ManualDeliveryComponent do
         <p class="text-xs text-primary-400">
           Zaznamenáno {Calendar.strftime(event.row.inserted_at, "%d.%m. %Y %H:%M UTC")}.
         </p>
+        <p :if={event.type == :email && event.row.state == "unknown"} class="text-amber-700">
+          Výsledek SMTP je nejasný. Před novým odesláním ověřte zprávu v <.link
+            navigate="/admin/correspondence"
+            class="link"
+          >komunikaci</.link>.
+        </p>
         <p
           :if={event.type == :email && event.row.state in ["failed", "retrying"]}
           class="text-red-700"
@@ -215,5 +221,7 @@ defmodule CozyCheckoutWeb.BillingLive.ManualDeliveryComponent do
   defp delivery_label("accepted"), do: "Odesláno"
   defp delivery_label("queued"), do: "Ve frontě"
   defp delivery_label("retrying"), do: "Čeká na opakování"
+  defp delivery_label("sending"), do: "Odesílání"
+  defp delivery_label("unknown"), do: "Nejasný výsledek"
   defp delivery_label(_), do: "Neodesláno"
 end

@@ -6,7 +6,7 @@ defmodule CozyCheckout.GuestEmails.Delivery do
 
   @primary_key {:id, :binary_id, autogenerate: true}
   @foreign_key_type :binary_id
-  @states ~w(queued sending retrying accepted failed)
+  @states ~w(queued sending retrying accepted failed unknown)
 
   schema "guest_email_deliveries" do
     belongs_to :booking, Booking
