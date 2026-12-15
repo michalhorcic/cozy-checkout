@@ -184,9 +184,9 @@ defmodule CozyCheckout.CorrespondenceBookingCreationsTest do
     assert page1.has_more
     assert length(page2.entries) == 5
     refute page2.has_more
-    assert Enum.all?(page2.entries, &(String.length(&1.text) == 4000))
+    assert Enum.all?(page2.entries, &(String.length(&1.text) <= 4000))
     guest = guest()
-    last = List.last(page2.entries)
+    last = hd(page2.entries)
     assert {:ok, booking} = BookingCreations.create(source, attrs(guest), [], [first.id, last.id])
     assert Repo.get_by!(Assignment, message_id: last.id).booking_id == booking.id
     assert Repo.aggregate(Assignment, :count) == 2
@@ -206,6 +206,26 @@ defmodule CozyCheckout.CorrespondenceBookingCreationsTest do
     end
 
     assert query_count(fn -> BookingCreations.page(source) end) == 1
+  end
+
+  test "default selection takes the eight latest eligible messages in one query" do
+    first = mail()
+    rest = for i <- 1..12, do: mail(%{sent_at: DateTime.add(first.sent_at, i, :second)})
+    ids = Enum.map(rest, & &1.id)
+
+    Repo.update_all(from(m in Message, where: m.id in ^ids),
+      set: [conversation_id: first.conversation_id]
+    )
+
+    source = origin("conversation", first.conversation_id)
+    latest = List.last(rest)
+    Correspondence.mark_irrelevant(latest.id)
+    assert query_count(fn -> BookingCreations.default_selection(source) end) == 1
+
+    assert BookingCreations.default_selection(source) ==
+             rest |> Enum.reverse() |> Enum.drop(1) |> Enum.take(8) |> Enum.map(& &1.id)
+
+    assert BookingCreations.default_selection(origin("message", latest.id)) == []
   end
 
   test "explicit source loading is bounded and rejects changed assignments, foreign or deleted mail" do

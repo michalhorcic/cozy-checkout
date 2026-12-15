@@ -83,67 +83,109 @@ defmodule CozyCheckout.Correspondence.BookingSuggestionsTest do
     suggestion
   end
 
-  defp adopt(
-         context,
-         suggestion,
-         fields \\ ["unclassified_guests"],
-         edits \\ %{"unclassified_guests" => "21"}
-       ) do
-    BookingSuggestions.adopt(
+  defp fill(context, suggestion, guest_id \\ nil) do
+    BookingSuggestions.fill(
       suggestion,
       context.origin,
       [context.message.id],
       context.form,
-      fields,
-      edits
+      guest_id
     )
   end
 
-  test "adoption returns only explicitly selected editable values and writes no business records",
+  test "fills all certain values and creates the guest immediately; repeats reuse that guest",
        context do
     suggestion = suggestion(context)
-    assert BookingSuggestions.current_sources?(suggestion)
-    assert {:ok, %{"unclassified_guests" => "21"}} = adopt(context, suggestion)
-    assert {:error, _} = adopt(context, suggestion, [])
-    assert {:error, _} = adopt(context, suggestion, ["status"], %{"status" => "active"})
-
-    assert {:error, _} =
-             adopt(context, suggestion, ["unclassified_guests"], %{"unclassified_guests" => "-1"})
-
+    assert {:ok, result} = fill(context, suggestion)
+    assert result.values == %{"unclassified_guests" => "20"}
+    assert result.guest_created
+    assert Repo.get!(CozyCheckout.Guests.Guest, result.guest.id).email == "school@example.org"
+    assert {:ok, again} = fill(context, suggestion)
+    assert again.guest.id == result.guest.id
+    refute again.guest_created
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 1
     assert Repo.aggregate(CozyCheckout.Bookings.Booking, :count) == 0
-    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 0
     assert Repo.aggregate(CozyCheckout.Correspondence.Assignment, :count) == 0
   end
 
-  test "uncertain values require manual resolution", context do
-    assert {:error, _} = adopt(context, suggestion(context, true))
+  test "uncertain values stay out of the form and are flagged for completion", context do
+    assert {:ok, result} = fill(context, suggestion(context, true))
+    assert result.values == %{}
+    assert result.attention == ["unclassified_guests"]
   end
 
-  test "form, origin and selected-source changes reject stale proposals", context do
+  test "exact and manually linked email reuse an existing guest without changing it", context do
+    guest =
+      Repo.insert!(%CozyCheckout.Guests.Guest{
+        name: "Existing",
+        email: "PRIMARY@school.org",
+        phone: "123"
+      })
+
+    Correspondence.Contacts.link("school@example.org", guest.id)
+    assert {:ok, result} = fill(context, suggestion(context))
+    assert result.guest.id == guest.id
+    refute result.guest_created
+    assert Repo.get!(CozyCheckout.Guests.Guest, guest.id) == guest
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 1
+  end
+
+  test "manual guest selection is preserved and domain alone does not match", context do
+    guest = Repo.insert!(%CozyCheckout.Guests.Guest{name: "Manual", email: "other@example.org"})
+    suggestion = suggestion(context)
+    assert {:ok, result} = fill(context, suggestion, guest.id)
+    assert result.guest.id == guest.id
+    assert {:ok, automatic} = fill(context, suggestion)
+    assert automatic.guest.id != guest.id
+    assert automatic.guest_created
+  end
+
+  test "ambiguous or uncertain contact requires manual selection without creating a guest",
+       context do
+    primary =
+      Repo.insert!(%CozyCheckout.Guests.Guest{name: "Primary", email: "school@example.org"})
+
+    other = Repo.insert!(%CozyCheckout.Guests.Guest{name: "Other", email: "other@example.org"})
+    Correspondence.Contacts.link("school@example.org", other.id)
+    suggestion = suggestion(context)
+    assert {:ok, result} = fill(context, suggestion)
+    assert result.guest == nil
+    assert result.values["unclassified_guests"] == "20"
+    assert result.warnings != []
+    assert Repo.get!(CozyCheckout.Guests.Guest, primary.id) == primary
+
+    uncertain_email = %{
+      "field" => "email",
+      "value" => "school@example.org",
+      "source_id" => context.message.id,
+      "quote" => "school@example.org",
+      "uncertain" => true
+    }
+
+    assert {:ok, uncertain} = fill(context, %{suggestion | fields: [uncertain_email]})
+    assert uncertain.guest == nil
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 2
+  end
+
+  test "form, origin and selected-source changes reject stale results before guest creation",
+       context do
     suggestion = suggestion(context)
 
     assert {:error, _} =
-             adopt(%{context | form: %{"notes" => "Changed during generation"}}, suggestion)
+             fill(%{context | form: %{"notes" => "Changed during generation"}}, suggestion)
 
     assert {:error, _} =
-             adopt(%{context | origin: Map.put(context.origin, :scope, nil)}, suggestion)
+             fill(%{context | origin: Map.put(context.origin, :scope, nil)}, suggestion)
 
-    assert {:error, _} =
-             BookingSuggestions.adopt(
-               suggestion,
-               context.origin,
-               [],
-               context.form,
-               ["unclassified_guests"],
-               %{"unclassified_guests" => "20"}
-             )
+    assert {:error, _} = BookingSuggestions.fill(suggestion, context.origin, [], context.form)
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 0
   end
 
-  test "changed, newly assigned, irrelevant and deleted sources cannot be adopted", context do
+  test "changed, newly assigned, irrelevant and deleted sources block filling and guest creation",
+       context do
     suggestion = suggestion(context)
     Repo.update!(Ecto.Changeset.change(context.message, text_body: "Changed"))
-    refute BookingSuggestions.current_sources?(suggestion)
-    assert {:error, _} = adopt(context, suggestion)
+    assert {:error, _} = fill(context, suggestion)
 
     Repo.update!(
       Ecto.Changeset.change(Repo.get!(Message, context.message.id),
@@ -161,13 +203,25 @@ defmodule CozyCheckout.Correspondence.BookingSuggestionsTest do
       })
 
     Correspondence.assign_message(context.message.id, booking.id)
-    assert {:error, _} = adopt(context, suggestion)
+    assert {:error, _} = fill(context, suggestion)
     Correspondence.assign_message(context.message.id, nil)
     Correspondence.mark_irrelevant(context.message.id)
-    assert {:error, _} = adopt(context, suggestion)
+    assert {:error, _} = fill(context, suggestion)
     Repo.delete!(Repo.get!(Message, context.message.id))
-    refute BookingSuggestions.current_sources?(suggestion)
-    assert {:error, _} = adopt(context, suggestion)
+    assert {:error, _} = fill(context, suggestion)
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 1
+  end
+
+  test "concurrent results create one guest", context do
+    suggestion = suggestion(context)
+    tasks = for _ <- 1..2, do: Task.async(fn -> fill(context, suggestion) end)
+    results = Task.await_many(tasks)
+    assert Enum.all?(results, &match?({:ok, %{guest: %CozyCheckout.Guests.Guest{}}}, &1))
+
+    assert results |> Enum.map(fn {:ok, result} -> result.guest.id end) |> Enum.uniq() |> length() ==
+             1
+
+    assert Repo.aggregate(CozyCheckout.Guests.Guest, :count) == 1
   end
 
   test "invalid and excessive selection is rejected before API access", context do

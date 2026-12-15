@@ -7,7 +7,7 @@ defmodule CozyCheckoutWeb.MailBookingSourcesComponent do
     socket =
       socket
       |> assign(assigns)
-      |> assign_new(:selected, fn -> MapSet.new() end)
+      |> assign_new(:selected, fn -> MapSet.new(assigns.initial_selected) end)
       |> assign_new(:page, fn -> 1 end)
       |> assign_new(:error, fn -> nil end)
 
@@ -62,19 +62,15 @@ defmodule CozyCheckoutWeb.MailBookingSourcesComponent do
       )
 
     ~H"""
-    <section
+    <details
       id={@id}
-      class="my-4 rounded-lg border border-secondary-200 p-3"
-      aria-label="Zdrojové zprávy"
+      phx-hook="ReservationDisclosure"
+      class="my-3 rounded-lg border border-secondary-200 p-3"
     >
+      <summary class="cursor-pointer text-sm font-medium">
+        E-maily: {MapSet.size(@selected)} · Změnit výběr
+      </summary>
       <input :for={id <- @hidden_selected} type="hidden" name="mail_message_ids[]" value={id} />
-      <h2 class="font-semibold">Zdrojové zprávy</h2>
-      <p class="text-sm">
-        Vyberte zprávy, které při uložení přiřadíte nové rezervaci. Vybráno: {MapSet.size(@selected)}.
-      </p>
-      <p class="text-sm text-warning-dark">
-        Přiřazené nebo irelevantní zprávy nejprve ručně vyřešte v poště. Nic se nepřesune automaticky.
-      </p>
       <p :if={@error} role="alert" class="text-error">{@error}</p>
       <article
         :for={row <- @sources.entries}
@@ -138,7 +134,7 @@ defmodule CozyCheckoutWeb.MailBookingSourcesComponent do
           disabled={not @sources.has_more}
         >Další</button>
       </div>
-    </section>
+    </details>
     """
   end
 end
