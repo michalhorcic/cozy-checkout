@@ -40,6 +40,11 @@ defmodule CozyCheckoutWeb.MailBookingSourcesComponent do
     if MapSet.size(selected) > 200 do
       {:noreply, assign(socket, error: "Vyberte nejvýše 200 zpráv.")}
     else
+      send_update(CozyCheckoutWeb.BookingLive.FormComponent,
+        id: socket.assigns.form_component_id,
+        mail_selection: MapSet.to_list(selected)
+      )
+
       {:noreply, assign(socket, selected: selected, error: nil)}
     end
   end

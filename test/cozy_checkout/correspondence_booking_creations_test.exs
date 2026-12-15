@@ -208,6 +208,30 @@ defmodule CozyCheckout.CorrespondenceBookingCreationsTest do
     assert query_count(fn -> BookingCreations.page(source) end) == 1
   end
 
+  test "explicit source loading is bounded and rejects changed assignments, foreign or deleted mail" do
+    first = mail(%{text_body: String.duplicate("á", 5000)})
+    second = mail()
+    foreign = mail()
+
+    Repo.update_all(from(m in Message, where: m.id == ^second.id),
+      set: [conversation_id: first.conversation_id]
+    )
+
+    source = origin("conversation", first.conversation_id)
+    ids = [first.id, second.id]
+    assert query_count(fn -> BookingCreations.selected_sources(source, ids) end) == 1
+    assert {:ok, rows} = BookingCreations.selected_sources(source, ids)
+    assert Enum.find(rows, &(&1.id == first.id)).text == String.duplicate("á", 4000)
+    assert {:error, :source_conflict} = BookingCreations.selected_sources(source, [foreign.id])
+    assert {:error, :invalid_selection} = BookingCreations.selected_sources(source, [])
+    assert {:error, :invalid_selection} = BookingCreations.selected_sources(source, ["invalid"])
+
+    Correspondence.mark_irrelevant(first.id)
+    assert {:error, :source_conflict} = BookingCreations.selected_sources(source, ids)
+    Repo.delete!(second)
+    assert {:error, :source_conflict} = BookingCreations.selected_sources(source, [second.id])
+  end
+
   test "overlapping whole-property reservation rolls back prepared guest and assignment" do
     existing_guest = guest()
 

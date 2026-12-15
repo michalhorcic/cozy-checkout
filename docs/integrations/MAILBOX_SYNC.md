@@ -813,8 +813,8 @@ součástí vývojových testů.
 ## Založení rezervace z pošty (ruční etapa 6a)
 
 **Vytvořit rezervaci** u zprávy nebo otevřeného vlákna otevře původní rezervační
-formulář s podklady. AI odpovědi z etapy 5 se tím nemění a nová AI extrakce se
-nezapíná. Termíny, počty hostů, stravování a poznámky doplňte a ověřte ručně.
+formulář s podklady. Termíny, počty hostů, stravování a poznámky doplňte a ověřte
+ručně, případně využijte volitelné AI předvyplnění popsané níže.
 Jméno a e-mail z hlavičky jsou pouze editovatelný kontakt. Přesná adresa nebo již
 ručně propojený kontakt nabídnou možné existující hosty; volba je výslovná a shoda
 domény nic nepropojuje. Po výběru hosta se zobrazí nejvýše deset jeho posledních
@@ -870,6 +870,53 @@ cílená lokální sada: 54 testů prošlo, bez skutečných externích služeb.
 formatter, kompilace bez varování a build assetů prošly na připnutém toolchainu.
 Kompletní aplikační a browser sada se lokálně nespouštěla; aktuální CI ověří zadavatel.
 
+
+## AI předvyplnění rezervace z pošty (etapa 6b)
+
+Ve formuláři **Vytvořit rezervaci** vyberte 1 až 8 nepřiřazených zpráv a použijte
+**Navrhnout údaje z vybraných zpráv**. Funkce sdílí existující konfiguraci poštovní
+AI: `MAILBOX_REPLY_AI_ENABLED`, `OPENAI_API_KEY` a model `MAILBOX_REPLY_AI_MODEL`
+(výchozí `gpt-5.4-mini`). Nepřibývá žádná proměnná, migrace, závislost ani fronta.
+Zapnutím stávající poštovní AI se zpřístupní také toto předvyplnění; chování
+generování odpovědí se nemění.
+
+Do OpenAI Responses API se odešlou pouze vybrané zprávy: ID zdroje, směr, datum,
+předmět do 200 znaků, prvních 4 000 znaků prostého textu a jméno/adresa
+odesílatele a nejvýše 10 příjemců (každá kontaktní hodnota do 254 znaků).
+Přílohy, HTML, databáze hostů, ostatní zprávy a rozpracovaný formulář se neposílají.
+Požadavek používá `store: false`, strict JSON, nejvýše 4 000 výstupních tokenů,
+timeout odpovědi 45 sekund (připojení 10 sekund), bez nástrojů a automatického
+opakování. Nové vyvolání obsluhou znamená nový placený požadavek; denní rozpočet
+aplikace nevynucuje. Výřezy a omezení kontextu jsou zobrazeny před spuštěním.
+
+Návrh může obsahovat jméno, e-mail a telefon kontaktu, termín, počty hostů,
+stravování, diety a poznámku. Každý údaj má odkaz na vybranou zprávu a přesnou
+citaci, jejíž přítomnost v odeslaném podkladu ověřuje server. Kontroluje se typ,
+povolené hodnoty, jedinečnost polí a u dat výslovný rok v citaci. Citace není
+důkazem, že je údaj dohodnutý nebo správně interpretovaný: ověření dělá obsluha.
+Pokyny modelu požadují vynechání chybějících údajů, označení rozporů a nejistoty,
+žádné odhady roku, věku nebo počtů strávníků. Nepotvrzují dostupnost ani ceny.
+
+Vyberte jednotlivé hodnoty k převzetí, případně je v odděleném návrhu upravte,
+a stiskněte **Převzít vybrané hodnoty do formuláře**. Nejistá pole nejdou převzít;
+vyřešte je přímo v běžném formuláři. Návrh nesmí změnit kontakt již vybraného
+existujícího hosta. Nový kontakt se pouze připraví, lze jej upravit v dialogu;
+přesný e-mail nabídne možné existující hosty k výslovnému výběru. Doména sama
+není identita a původní ochrana proti duplicitnímu hostovi zůstává aktivní.
+
+Návrh je svázaný se snímkem formuláře, výběrem hosta/pokojů a zdrojových zpráv.
+Změna během generování nebo poslední změna odeslaná až s převzetím zabrání
+přepsání ručních hodnot. Před zobrazením výsledku a před převzetím se všechny
+zdroje i jejich přiřazení znovu načtou jedním hromadným dotazem; změněný text,
+smazaný, přesunutý či irelevantní zdroj návrh zneplatní. Nevznikají dotazy na
+jednotlivé zprávy. Neplatný výstup, odmítnutí nebo výpadek nic neuloží a ponechá
+ruční formulář funkční. Návrh je jen v paměti otevřeného editoru.
+
+Teprve **Uložit rezervaci** používá původní transakci etapy 6a pro vytvoření hosta,
+rezervace a přiřazení zpráv se stejnou kontrolou dostupnosti a idempotencí.
+AI sama nic neukládá, nepřiřazuje, neodesílá a nevystavuje doklady.
+Testy integrace používají `Req.Test`; pokrývají citace, typy, rozpory, odmítnutí,
+výpadky, změny formuláře/výběru/zdrojů a ruční dokončení rezervace.
 
 ## Odesílání bez dialogu a výslovné mazání zpráv (04.12. 2026)
 
