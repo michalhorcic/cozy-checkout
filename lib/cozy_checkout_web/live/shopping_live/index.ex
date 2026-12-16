@@ -28,6 +28,11 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     socket =
       socket
       |> assign(:page_title, "Nákup pro kuchyň")
+      |> assign(
+        :print_unchecked,
+        socket.assigns.live_action == :print && params["unchecked"] == "true"
+      )
+      |> assign(:checked_items, decode_checks(params["checked"]))
       |> assign(:search, Map.get(params, "search", socket.assigns.search))
       |> assign(:category, Map.get(params, "category", socket.assigns.category))
       |> assign(:mode, Map.get(params, "mode", socket.assigns.mode))
@@ -241,6 +246,8 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
           Recipes.normalize(row.ingredient.name),
           Recipes.normalize(socket.assigns.search)
         ) and
+          not (socket.assigns.print_unchecked and not is_nil(row.buy_quantity) and
+                 socket.assigns.checked_items[row.id] == row.fingerprint) and
           (socket.assigns.category == "" or
              row.ingredient.category.name == socket.assigns.category) and
           (socket.assigns.mode == "" or row.ingredient.purchase_mode == socket.assigns.mode)
@@ -280,6 +287,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
       _ -> {:error, :invalid_range}
     end
   end
+
+  defp decode_checks(value) when is_binary(value) do
+    case Jason.decode(value) do
+      {:ok, checks} when is_map(checks) -> checks
+      _ -> %{}
+    end
+  end
+
+  defp decode_checks(_), do: %{}
 
   defp shopping_path(action, p, filters \\ %{}) do
     params =

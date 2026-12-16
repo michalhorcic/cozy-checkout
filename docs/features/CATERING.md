@@ -217,12 +217,15 @@ dokud není znovu potvrzené. Zrušené, odstraněné a výslovně nestravované
 jsou vynechány. Po opravě podkladů použijte **Přepočítat z aktuálního menu**.
 Pokud je vybraná rezervace nově nedostupná, starý seznam se již nezobrazí.
 
-Odškrtávání se ukládá pouze v daném prohlížeči pro konkrétní období a skupinu;
-nejde o sdílené označení nákupu pro celou obsluhu. Přežije hledání i obnovení
-stránky. Změna množství, balení nebo zdrojů položky její odškrtnutí zruší.
-Bez dostupného úložiště prohlížeče funguje odškrtávání alespoň během otevření
-stránky. **Tisk celého seznamu** zahrnuje všechny položky zvoleného období a
+Zaškrtnutím označte suroviny, které už máte doma. Zaškrtnutí platí pouze během
+otevření stránky pro konkrétní období a skupinu; přežije hledání, ale zavřením
+nebo obnovením stránky se zruší. Změna množství, balení nebo zdrojů položky
+její zaškrtnutí také zruší. **Tisk jen nezaškrtnutých** vynechá označené položky
+a respektuje aktuální hledání, kategorii i způsob nákupu. Tisk zachovává
+upozornění na neúplné podklady a při prázdném výběru zobrazí vysvětlení.
+**Tisk celého seznamu** zahrnuje všechny položky zvoleného období a
 skupiny, včetně upozornění; vyhledávací filtry se do tisku nepřenášejí.
+**Tisk podle filtru** zachovává filtr a zahrnuje i zaškrtnuté položky.
 
 ### Snídaňový bufet pro první víkend
 
