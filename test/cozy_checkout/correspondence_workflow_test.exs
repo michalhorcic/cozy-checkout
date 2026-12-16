@@ -200,6 +200,31 @@ defmodule CozyCheckout.CorrespondenceWorkflowTest do
     end
   end
 
+  test "hiding completed conversations filters before pagination and new incoming reopens them" do
+    roots = for _ <- 1..22, do: mail()
+
+    for root <- roots do
+      assert {:ok, _} = Workflow.change(root.conversation_id, :all, %{work_state: "done"})
+    end
+
+    active = mail()
+    assert {page, 1} = query_count(fn -> Conversations.list(:all, 1, "", false, "all", false) end)
+    assert Enum.map(page.entries, & &1.id) == [active.conversation_id]
+    refute page.has_more
+    assert Conversations.list(:all, 1, "", false, "all", true).has_more
+    assert Conversations.list(:all, 1, "", false, "done", false).entries == []
+    assert length(Conversations.list(:all, 1, "", false, "done", true).entries) == 20
+
+    root = hd(roots)
+    reply = mail(%{in_reply_to: [root.normalized_message_id]})
+    assert reply.conversation_id == root.conversation_id
+    assert work(root).work_state == "needs_reply"
+    assert work(root).work_source == "incoming"
+    ids = Enum.map(Conversations.list(:all, 1, "", false, "all", false).entries, & &1.id)
+    assert root.conversation_id in ids
+    assert active.conversation_id in ids
+  end
+
   test "Prague wall time handles winter and summer and rejects DST gaps and folds" do
     assert {:ok, winter} = Workflow.parse_local("2027-01-15T10:00")
     assert DateTime.compare(winter, ~U[2027-01-15 09:00:00Z]) == :eq

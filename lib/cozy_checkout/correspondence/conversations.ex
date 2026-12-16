@@ -8,7 +8,14 @@ defmodule CozyCheckout.Correspondence.Conversations do
   def scope(:all), do: "all"
   def scope(id), do: id
 
-  def list(booking_id, page \\ 1, search \\ "", unread \\ false, work_filter \\ "all") do
+  def list(
+        booking_id,
+        page \\ 1,
+        search \\ "",
+        unread \\ false,
+        work_filter \\ "all",
+        show_done \\ true
+      ) do
     result =
       Repo.query!(
         """
@@ -41,7 +48,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
         ), page AS (
           SELECT s.*, c.work_state, c.remind_at, c.work_changed_at, c.work_source
           FROM summaries s JOIN correspondence_conversations c ON c.id = s.conversation_id
-          WHERE ($5 = 'all'
+          WHERE ($6 OR c.work_state != 'done') AND ($5 = 'all'
             OR ($5 IN ('needs_reply', 'waiting_guest', 'done') AND c.work_state = $5 AND (c.remind_at IS NULL OR c.remind_at <= timezone('UTC', now())))
             OR ($5 = 'snoozed' AND c.remind_at > timezone('UTC', now()))
             OR ($5 = 'due' AND c.remind_at <= timezone('UTC', now())))
@@ -85,7 +92,8 @@ defmodule CozyCheckout.Correspondence.Conversations do
           "%#{String.trim(search)}%",
           unread,
           (max(page, 1) - 1) * 20,
-          work_filter
+          work_filter,
+          show_done
         ]
       )
 

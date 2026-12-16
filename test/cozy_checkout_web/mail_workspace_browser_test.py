@@ -13,6 +13,8 @@ source = (root / 'assets/js/hooks/mail_workspace.js').read_text()
 module_url = 'data:text/javascript;base64,' + base64.b64encode(source.encode()).decode()
 disclosure_source = (root / 'assets/js/hooks/reservation_disclosure.js').read_text()
 disclosure_url = 'data:text/javascript;base64,' + base64.b64encode(disclosure_source.encode()).decode()
+menu_source = (root / 'assets/js/hooks/mail_action_menu.js').read_text()
+menu_url = 'data:text/javascript;base64,' + base64.b64encode(menu_source.encode()).decode()
 css = (root / 'assets/css/mail-workspace.css').read_text()
 
 with sync_playwright() as p:
@@ -126,6 +128,39 @@ with sync_playwright() as p:
                 page.locator('.mail-quote-toggle').click()
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
         page.evaluate('quoteHook.destroyed()')
+
+    # Changing work state dismisses the actual native popover, including after a patch.
+    for width in [1280, 390]:
+        page.set_viewport_size({'width': width, 'height': 850})
+        page.set_content('''<!doctype html>
+          <div class="mail-work-controls">
+            <button popovertarget="work-menu" aria-expanded="false">Další akce</button>
+            <div id="work-menu" popover class="mail-action-panel">
+              <form><select name="state">
+                <option value="needs_reply">Čeká na naši odpověď</option>
+                <option value="waiting_guest">Čekáme na hosta</option>
+                <option value="done">Vyřízeno</option>
+              </select><input name="at" type="datetime-local"></form>
+            </div>
+          </div>''')
+        page.add_style_tag(content=css)
+        page.evaluate('''async url => {
+          const {MailActionMenu} = await import(url)
+          window.menuHook = {...MailActionMenu, el: document.querySelector('.mail-work-controls')}
+          menuHook.mounted()
+        }''', menu_url)
+        for state in ['waiting_guest', 'done', 'needs_reply']:
+            page.locator('[popovertarget]').click()
+            page.wait_for_function("document.querySelector('#work-menu').matches(':popover-open')")
+            page.locator('select[name=state]').select_option(state)
+            page.wait_for_function("!document.querySelector('#work-menu').matches(':popover-open')")
+            page.evaluate('menuHook.updated()')
+            assert page.locator('[popovertarget]').get_attribute('aria-expanded') == 'false'
+            assert not page.locator('#work-menu').is_visible()
+        page.locator('[popovertarget]').click()
+        page.locator('input[name=at]').fill('2027-01-15T10:00')
+        assert page.locator('#work-menu').is_visible(), 'Reminder editing must keep the menu open'
+        page.evaluate('menuHook.destroyed()')
 
     browser.close()
 print('Mail workspace: refresh preserves scroll, panel position and height on desktop/mobile; resize still works')

@@ -12,7 +12,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
     do: {:ok, socket |> assign(composing: false) |> load()}
 
   def update(assigns, socket) do
-    assigns = Map.put_new(assigns, :work_counts, %{})
+    assigns = assigns |> Map.put_new(:work_counts, %{}) |> Map.put_new(:show_done, true)
     incoming_filter = Map.get(assigns, :work_filter, "all")
 
     filter =
@@ -22,9 +22,12 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
 
     assigns = Map.merge(assigns, %{incoming_filter: incoming_filter, work_filter: filter})
 
-    reset? =
+    filter_changed? =
       socket.assigns[:work_filter] != assigns.work_filter or
-        socket.assigns[:booking_id] != assigns.booking_id or
+        socket.assigns[:show_done] != assigns.show_done
+
+    reset? =
+      socket.assigns[:booking_id] != assigns.booking_id or
         socket.assigns[:unread_only] != assigns.unread_only or !socket.assigns[:loaded]
 
     recovered =
@@ -36,6 +39,7 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
           ])
 
     socket = assign(socket, assigns)
+    socket = if filter_changed?, do: assign(socket, page: 1), else: socket
 
     socket =
       if reset?,
@@ -69,7 +73,8 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
         socket.assigns.page,
         socket.assigns.search,
         socket.assigns.unread_only,
-        socket.assigns.work_filter
+        socket.assigns.work_filter,
+        socket.assigns.show_done
       )
 
     selected_thread =
@@ -248,7 +253,15 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
   end
 
   def handle_event("work-filter", %{"work" => filter}, socket) do
-    {:noreply, socket |> assign(work_filter: filter, page: 1) |> load()}
+    if socket.assigns.id == "mail-conversations" do
+      {:noreply,
+       push_patch(socket,
+         to:
+           ~p"/admin/correspondence?#{%{scope: Conversations.scope(socket.assigns.booking_id), unread: socket.assigns.unread_only, work: filter, show_done: socket.assigns.show_done or filter == "done"}}"
+       )}
+    else
+      {:noreply, socket |> assign(work_filter: filter, page: 1) |> load()}
+    end
   end
 
   def handle_event("work-state", %{"conversation" => id, "state" => state}, socket),

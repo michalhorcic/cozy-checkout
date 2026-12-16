@@ -22,6 +22,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
        scope: if(params["scope"] == "all", do: :all, else: nil),
        unread_only: params["unread"] == "true",
        work_filter: params["work"] || "all",
+       show_done: params["show_done"] == "true",
        thread_view: params["view"] != "messages"
      )}
   end
@@ -198,7 +199,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
                 <.link navigate={~p"/admin/correspondence/signature"} class="btn btn-sm mail-action">Společný podpis</.link>
                 <.link
                   patch={
-                    ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "messages", else: "threads")}}"
+                    ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, show_done: @show_done, view: if(@thread_view, do: "messages", else: "threads")}}"
                   }
                   class="btn btn-sm mail-action"
                   title={
@@ -240,14 +241,14 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
           <div class="flex flex-wrap items-center gap-2">
             <.link
               patch={
-                ~p"/admin/correspondence?#{%{scope: "all", unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+                ~p"/admin/correspondence?#{%{scope: "all", unread: @unread_only, work: @work_filter, show_done: @show_done, view: if(@thread_view, do: "threads", else: "messages")}}"
               }
               class={["btn btn-sm", if(@scope == :all, do: "btn-primary", else: "mail-action")]}
               aria-current={if @scope == :all, do: "page", else: "false"}
             ><.icon name="hero-inbox-stack" class="size-4" />Všechna pošta</.link>
             <.link
               patch={
-                ~p"/admin/correspondence?#{%{unread: @unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+                ~p"/admin/correspondence?#{%{unread: @unread_only, work: @work_filter, show_done: @show_done, view: if(@thread_view, do: "threads", else: "messages")}}"
               }
               class={["btn btn-sm", if(@scope != :all, do: "btn-primary", else: "mail-action")]}
               aria-current={if @scope != :all, do: "page", else: "false"}
@@ -256,14 +257,25 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
             <.link
               id="mail-unread"
               patch={
-                ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter, view: if(@thread_view, do: "threads", else: "messages")}}"
+                ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: !@unread_only, work: @work_filter, show_done: @show_done, view: if(@thread_view, do: "threads", else: "messages")}}"
               }
               class={["btn btn-sm", if(@unread_only, do: "btn-primary", else: "mail-action")]}
               aria-label={"Nepřečtené příchozí zprávy: #{@mail_counts.unread}"}
             ><.icon name="hero-envelope" class="size-4" />Nepřečtené:
             <span class="badge badge-sm">{@mail_counts.unread}</span></.link>
           </div>
-          <div class="flex flex-wrap items-center gap-2"></div>
+          <div class="flex flex-wrap items-center gap-2">
+            <.link
+              :if={@thread_view}
+              id="mail-show-done"
+              patch={
+                ~p"/admin/correspondence?#{%{scope: if(@scope == :all, do: "all", else: "unassigned"), unread: @unread_only, work: @work_filter, show_done: !@show_done}}"
+              }
+              class={["btn btn-sm", if(@show_done, do: "btn-primary", else: "mail-action")]}
+              aria-label="Zobrazit vyřízené"
+              aria-pressed={to_string(@show_done)}
+            ><.icon name="hero-check-circle" class="size-4" />Zobrazit vyřízené</.link>
+          </div>
         </nav>
       </div>
       <.live_component
@@ -272,6 +284,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLive do
         mail_editor_recovery={@mail_editor_recovery}
         id="mail-conversations"
         work_filter={@work_filter}
+        show_done={@show_done}
         work_counts={@mail_counts}
         booking_id={@scope}
         unread_only={@unread_only}

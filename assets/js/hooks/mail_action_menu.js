@@ -23,6 +23,10 @@ export const MailActionMenu = {
     this.action = event => {
       if (event.target.closest("a, button") && !event.target.closest("form")) this.panel.hidePopover()
     }
+    this.stateChanged = event => {
+      if (event.target.matches('select[name="state"]')) this.panel.hidePopover()
+    }
+    this.panel.addEventListener("change", this.stateChanged)
     this.panel.addEventListener("toggle", this.toggle)
     this.panel.addEventListener("click", this.action)
     this.panel.addEventListener("toggle", this.position, true)
@@ -33,6 +37,7 @@ export const MailActionMenu = {
   },
   updated() { this.toggle() },
   destroyed() {
+    this.panel.removeEventListener("change", this.stateChanged)
     this.panel.removeEventListener("toggle", this.toggle)
     this.panel.removeEventListener("click", this.action)
     this.panel.removeEventListener("toggle", this.position, true)
