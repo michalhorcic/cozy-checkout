@@ -27,6 +27,16 @@ defmodule CozyCheckout.Application do
       Supervisor.child_spec(
         {CozyCheckout.Billing.PdfBrowser,
          Keyword.merge(pdf_options,
+           server: CozyCheckout.Kitchen.ShoppingPdfBrowser,
+           chrome_module: CozyCheckout.Kitchen.ShoppingPrintChrome,
+           offline: true,
+           disable_scripts: true
+         )},
+        id: CozyCheckout.Kitchen.ShoppingPdfBrowser
+      ),
+      Supervisor.child_spec(
+        {CozyCheckout.Billing.PdfBrowser,
+         Keyword.merge(pdf_options,
            server: CozyCheckout.ProductImages.PdfBrowser,
            chrome_module: CozyCheckout.ProductImages.Chrome,
            offline: true,

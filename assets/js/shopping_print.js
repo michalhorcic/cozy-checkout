@@ -1,6 +1,2 @@
-// Keep the print document independent of LiveView, themes and the opener's CSS.
+// Build the stylesheet for legacy HTML preview links. Printing uses the PDF endpoint.
 import "../css/shopping_print.css"
-
-document.querySelector('[data-shopping-print-button]')?.addEventListener('click', () => {
-  window.print()
-})

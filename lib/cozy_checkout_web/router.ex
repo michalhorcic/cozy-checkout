@@ -57,6 +57,7 @@ defmodule CozyCheckoutWeb.Router do
     get "/billing/documents/:id/pdf", BillingDocumentController, :show
     get "/correspondence/attachments/:id", MailAttachmentController, :show
     get "/kitchen-costs/imports/:id/original", KitchenPriceImportController, :show
+    get "/kitchen-shopping/pdf", ShoppingPrintController, :show
 
     # A disconnected snapshot with its own assets: printing must not mutate the
     # live workspace or switch its stylesheet between screen and print media.

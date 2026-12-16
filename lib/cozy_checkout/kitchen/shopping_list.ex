@@ -24,6 +24,29 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
     end
   end
 
+  @doc "The same visible rows and category boundaries for the checklist and its print export."
+  def visible_rows(result, filters) do
+    rows =
+      Enum.filter(result.rows, fn row ->
+        String.contains?(
+          Recipes.normalize(row.ingredient.name),
+          Recipes.normalize(filters.search)
+        ) and
+          (filters.category == "" or row.ingredient.category.name == filters.category) and
+          (filters.mode == "" or row.ingredient.purchase_mode == filters.mode) and
+          not (filters.print_unchecked and not is_nil(row.buy_quantity) and
+                 filters.checked_items[row.id] == row.fingerprint)
+      end)
+
+    {rows, _} =
+      Enum.map_reduce(rows, nil, fn row, previous ->
+        {Map.put(row, :category_start, row.ingredient.category.name != previous),
+         row.ingredient.category.name}
+      end)
+
+    rows
+  end
+
   @doc "Removes recipe contributions before rounding the remaining shopping quantities."
   def exclude_recipes(result, excluded_ids) do
     excluded = MapSet.new(excluded_ids)

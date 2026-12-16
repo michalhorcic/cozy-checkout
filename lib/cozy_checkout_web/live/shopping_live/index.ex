@@ -248,24 +248,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   end
 
   defp filter_rows(socket) do
-    rows =
-      Enum.filter(socket.assigns.result.rows, fn row ->
-        String.contains?(
-          Recipes.normalize(row.ingredient.name),
-          Recipes.normalize(socket.assigns.search)
-        ) and
-          not (socket.assigns.print_unchecked and not is_nil(row.buy_quantity) and
-                 socket.assigns.checked_items[row.id] == row.fingerprint) and
-          (socket.assigns.category == "" or
-             row.ingredient.category.name == socket.assigns.category) and
-          (socket.assigns.mode == "" or row.ingredient.purchase_mode == socket.assigns.mode)
-      end)
-
-    {rows, _} =
-      Enum.map_reduce(rows, nil, fn row, previous ->
-        {Map.put(row, :category_start, row.ingredient.category.name != previous),
-         row.ingredient.category.name}
-      end)
+    rows = ShoppingList.visible_rows(socket.assigns.result, socket.assigns)
 
     rows = Enum.map(rows, &Map.put(&1, :expanded, MapSet.member?(socket.assigns.expanded, &1.id)))
 
@@ -321,9 +304,11 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
         Map.reject(filters, fn {_key, value} -> value == "" end)
       )
 
-    if action == :print,
-      do: ~p"/admin/kitchen-shopping/print?#{params}",
-      else: ~p"/admin/kitchen-shopping?#{params}"
+    case action do
+      :pdf -> ~p"/admin/kitchen-shopping/pdf?#{params}"
+      :print -> ~p"/admin/kitchen-shopping/print?#{params}"
+      _ -> ~p"/admin/kitchen-shopping?#{params}"
+    end
   end
 
   defp default_weekend do

@@ -168,4 +168,36 @@ print_ingredients =
     name: "Safari print booking #{System.system_time(:microsecond)}"
   })
 
+# A long list verifies actual PDF pagination and both columns on every page.
+long_lines =
+  for i <- 1..100 do
+    code = i |> Integer.to_string() |> String.pad_leading(3, "0")
+
+    {:ok, ingredient} =
+      Recipes.create_ingredient(%{
+        name:
+          "PDFitem#{code} Čerstvá zelenina do polévky a příloh #{System.system_time(:microsecond)}",
+        category_id: print_category.id,
+        base_unit: "kg",
+        purchase_mode: "Sezona",
+        package_size: "1"
+      })
+
+    %{ingredient_id: ingredient.id, quantity: "2", unit: "kg"}
+  end
+
+{:ok, long_recipe} =
+  Recipes.create_recipe(%{
+    name: "Safari long PDF recipe #{System.system_time(:microsecond)}",
+    base_servings: "10",
+    lines: long_lines
+  })
+
+{long_booking, _} = CozyCheckout.ShoppingFixtures.shopping_booking(long_recipe)
+
+{:ok, _} =
+  CozyCheckout.Guests.update_guest(long_booking.guest, %{
+    name: "Safari long PDF booking #{System.system_time(:microsecond)}"
+  })
+
 Process.sleep(:infinity)
