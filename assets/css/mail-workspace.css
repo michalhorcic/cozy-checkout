@@ -273,7 +273,7 @@
 .mail-compose-form .mail-compose-body > [phx-hook="MailRichText"] { display: flex; flex: 1; flex-direction: column; min-width: 0; margin: 0; }
 .mail-compose-form .mail-compose-body > [phx-hook="MailRichText"] > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .mail-compose-form .mail-compose-body [phx-update="ignore"] { display: flex; flex: 1; flex-direction: column; }
-.mail-compose-form .mail-compose-body [data-editor-content] { display: flex; flex: 1; font-size: 1rem; }
+.mail-compose-form .mail-compose-body [data-editor-content] { display: flex; flex: 1; font-size: .875rem; }
 .mail-compose-form .mail-compose-body .tiptap { flex: 1; min-width: 0; min-height: 16rem; }
 .mail-compose-form .mail-compose-signature > summary { padding-block: .375rem; }
 .mail-compose-form .mail-draft-actions { flex-shrink: 0; padding: .75rem 1rem; border-top: 1px solid var(--color-secondary-200); background: white; }
