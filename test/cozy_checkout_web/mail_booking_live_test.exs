@@ -229,7 +229,14 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     message = mail()
     before = Repo.get!(Message, message.id)
     {:ok, view, _} = live(conn, "/admin/correspondence/messages/#{message.id}")
-    assert has_element?(view, "p", "<script>alert('unsafe')</script>")
+
+    assert has_element?(
+             view,
+             "#source-#{message.id}-content .mail-current-text",
+             "<script>alert('unsafe')</script>"
+           )
+
+    assert render(view) =~ "&lt;script&gt;"
     refute has_element?(view, "article script")
     assert Repo.get!(Message, message.id) == before
     assert has_element?(view, "time", "03.12. 2026 13:00")
