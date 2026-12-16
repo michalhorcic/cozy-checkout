@@ -1,8 +1,8 @@
 export const MenuEditor = {
   mounted() {
-    this.saving = false
     this.libraryOpen = this.el.dataset.libraryOpen === "true"
-    this.dirty = () => this.el.dataset.dirty === "true" && !this.saving
+    if (this.el.dataset.focusSlot) this.el.querySelector(`#menu-slot-${this.el.dataset.focusSlot}`)?.scrollIntoView({block: "center"})
+    this.dirty = () => this.el.dataset.dirty === "true"
     this.beforeUnload = event => {
       if (this.dirty()) {
         event.preventDefault()
@@ -10,7 +10,7 @@ export const MenuEditor = {
       }
     }
     this.navigate = event => {
-      const link = event.target.closest("a[href]")
+      const link = event.target.closest("a[href], [data-menu-replace]")
       if (link && this.dirty() && !window.confirm("Zahodit neuložené změny menu?")) {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -58,7 +58,6 @@ export const MenuEditor = {
       }
     }
     this.el.addEventListener("keydown", this.keydown, true)
-    this.handleEvent("menu-editor-saved", () => { this.saving = true })
     this.historyState = history.state
     this.currentURL = location.href
     this.popState = event => {

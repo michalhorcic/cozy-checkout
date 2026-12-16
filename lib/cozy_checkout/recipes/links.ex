@@ -40,6 +40,9 @@ defmodule CozyCheckout.Recipes.Links do
       :erlang.term_to_binary(
         {Map.take(item, [
            :id,
+           :date,
+           :day_number,
+           :meal_type,
            :updated_at,
            :menu_text,
            :supplements,
@@ -243,6 +246,7 @@ defmodule CozyCheckout.Recipes.Links do
         |> Changeset.optimistic_lock(:lock_version)
         |> Repo.update!()
       else
+        CozyCheckout.Meals.MenuPlanning.bump_booking_menu!(item.booking_menu)
         Repo.delete_all(from l in BookingSupplement, where: l.booking_menu_item_id == ^item.id)
 
         for {recipe_id, index} <- Enum.with_index(extras),

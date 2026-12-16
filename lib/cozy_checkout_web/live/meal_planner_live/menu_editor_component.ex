@@ -2,12 +2,13 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
   use CozyCheckoutWeb, :live_component
   alias CozyCheckout.{Recipes, Meals.MenuRecipes}
   alias CozyCheckout.Meals.MenuVariant
-  import CozyCheckoutWeb.KitchenComponents, only: [recipe_pictogram: 1]
+  import CozyCheckoutWeb.KitchenComponents, only: [recipe_pictogram: 1, freezer_notice: 1]
   import CozyCheckoutWeb.MealComponents
 
   @impl true
   def update(assigns, socket) do
-    identity = {assigns.mode, assigns.record.id}
+    identity =
+      {assigns.mode, assigns.record.id, if(assigns.mode == :stay, do: assigns.proposal.token)}
 
     if socket.assigns[:identity] == identity do
       {:ok, assign(socket, assigns)}
@@ -17,16 +18,26 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
       show_breakfasts = Map.get(assigns, :breakfasts_visible, false)
 
       draft =
-        if assigns.mode == :variant,
-          do: MenuRecipes.variant_params(record),
-          else: %{"items" => [MenuRecipes.item_params(record)]}
+        case assigns.mode do
+          :variant -> MenuRecipes.variant_params(record)
+          :stay -> %{"items" => assigns.proposal.rows}
+          _ -> %{"items" => [MenuRecipes.item_params(record)]}
+        end
 
       draft =
         if assigns.mode == :variant and draft["items"] == [],
           do: rebuild(draft, buffet_id),
           else: draft
 
-      ids = Enum.reject([buffet_id | Enum.flat_map(draft["items"], &selected_ids/1)], &is_nil/1)
+      originals =
+        if assigns.mode == :stay, do: Enum.map(record.items, &MenuRecipes.item_params/1), else: []
+
+      ids =
+        Enum.reject(
+          [buffet_id | Enum.flat_map(draft["items"] ++ originals, &selected_ids/1)],
+          &is_nil/1
+        )
+
       catalog = Recipes.get_recipes(ids) |> Map.new(&{&1.id, &1})
 
       active =
@@ -39,8 +50,10 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
       {:ok,
        socket
        |> assign(assigns)
+       |> assign_new(:freezer, fn -> %{by_item: %{}} end)
        |> assign(
          identity: identity,
+         confirm_removed: false,
          buffet_id: buffet_id,
          show_breakfasts: show_breakfasts,
          draft: draft,
@@ -48,6 +61,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
          history: [],
          active: active,
          role: "main",
+         replace_id: nil,
          pending: nil,
          error: nil,
          search: "",
@@ -107,11 +121,20 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
      )}
   end
 
-  def handle_event("activate", %{"index" => index, "role" => role}, socket)
+  def handle_event("activate", %{"index" => index, "role" => role} = params, socket)
       when role in ["main", "extra"] do
     case index_of(socket, index) do
-      nil -> {:noreply, socket}
-      index -> {:noreply, assign(socket, active: index, role: role, library_open: true)}
+      nil ->
+        {:noreply, socket}
+
+      index ->
+        {:noreply,
+         assign(socket,
+           active: index,
+           role: role,
+           replace_id: params["replace"],
+           library_open: true
+         )}
     end
   end
 
@@ -128,7 +151,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
 
   def handle_event("drop_recipe", %{"id" => id, "index" => index, "role" => role}, socket)
       when role in ["main", "extra"] do
-    select_recipe(socket, index_of(socket, index), role, id)
+    select_recipe(assign(socket, :replace_id, nil), index_of(socket, index), role, id)
   end
 
   def handle_event("remove_recipe", %{"index" => index, "id" => id}, socket) do
@@ -318,15 +341,25 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
     socket = if params["editor"], do: apply_inputs(socket, params["editor"]), else: socket
 
     result =
-      if socket.assigns.mode == :variant do
-        MenuRecipes.save_variant(socket.assigns.record, socket.assigns.draft)
-      else
-        MenuRecipes.save_booking_item(
-          socket.assigns.booking_id,
-          socket.assigns.record.id,
-          hd(socket.assigns.draft["items"]),
-          socket.assigns.version
-        )
+      case socket.assigns.mode do
+        :stay ->
+          MenuRecipes.save_booking_menu(
+            socket.assigns.booking_id,
+            socket.assigns.draft,
+            socket.assigns.proposal.token,
+            socket.assigns.confirm_removed
+          )
+
+        :variant ->
+          MenuRecipes.save_variant(socket.assigns.record, socket.assigns.draft)
+
+        :booking ->
+          MenuRecipes.save_booking_item(
+            socket.assigns.booking_id,
+            socket.assigns.record.id,
+            hd(socket.assigns.draft["items"]),
+            socket.assigns.version
+          )
       end
 
     case result do
@@ -355,6 +388,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
   attr :icon, :string, required: true
   attr :label, :string, required: true
   attr :class, :string, default: ""
+  attr :show_label, :boolean, default: false
   attr :rest, :global, include: ~w(disabled)
 
   defp icon_action(assigns) do
@@ -369,7 +403,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
       ]}
       {@rest}
     >
-      <.icon name={@icon} class="h-4 w-4" />
+      <.icon name={@icon} class="h-4 w-4" /><span :if={@show_label} class="ml-1 text-xs">{@label}</span>
     </button>
     """
   end
@@ -415,6 +449,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
 
     socket
     |> assign(
+      confirm_removed: truthy?(params["confirm_removed"]),
       transfer_day: params["transfer_day"] || socket.assigns.transfer_day,
       transfer_type: params["transfer_type"] || socket.assigns.transfer_type
     )
@@ -449,7 +484,13 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
                 else:
                   if(id in selected_ids(row),
                     do: row,
-                    else: Map.update!(row, "supplement_recipe_ids", &(&1 ++ [id]))
+                    else:
+                      Map.update!(row, "supplement_recipe_ids", fn ids ->
+                        if socket.assigns.replace_id in ids,
+                          do:
+                            Enum.map(ids, &if(&1 == socket.assigns.replace_id, do: id, else: &1)),
+                          else: ids ++ [id]
+                      end)
                   )
             end)
           end
@@ -568,14 +609,28 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
   defp recipe_name(catalog, id),
     do: if(catalog[id], do: catalog[id].name, else: "Chybí hlavní recept")
 
+  defp freezer_items(assigns, item) do
+    original = legacy_source(assigns, item)
+
+    if original &&
+         Enum.sort(selected_ids(item)) ==
+           Enum.sort(selected_ids(MenuRecipes.item_params(original))),
+       do: Map.get(assigns.freezer.by_item, item["id"], []),
+       else: []
+  end
+
   defp legacy_source(assigns, item) do
-    originals = if assigns.mode == :variant, do: assigns.record.items, else: [assigns.record]
+    originals =
+      if assigns.mode in [:variant, :stay], do: assigns.record.items, else: [assigns.record]
+
     Enum.find(originals, &(&1.id == item["id"]))
   end
 
   defp error_message(reason) when reason in [:stale_variant, :stale_item],
     do:
       "Menu mezitím změnil někdo jiný nebo se změnil pobyt. Nic se neuložilo; otevřete editor znovu."
+
+  defp error_message(:confirm_removal), do: "Potvrďte odstranění vyplněných podání."
 
   defp error_message(:duplicate_recipe), do: "Jeden recept nesmí být v podání dvakrát."
 

@@ -88,26 +88,47 @@ Potvrzení **Výběr jsem zkontroloval/a** výslovně odstraní nevybrané půvo
 položky z dalšího zobrazení a výpočtů. Původní text se nemění na poznámku.
 Bez kontroly je nákup označen jako částečný a uvádí původní text k opravě.
 
-V detailu rezervace otevřete **Menu rezervace**, vyberte variantu a zobrazte
-náhled konkrétních dat, jídel a porcí. Varianta musí přesně odpovídat délce,
-penzi i prvnímu a poslednímu jídlu. Náhled upozorní na odlišná souběžná menu
-jiných skupin. Použití mění pouze jídelníček dané rezervace; ostatní skupiny
-zachová. Pokud se od náhledu změní podklady, aplikace vyžádá nový náhled.
+Ze seznamu rezervací otevřete **Vytvořit menu / Upravit menu**. Návrat zachová
+hledání, filtry a stránkování. Jedna rezervace má jedno menu pro celou skupinu.
+Začněte vhodným standardním menu nebo akcí **Vytvořit vlastní**. Vlastní menu
+nevyžaduje název a nevytváří standardní variantu. Termín, penze a hranice jídel
+se přebírají z rezervace; vlastní rozpis lze připravovat i před zadáním počtů osob.
+Nové snídaně přebírají výchozí bufet, pokud je dostupný.
 
-Přiřazený jídelníček je samostatná sestava odkazů na recepty, nikoli kopie receptur. Pozdější úprava nebo archivace
-varianty ho nepřepíše. Jídla lze ručně upravit; tato úprava je při dalším použití
-varianty chráněná. Pro její nahrazení použijte **Povolit přepsání při použití
-varianty** a znovu zkontrolujte náhled. Ručně upravené jídlo mimo nový rozpis
-zablokuje použití varianty, dokud jeho přepsání výslovně nepovolíte.
+Hlavním obsahem je rozpis po dnech. U receptu použijte tužku pro výměnu,
+**Přidat chod** pro další recept. Další chody lze vyměnit, odebrat a seřadit
+šipkami i na mobilu. Silvestrovská večeře s několika chody zůstává jediným
+podáním pro stejný počet strávníků. Poznámky jsou volitelné a standardně sbalené.
+**Uložit** uloží celý pobyt atomicky; **Zrušit** změny zahodí. Odchod s neuloženými
+změnami vyžaduje potvrzení. Samotné otevření nebo rozpracování menu nic neukládá.
+Rozpracované menu lze uložit; seznam ukáže počet chybějících jídel. Vyplněné
+části se projeví v kuchyni a nákupu, chybějící pokrytí zůstane viditelné i v tisku.
 
-Po změně termínu, penze nebo prvního/posledního jídla se uložený jídelníček označí
-k nové kontrole a do kuchyňského přehledu se nepoužívá, dokud znovu neprojdete
-náhled a použití odpovídající varianty. Samotná změna počtů dospělých/dětí porce
-přepočítá rovnou. Plánovač i tisk zobrazují každou skupinu zvlášť, včetně
-odjezdové snídaně. Celkové porce nahoře již zahrnují jednotlivé skupiny; nesčítejte
-je znovu. Rezervace bez přiřazené varianty nebo se změněným rozpisem mají upozornění.
-U jednotlivých jídel plánovač ukazuje také počet porcí bez přiřazeného menu.
-Přehled diet a alergií je dostupný i na mobilu.
+**Použít jiné menu** je vedlejší akce s náhledem a kontrolou souběžných změn.
+Přiřazený jídelníček je samostatná sestava odkazů na recepty, nikoli kopie receptur.
+Pozdější úprava nebo archivace varianty ho nepřepíše. Ruční úpravy chrání příznak
+na podání; pro jejich nahrazení nejdřív výslovně použijte **Povolit přepsání**.
+Původní textové položky nadále vyžadují kontrolu v editoru.
+
+Po změně termínu, penze nebo prvního/posledního jídla se menu označí
+**Zkontrolovat rozpis**. Přes **Upravit rozpis** se jídla navrhnou podle relativního
+dne pobytu a typu podání na nová data. Recepty, chody, poznámky, ochrana ručních
+úprav i ID zachovaných podání zůstávají. Nová podání budou prázdná, snídaně
+s výchozím bufetem. Odstranění vyplněných podání vyžaduje výslovné potvrzení.
+Do uložení zkontrolovaného rozpisu kuchyně neaktuální menu nepoužívá.
+Změna počtů osob porce přepočítá rovnou bez změn receptů. Souběžné uložení menu,
+úprava podání, povolení přepsání nebo změna pobytu zneplatní starší návrh;
+rozpracovaný obsah při odmítnutí uložení zůstane v editoru.
+
+Plánovač i tisk zobrazují každou skupinu zvlášť, včetně odjezdové snídaně.
+Celkové porce již zahrnují jednotlivé skupiny; nesčítejte je znovu. Přehled diet
+a alergií je dostupný i na mobilu. Nákup a spotřeba používají všechny vybrané
+recepty. Uložený nákup obnovte přepočtem; zahájené vaření zachovává svůj snapshot.
+
+Migrace `20261216130000_allow_custom_booking_menus` umožňuje vlastní menu bez
+zdrojové varianty a přidává společnou verzi pro zápisy. Původní data zachovává.
+Po založení vlastních menu nelze vrátit starý kód ani obnovit povinný zdroj bez
+vyřešení těchto záznamů; zpětná migrace jejich ztrátu odmítne. Konfigurace se nemění.
 
 Původní **Společné menu**, jeho editor a **Šablony textů jídel** jsou vyřazené
 z rozhraní i tisku. Plánuje se výhradně přes menu jednotlivých rezervací a

@@ -93,10 +93,8 @@ defmodule CozyCheckoutWeb.BookingCateringIndexLiveTest do
     assert MenuPlanning.kitchen_for_range(~D[2027-01-09], ~D[2027-01-09]).groups == %{}
     {:ok, refreshed, _} = live(conn, "/admin/bookings")
 
-    assert has_element?(
-             refreshed,
-             "#catering-menu-input-#{booking.id} option[value='#{matching.id}'][selected]"
-           )
+    assert has_element?(refreshed, "#booking-menu-action-#{booking.id}", "Upravit menu")
+    refute has_element?(refreshed, "#catering-menu-#{booking.id}")
   end
 
   test "invalid counts do not save and edits retain the current filters", %{conn: conn} do
@@ -171,5 +169,43 @@ defmodule CozyCheckoutWeb.BookingCateringIndexLiveTest do
     })
 
     assert Bookings.get_booking!(cancelled.id).meal_adults == 10
+  end
+
+  test "custom menus show a single state and preserve list filters in their return link", %{
+    conn: conn
+  } do
+    booking = menu_booking_fixture() |> then(&Bookings.get_booking!(&1.id))
+    {:ok, proposal} = MenuPlanning.booking_draft(booking.id)
+
+    {:ok, _} =
+      CozyCheckout.Meals.MenuRecipes.save_booking_menu(
+        booking.id,
+        %{"items" => proposal.rows},
+        proposal.token
+      )
+
+    {:ok, view, _} =
+      live(
+        conn,
+        "/admin/bookings?guest_search=#{URI.encode_www_form(booking.guest.name)}&show_all=true"
+      )
+
+    assert has_element?(view, "#booking-menu-action-#{booking.id}", "Upravit menu")
+    assert has_element?(view, "#catering-stale-#{booking.id}", "Chybí")
+    refute has_element?(view, "#catering-menu-#{booking.id}")
+    result = view |> element("#booking-menu-action-#{booking.id}") |> render_click()
+    {:ok, menu, _} = follow_redirect(result, conn)
+    assert render(menu) =~ "Vlastní menu"
+
+    [href] =
+      menu
+      |> element("a[data-menu-cancel]")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("href")
+
+    query = URI.decode_query(URI.parse(href).query)
+    assert query["guest_search"] == booking.guest.name
+    assert query["show_all"] == "true"
   end
 end

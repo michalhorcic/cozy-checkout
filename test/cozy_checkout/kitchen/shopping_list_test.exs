@@ -7,6 +7,52 @@ defmodule CozyCheckout.Kitchen.ShoppingListTest do
   alias CozyCheckout.Kitchen.ShoppingList
   alias CozyCheckout.Recipes.{Links, Recipe}
 
+  test "a custom stay menu supplies all dinner courses but counts one service and fifteen diners" do
+    booking =
+      menu_booking_fixture(%{
+        check_out_date: ~D[2027-01-08],
+        first_meal: "dinner",
+        last_meal: "dinner"
+      })
+
+    {_, main} = shopping_recipe()
+    {_, soup} = shopping_recipe()
+    {_, dessert} = shopping_recipe()
+    {:ok, draft} = CozyCheckout.Meals.MenuPlanning.booking_draft(booking.id)
+
+    rows =
+      List.update_at(
+        draft.rows,
+        0,
+        &Map.merge(&1, %{"recipe_id" => main.id, "supplement_recipe_ids" => [soup.id, dessert.id]})
+      )
+
+    {:ok, menu} =
+      CozyCheckout.Meals.MenuRecipes.save_booking_menu(
+        booking.id,
+        %{"items" => rows},
+        draft.token
+      )
+
+    {:ok, result} =
+      ShoppingList.generate(booking.check_in_date, booking.check_out_date, booking.id)
+
+    assert result.services == 1
+    assert result.covered_services == 1
+    assert result.portions == 15
+    assert result.issues == []
+
+    assert result.rows |> Enum.flat_map(& &1.sources) |> Enum.map(& &1.recipe.id) |> Enum.sort() ==
+             Enum.sort([main.id, soup.id, dessert.id])
+
+    {:ok, consumption} = CozyCheckout.Recipes.Consumption.for_booking_item(hd(menu.items).id)
+
+    assert Enum.sort(Enum.map(consumption.recipes, & &1.id)) ==
+             Enum.sort([main.id, soup.id, dessert.id])
+
+    assert consumption.actual == 15
+  end
+
   test "excluding a recipe preserves shared ingredients and rerounds remaining packages" do
     {_, recipe} = shopping_recipe()
     shopping_booking(recipe)
