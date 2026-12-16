@@ -50,9 +50,9 @@ with sync_playwright() as p:
         page.locator('[name="filter[mode]"]').select_option('Sezona')
         expect(page.locator('#print-filtered-shopping-list')).to_have_attribute('href', re.compile('mode=Sezona'))
         salt = page.locator('[data-shopping-row]').filter(has_text='Safari print salt')
-        # A filter response may replace the stream node during the click;
-        # assert the current checkbox after LiveView has reconciled the patch.
-        salt.locator('[data-shopping-check]').click()
+        # Search still has focus: WebKit emits another identical filter change
+        # on mousedown. It must not replace the checkbox before mouseup/click.
+        salt.locator('[data-shopping-check]').check()
         expect(salt.locator('[data-shopping-check]')).to_be_checked()
         expect(page.locator('#shopping-checked-count')).to_have_text('1')
         original_styles = page.evaluate(style_signature)

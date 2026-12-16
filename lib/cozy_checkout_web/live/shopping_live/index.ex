@@ -79,12 +79,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   end
 
   def handle_event("filter", %{"filter" => p}, socket) do
-    {:noreply,
-     socket
-     |> assign(:search, p["search"] || "")
-     |> assign(:category, p["category"] || "")
-     |> assign(:mode, p["mode"] || "")
-     |> filter_rows()}
+    filters = %{search: p["search"] || "", category: p["category"] || "", mode: p["mode"] || ""}
+
+    # WebKit emits change again when the search field loses focus. Resetting
+    # unchanged stream rows between mousedown and mouseup cancels the click.
+    if Enum.all?(filters, fn {key, value} -> socket.assigns[key] == value end) do
+      {:noreply, socket}
+    else
+      {:noreply, socket |> assign(filters) |> filter_rows()}
+    end
   end
 
   def handle_event("restore_excluded_recipes", %{"ids" => ids}, socket) when is_list(ids) do
