@@ -40,6 +40,7 @@ with sync_playwright() as p:
 
     connected(page)
     signature = page.get_by_role('textbox', name='Podpis', exact=True)
+    expect(signature).to_have_css('font-size', '11px')
     replace(signature, 'Browser House')
     signature.press('Control+a')
     signature.press('Control+b')
