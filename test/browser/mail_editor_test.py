@@ -40,7 +40,7 @@ with sync_playwright() as p:
 
     connected(page)
     signature = page.get_by_role('textbox', name='Podpis', exact=True)
-    expect(signature).to_have_css('font-size', '11px')
+    expect(signature).to_have_css('font-size', '13px')
     replace(signature, 'Browser House')
     signature.press('Control+a')
     signature.press('Control+b')
@@ -97,7 +97,7 @@ with sync_playwright() as p:
     actions = compose.locator('.mail-draft-actions')
 
     def compose_layout():
-        expect(body).to_have_css('font-size', '11px')
+        expect(body).to_have_css('font-size', '13px')
         expect(workspace.locator('.mail-list-pane')).not_to_be_visible()
         expect(compose.locator('.mail-compose-signature')).not_to_have_attribute('open', '')
         expect(compose.locator('.mail-compose-cc')).not_to_have_attribute('open', '')
