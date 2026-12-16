@@ -77,13 +77,6 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
           |> assign(:current_params, params)
       end
 
-    socket =
-      assign(
-        socket,
-        :mail_booking_counts,
-        CozyCheckout.Correspondence.unread_counts(Enum.map(socket.assigns.bookings, & &1.id))
-      )
-
     {:noreply, apply_action(socket, socket.assigns.live_action, params)}
   end
 
@@ -687,15 +680,6 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
                       </div>
                       <div class="space-y-1.5">
                         <.billing_summary booking={booking} summary={booking.billing_summary} />
-                        <.link
-                          navigate={build_path_with_params(~p"/admin/bookings/#{booking.id}", Map.put(@current_params, "communication", "true")) <> "#booking-email-history"}
-                          class="link block"
-                        >Komunikace
-                        <span class="badge" title="Nepřečtené příchozí zprávy">{Map.get(
-                          @mail_booking_counts,
-                          booking.id,
-                          0
-                        )}</span></.link>
                         <.communication_summary booking={booking} summary={booking.communications} />
                         <button
                           :if={MapSet.member?(@pending_bank_bookings, booking.id)}
@@ -819,7 +803,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
         ]}
         title="Odeslání faktur: přijato poskytovatelem k odeslání nebo předáno ručně. Podrobnosti ve fakturaci."
       >
-        <.icon name="hero-envelope" class="size-3.5 shrink-0" />
+        <.icon name="hero-banknotes" class="size-3.5 shrink-0" />
         <%= if @summary.invoice_count == 0 do %>
           Bez faktur
         <% else %>
@@ -1201,19 +1185,31 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
           />
         </.form>
         <span :if={not @catered}>—</span>
-        <div :if={@catered and not @disabled} class="min-w-0">
+        <div :if={@catered and not @disabled} class="flex min-w-0 items-center gap-1">
           <p :if={@menu} class="truncate text-xs" title={MenuPlanning.source_name(@menu)}>
             {MenuPlanning.source_name(@menu)}
           </p>
           <.link
             id={"booking-menu-action-#{@booking.id}"}
             navigate={~p"/admin/bookings/#{@booking.id}/menu?#{%{return_to: @return_to}}"}
-            class="inline-flex min-h-10 items-center text-xs font-semibold text-tertiary-700 underline"
-          >{if @menu, do: "Upravit menu", else: "Vytvořit menu"}</.link>
+            title={if @menu, do: "Upravit menu", else: "Vytvořit menu"}
+            aria-label={if @menu, do: "Upravit menu", else: "Vytvořit menu"}
+            class="inline-flex size-9 shrink-0 items-center justify-center rounded text-tertiary-700 hover:bg-tertiary-100 focus-visible:outline-2"
+          ><.icon name="hero-pencil-square" class="size-4" /></.link>
+          <span
+            :if={@menu && Enum.any?(@menu.items, & &1.manually_edited)}
+            id={"booking-menu-edited-#{@booking.id}"}
+            title="Menu obsahuje ruční úpravy"
+            aria-label="Menu obsahuje ruční úpravy"
+            class="inline-flex shrink-0 text-warning"
+          ><.icon name="hero-adjustments-horizontal" class="size-4" /></span>
         </div>
       </div>
       <p
-        :if={@catered and not is_nil(@menu) and MenuPlanning.menu_status(@menu, @booking)}
+        :if={
+          @catered and not is_nil(@menu) and
+            MenuPlanning.menu_status(@menu, @booking) not in [nil, "Upravené"]
+        }
         id={"catering-stale-#{@booking.id}"}
         class="mt-1 text-xs text-warning"
       >
