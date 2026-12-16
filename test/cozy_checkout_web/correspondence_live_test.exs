@@ -167,7 +167,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
       Correspondence.create_message(%{
         direction: "incoming",
         subject: "Re: Reply workspace",
-        text_body: "Latest source question",
+        text_body: "LatestsourcequestionKindregardsGuest",
+        display_text: "Latest source question\n\nKind regards\nGuest",
         sent_at: ~U[2026-12-03 12:00:00.000000Z],
         sender: first.sender,
         recipients: first.recipients
@@ -182,7 +183,21 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
           "/admin/bookings/#{stay.id}?communication=true"
         ] do
       {:ok, view, _} = live(conn, path)
+
+      assert has_element?(
+               view,
+               ".mail-thread-preview",
+               "Latest source question Kind regards Guest"
+             )
+
       view |> element("[data-open-thread]") |> render_click()
+
+      assert has_element?(
+               view,
+               "#message-#{latest.id} .mail-message-preview",
+               "Latest source question Kind regards Guest"
+             )
+
       view |> element("#message-#{latest.id} button[phx-click=reply]") |> render_click()
 
       assert has_element?(
@@ -192,6 +207,8 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
              )
 
       assert has_element?(view, ".mail-reply-source time", "03.12. 2026 13:00")
+      assert render(view) =~ "Latest source question\n\nKind regards\nGuest"
+      refute has_element?(view, ".mail-reply-source", "LatestsourcequestionKindregardsGuest")
       refute has_element?(view, ".mail-reply-source", "Older source question")
       assert has_element?(view, ".mail-reply-editor [data-editor-autofocus=true]")
 

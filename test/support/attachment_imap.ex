@@ -61,6 +61,8 @@ defmodule CozyCheckout.AttachmentIMAPTestAdapter do
   end
 
   def fetch(client, uid, _limit) do
+    send(state().owner, {:peek_message, client.folder, uid})
+
     case state().messages[{client.folder, uid}] do
       nil -> {:ok, %{uid: uid, error: "message_unavailable"}}
       raw -> {:ok, %{uid: uid, raw: raw, internal_date: ~U[2026-12-04 12:00:00Z]}}

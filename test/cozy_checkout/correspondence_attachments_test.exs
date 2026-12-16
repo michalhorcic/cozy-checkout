@@ -114,6 +114,73 @@ defmodule CozyCheckout.CorrespondenceAttachmentsTest do
   defp file_bytes, do: <<0, 255, 128>> <> "PRIVATE_ATTACHMENT_SENTINEL_45281"
   defp mutate(server, attrs), do: Agent.update(server, &Map.merge(&1, attrs))
 
+  test "opening a legacy message restores reading text once, within scope and verified identity",
+       %{
+         server: server
+       } do
+    alias CozyCheckout.Correspondence.{MIME, Message, Drafts, Conversations}
+
+    raw =
+      "From: guest@example.org\r\nTo: house@example.org\r\n" <>
+        "Date: Wed, 02 Dec 2026 12:00:00 +0000\r\nSubject: Reading text\r\n" <>
+        "Content-Type: multipart/alternative; boundary=reading\r\n\r\n" <>
+        "--reading\r\nContent-Type: text/plain\r\n\r\nS pozdravemBc. Host\r\n" <>
+        "--reading\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n" <>
+        "<div>S pozdravem</div><div>Bc. Host</div>\r\n--reading--\r\n"
+
+    mutate(server, %{messages: %{{"INBOX", 1} => raw}})
+    {:ok, opts} = Config.get()
+    assert {:ok, :done} = Sync.run(opts, "INBOX", "incoming")
+    message = Repo.one!(Message)
+    Repo.update_all(Message, set: [display_text: nil])
+    {:ok, _} = CozyCheckout.Correspondence.set_unread(message.id, :all, true)
+    occurrence = Repo.one!(CozyCheckout.Correspondence.Occurrence)
+    assert occurrence.attachments_loaded
+
+    assert [] = Attachments.load(message.id, Ecto.UUID.generate())
+    refute_receive {:peek_message, _, _}
+    assert is_nil(Repo.get!(Message, message.id).display_text)
+
+    # A recycled UID or a different MIME body must never replace a legacy message.
+    mutate(server, %{validity: 12})
+    assert [] = Attachments.load(message.id, :all)
+    refute_receive {:peek_message, _, _}
+
+    mutate(server, %{
+      validity: 11,
+      messages: %{{"INBOX", 1} => String.replace(raw, "Host", "Other")}
+    })
+
+    assert [] = Attachments.load(message.id, :all)
+    assert_receive {:peek_message, "INBOX", 1}
+    assert is_nil(Repo.get!(Message, message.id).display_text)
+
+    mutate(server, %{offline: true, messages: %{{"INBOX", 1} => raw}})
+    assert [] = Attachments.load(message.id, :all)
+    assert CozyCheckout.Correspondence.get_content!(message.id, :all).text == message.text_body
+
+    mutate(server, %{offline: false})
+    assert [] = Attachments.load(message.id, :all)
+    assert_receive {:peek_message, "INBOX", 1}
+    saved = Repo.get!(Message, message.id)
+    assert saved.display_text == "S pozdravem\nBc. Host"
+    assert saved.text_body == message.text_body
+    assert saved.content_fingerprint == message.content_fingerprint
+    assert saved.unread
+    assert Drafts.preview(message.id, :all).text == saved.display_text
+    assert CozyCheckout.Correspondence.get_content!(message.id, :all).text == saved.display_text
+    assert hd(Conversations.list(:all).entries).preview == "S pozdravem Bc. Host"
+
+    assert hd(CozyCheckout.Correspondence.list_messages(:all).entries).preview ==
+             "S pozdravem Bc. Host"
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+    assert attrs.content_fingerprint == saved.content_fingerprint
+
+    assert [] = Attachments.load(message.id, :all)
+    refute_receive {:peek_message, _, _}
+  end
+
   test "upload survives reload, enforces scope/version and can be removed without deleting on IMAP immediately",
        %{draft: draft} do
     bytes = file_bytes()

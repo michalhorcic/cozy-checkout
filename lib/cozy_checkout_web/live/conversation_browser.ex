@@ -543,7 +543,10 @@ defmodule CozyCheckoutWeb.ConversationBrowser do
                 <span class="mail-count" title={"Zpráv: #{thread.total}"}><span class="sr-only">Zpráv: </span>{thread.total}</span>
                 <span :if={thread.unread > 0} class="sr-only">Nepřečtených: {thread.unread}</span>
               </span>
-              <span class="block truncate text-xs font-normal text-primary-400">{thread.preview}</span>
+              <span
+                :if={thread.preview != ""}
+                class="mail-thread-preview text-xs font-normal text-primary-400"
+              >{thread.preview}</span>
             </button>
             <.booking_links bookings={thread.bookings} />
             <span :if={thread.has_draft} class="badge badge-sm badge-warning m-2"><.icon

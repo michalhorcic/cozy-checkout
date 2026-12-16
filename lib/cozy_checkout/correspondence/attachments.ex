@@ -1,5 +1,5 @@
 defmodule CozyCheckout.Correspondence.Attachments do
-  @moduledoc "Metadata-only attachments and scoped, verified IMAP downloads."
+  @moduledoc "Metadata-only attachments, reading-text backfill and scoped, verified IMAP downloads."
   import Ecto.Query
   alias CozyCheckout.Repo
 
@@ -148,33 +148,54 @@ defmodule CozyCheckout.Correspondence.Attachments do
             join: m in Message,
             on: m.id == o.message_id,
             where:
-              o.message_id == ^message_id and not o.attachments_loaded and
+              o.message_id == ^message_id and
+                (not o.attachments_loaded or is_nil(m.display_text)) and
                 box.account == ^opts[:account] and box.folder in ^folders,
             select: {o, box.folder, m.content_fingerprint, m.direction},
             limit: 3
         )
 
-      Enum.each(candidates, fn {occurrence, folder, fingerprint, direction} ->
-        with {:ok, client} <- Config.adapter().open(opts, folder) do
-          try do
-            with true <- client.uid_validity == occurrence.uid_validity,
-                 {:ok, %{raw: raw, internal_date: date}} <-
-                   Config.adapter().fetch(client, occurrence.uid, AttachmentMIME.max_raw()),
-                 {:ok, attrs} <- MIME.decode(raw, direction, date),
-                 true <- attrs.content_fingerprint == fingerprint do
-              Repo.transact(fn ->
-                current = Repo.get(Occurrence, occurrence.id)
+      Enum.reduce_while(candidates, :unavailable, fn {occurrence, folder, fingerprint, direction},
+                                                     _ ->
+        result =
+          with {:ok, client} <- Config.adapter().open(opts, folder) do
+            try do
+              with true <- client.uid_validity == occurrence.uid_validity,
+                   {:ok, %{raw: raw, internal_date: date}} <-
+                     Config.adapter().fetch(client, occurrence.uid, AttachmentMIME.max_raw()),
+                   {:ok, attrs} <- MIME.decode(raw, direction, date),
+                   true <- attrs.content_fingerprint == fingerprint do
+                Repo.transact(fn ->
+                  current = Repo.get(Occurrence, occurrence.id)
 
-                if current && current.message_id == message_id,
-                  do: persist_manifest!(current, attrs.attachments, ManagedObjects.identity(opts))
+                  if current && current.message_id == message_id do
+                    if not current.attachments_loaded,
+                      do:
+                        persist_manifest!(
+                          current,
+                          attrs.attachments,
+                          ManagedObjects.identity(opts)
+                        )
 
-                {:ok, :done}
-              end)
+                    Repo.update_all(
+                      from(m in Message,
+                        where: m.id == ^message_id and is_nil(m.display_text)
+                      ),
+                      set: [display_text: attrs.display_text]
+                    )
+
+                    {:ok, :done}
+                  else
+                    {:error, :unavailable}
+                  end
+                end)
+              end
+            after
+              Config.adapter().close(client)
             end
-          after
-            Config.adapter().close(client)
           end
-        end
+
+        if result == {:ok, :done}, do: {:halt, :done}, else: {:cont, :unavailable}
       end)
     end
   rescue

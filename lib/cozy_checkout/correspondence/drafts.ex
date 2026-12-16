@@ -66,7 +66,7 @@ defmodule CozyCheckout.Correspondence.Drafts do
       recipients: m.recipients,
       subject: m.subject,
       local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", m.sent_at),
-      text: m.text_body,
+      text: coalesce(m.display_text, m.text_body),
       html: m.html_body,
       has_attachments: m.has_attachments
     })

@@ -54,7 +54,7 @@ defmodule CozyCheckout.Correspondence do
           preview:
             fragment(
               "left(btrim(regexp_replace(left(coalesce(?, ''), 2000), '[[:space:]]+', ' ', 'g')), 400)",
-              m.text_body
+              coalesce(m.display_text, m.text_body)
             ),
           has_draft:
             exists(
@@ -130,7 +130,7 @@ defmodule CozyCheckout.Correspondence do
 
   def get_content!(message_id, scope) do
     message_scope(message_id, scope)
-    |> select([m], %{text: m.text_body, html: m.html_body})
+    |> select([m], %{text: coalesce(m.display_text, m.text_body), html: m.html_body})
     |> Repo.one!()
   end
 

@@ -50,6 +50,15 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
     if reset? do
       case Drafts.open(assigns.message_id, assigns.booking_id) do
         {:ok, draft} ->
+          source_attachments =
+            if assigns.message_id == "new",
+              do: [],
+              else:
+                CozyCheckout.Correspondence.Attachments.load(
+                  assigns.message_id,
+                  assigns.booking_id
+                )
+
           recipients =
             case if assigns.message_id == "new",
                    do: {:ok, %{headers_available: true}},
@@ -71,15 +80,7 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
              ai_error: nil,
              draft: draft,
              source: Drafts.preview(assigns.message_id, assigns.booking_id),
-             source_attachments:
-               if(assigns.message_id == "new",
-                 do: [],
-                 else:
-                   CozyCheckout.Correspondence.Attachments.load(
-                     assigns.message_id,
-                     assigns.booking_id
-                   )
-               ),
+             source_attachments: source_attachments,
              form: to_form(Draft.changeset(draft, %{})),
              headers_available: recipients.headers_available,
              error: nil,

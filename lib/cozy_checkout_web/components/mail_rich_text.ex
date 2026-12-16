@@ -65,7 +65,13 @@ defmodule CozyCheckoutWeb.MailRichText do
   attr :html, :string, default: nil
 
   def content(assigns) do
-    assigns = assign(assigns, :safe_html, RichText.safe(assigns.html))
+    safe_html =
+      case RichText.normalize(assigns.html, :message) do
+        {:ok, %{html: html, text: text}} when text != "" -> Phoenix.HTML.raw(html)
+        _ -> nil
+      end
+
+    assigns = assign(assigns, :safe_html, safe_html)
 
     ~H"""
     <div :if={!is_nil(@safe_html)} class="mail-rich-text break-words">{@safe_html}</div>

@@ -66,5 +66,23 @@ with sync_playwright() as p:
         ''', arg=before_resize['height'])
         page.evaluate('hook.destroyed()')
 
+    # The thread snippet wraps to two lines; empty HTML paragraphs keep their height.
+    for width in [1280, 390]:
+        page.set_viewport_size({'width': width, 'height': 850})
+        page.set_content('''<!doctype html>
+          <style>p {margin:0} .fixture {width:min(18rem, 90vw); line-height:20px}</style>
+          <div class="fixture">
+            <span class="mail-thread-preview"></span>
+            <div class="mail-rich-text"><p>First</p><p></p><p>Second</p></div>
+          </div>''')
+        page.add_style_tag(content=css)
+        page.add_style_tag(content=(root / 'assets/css/mail-rich-text.css').read_text())
+        page.locator('.mail-thread-preview').evaluate("el => el.textContent = 'Dobrý den, informace o pobytu. '.repeat(30)")
+        snippet = page.locator('.mail-thread-preview').bounding_box()
+        assert abs(snippet['height'] - 40) <= 1, (width, snippet)
+        paragraphs = page.locator('.mail-rich-text p').all()
+        assert paragraphs[1].bounding_box()['height'] >= paragraphs[0].bounding_box()['height'] - 1
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
     browser.close()
 print('Mail workspace: refresh preserves scroll, panel position and height on desktop/mobile; resize still works')

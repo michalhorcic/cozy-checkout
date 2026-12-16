@@ -25,6 +25,7 @@ defmodule CozyCheckout.Correspondence.Message do
     field :subject, :string
     field :html_body, :string
     field :text_body, :string
+    field :display_text, :string
     field :encoding_repaired, :boolean, default: false
     field :has_attachments, :boolean, default: false
     timestamps(type: :utc_datetime_usec)
@@ -47,6 +48,7 @@ defmodule CozyCheckout.Correspondence.Message do
       :recipients,
       :subject,
       :text_body,
+      :display_text,
       :has_attachments,
       :encoding_repaired
     ])
