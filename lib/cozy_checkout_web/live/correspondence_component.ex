@@ -315,10 +315,10 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
   end
 
   defp open_body(socket, id, bodies) do
+    files = CozyCheckout.Correspondence.Attachments.load(id, socket.assigns.booking_id)
     body = Correspondence.get_content!(id, socket.assigns.booking_id)
     {:ok, _} = Correspondence.set_unread(id, socket.assigns.booking_id, false)
     notify(socket)
-    files = CozyCheckout.Correspondence.Attachments.load(id, socket.assigns.booking_id)
     Map.put(bodies, id, Map.put(body, :attachments, files))
   end
 

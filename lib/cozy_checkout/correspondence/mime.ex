@@ -106,6 +106,17 @@ defmodule CozyCheckout.Correspondence.MIME do
         else: Enum.map_join(html, "\n", &html_text(clean(&1.body || "", mode)))
 
     if byte_size(body) > 500_000, do: throw(:text_limit)
+    body = clean(body, mode)
+
+    display_text =
+      html
+      |> Enum.map_join("\n", &clean(&1.body || "", mode))
+      |> CozyCheckout.Correspondence.ReadingText.from_html()
+      |> case do
+        {:ok, text} -> text
+        _ -> body
+      end
+
     subject = clean(mail.headers["subject"] || "", mode)
 
     identity =
@@ -130,7 +141,8 @@ defmodule CozyCheckout.Correspondence.MIME do
        sender: sender,
        recipients: recipients,
        subject: subject,
-       text_body: clean(body, mode),
+       text_body: body,
+       display_text: display_text,
        encoding_repaired: mode == :replace,
        has_attachments: manifest != [],
        attachments: manifest,

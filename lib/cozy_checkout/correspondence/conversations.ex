@@ -25,7 +25,7 @@ defmodule CozyCheckout.Correspondence.Conversations do
             count(*) FILTER (WHERE m.unread AND m.direction = 'incoming') AS unread,
             max(m.sent_at) AS last_at,
             (array_agg(m.subject ORDER BY m.sent_at DESC, m.id DESC))[1] AS subject,
-            (array_agg(left(m.text_body, 180) ORDER BY m.sent_at DESC, m.id DESC))[1] AS preview,
+            (array_agg(left(btrim(regexp_replace(left(coalesce(m.display_text, m.text_body, ''), 2000), '[[:space:]]+', ' ', 'g')), 180) ORDER BY m.sent_at DESC, m.id DESC))[1] AS preview,
             coalesce(array_agg(DISTINCT m.booking_id::text) FILTER (WHERE m.booking_id IS NOT NULL), '{}') AS booking_ids,
             bool_or(d.normalized_message_id IS NOT NULL) AS ambiguous,
         count(*) FILTER (WHERE NOT m.thread_headers_loaded) AS pending_headers,

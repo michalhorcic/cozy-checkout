@@ -2,6 +2,38 @@ defmodule CozyCheckout.CorrespondenceMIMETest do
   use ExUnit.Case, async: true
   alias CozyCheckout.Correspondence.MIME
 
+  test "reading text prefers HTML structure without changing plain MIME content or identity" do
+    raw =
+      message(
+        "Content-Type: multipart/alternative; boundary=reading\r\n",
+        "--reading\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" <>
+          "S pozdravemBc. Host\r\n" <>
+          "--reading\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n" <>
+          "<div>S pozdravem</div><div>Bc. Host</div>\r\n--reading--"
+      )
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+    assert String.trim(attrs.text_body) == "S pozdravemBc. Host"
+    assert attrs.display_text == "S pozdravem\nBc. Host"
+    assert {:ok, copy} = MIME.decode("Received: by copy\r\n" <> raw, "incoming", nil)
+    assert copy.content_fingerprint == attrs.content_fingerprint
+  end
+
+  test "plain-only and empty HTML alternatives use the original text for reading" do
+    assert {:ok, attrs} = MIME.decode(message("", "First\r\n\r\nSecond"), "incoming", nil)
+    assert attrs.display_text == attrs.text_body
+
+    raw =
+      message(
+        "Content-Type: multipart/alternative; boundary=reading\r\n",
+        "--reading\r\nContent-Type: text/plain\r\n\r\nOriginal text\r\n" <>
+          "--reading\r\nContent-Type: text/html\r\n\r\n<p><br></p>\r\n--reading--"
+      )
+
+    assert {:ok, attrs} = MIME.decode(raw, "incoming", nil)
+    assert attrs.display_text == attrs.text_body
+  end
+
   test "diagnostic headers survive broken MIME without persisting body or controls" do
     raw =
       "From: =?UTF-8?B?xaBrb2xh?= <school@example.com>\r\nSubject: =?UTF-8?B?RG90YXo=?=\r\n na pobyt\r\nContent-Type: text/plain; charset=unknown\r\n\r\nPrivate body\r\nSubject: body injection"

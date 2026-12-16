@@ -1099,6 +1099,27 @@ Samotná shoda textu ani Message-ID nestačí. Importní algoritmus otisků se n
 Příchozí a externě odeslané zprávy se dál zobrazují jako escapovaný prostý text.
 Seznamy nenačítají HTML ani podpis po jednotlivých řádcích.
 
+Pro čtení se při importu navíc ukládá `display_text`: prostý text odvozený z HTML
+varianty zprávy, pokud je dostupná a čitelná. Zachovává odstavce, zalomení,
+podpisové řádky, citace, odrážky, oddělení buněk tabulek a cíle bezpečných odkazů.
+Skripty, styly, komentáře ani vzdálené obrázky se nespouštějí a nestahují.
+Prázdné, neplatné nebo příliš složité HTML použije původní textovou variantu.
+Původní `text_body`, MIME otisk, odeslané snapshoty a obsah konceptů se nemění.
+
+Migrace `20261216120000_add_mail_reading_text.exs` přidává nullable textový sloupec
+bez hromadného stahování historie. U starších zpráv se doplní při otevření těla
+nebo odpovědi společně s existujícím načtením příloh, přes read-only IMAP
+`BODY.PEEK`, po ověření UIDVALIDITY a obsahového otisku. Po úspěchu se varianta
+uloží a znovu nestahuje; při výpadku zůstane dostupný původní text a další
+otevření může načtení zopakovat. Zprávy bez dostupné serverové kopie zůstanou
+u dosavadního textu. Zobrazení nemění příznak přečtení na IMAP serveru.
+
+Stejnou čitelnou variantu používá zdroj odpovědi, otevřené tělo i náhledy zpráv
+a vláken. Náhledy sjednotí bílé znaky před zkrácením; náhled vlákna má nejvýše
+dva řádky, sbalená zpráva tři. Dotazy nadále vracejí omezené náhledy jedním
+dotazem na stránku. Staré náhledy se vylepší po prvním úspěšném otevření zprávy;
+seznam sám nevyvolává IMAP stahování jednotlivých zpráv.
+
 Nasazení vyžaduje migraci `20261204030000_add_correspondence_rich_text.exs` před
 novou aplikací. Přidává jediný globální řádek `correspondence_settings` s prázdným
 podpisem a nullable HTML sloupce konceptů, fronty a zpráv. Staré texty se hromadně

@@ -262,6 +262,34 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
     assert Conversations.list(:all, 1, "Same subject").has_more
   end
 
+  test "thread previews use the latest reading text and messages retain chronological order" do
+    root = mail("reading-root@school", [], [], "Older question")
+    reply = mail("reading-reply@school", ["reading-root@school"], [], "Gluedlegacytext")
+
+    Repo.update!(
+      Ecto.Changeset.change(reply,
+        sent_at: ~U[2026-12-03 12:00:00.000000Z],
+        display_text: " \r\n\tDobrý den\n\n  " <> String.duplicate("ž", 600)
+      )
+    )
+
+    assert {threads, 1} = query_count(fn -> Conversations.list(:all) end)
+    assert [thread] = threads.entries
+    assert thread.id == conversation(root)
+    assert thread.total == 2
+    assert thread.preview == "Dobrý den " <> String.duplicate("ž", 170)
+
+    assert {messages, 1} =
+             query_count(fn -> Correspondence.list_messages(:all, 1, "", false, thread.id) end)
+
+    assert [older, newer] = messages.entries
+    assert older.id == root.id
+    assert newer.id == reply.id
+    assert older.preview == "Older question"
+    assert newer.preview == "Dobrý den " <> String.duplicate("ž", 390)
+    refute Map.has_key?(newer, :display_text)
+  end
+
   test "one thread can span bookings, scoped reads and repairs preserve both assignments" do
     guest = Repo.insert!(Ecto.Changeset.change(%CozyCheckout.Guests.Guest{}, name: "School"))
 
