@@ -58,6 +58,15 @@ defmodule CozyCheckoutWeb.Router do
     get "/correspondence/attachments/:id", MailAttachmentController, :show
     get "/kitchen-costs/imports/:id/original", KitchenPriceImportController, :show
 
+    # A disconnected snapshot with its own assets: printing must not mutate the
+    # live workspace or switch its stylesheet between screen and print media.
+    live_session :shopping_print,
+      on_mount: [{CozyCheckoutWeb.AdminAuth, :ensure_admin}],
+      root_layout: {CozyCheckoutWeb.Layouts, :shopping_print},
+      layout: false do
+      live "/kitchen-shopping/print", ShoppingLive.Index, :print
+    end
+
     import Phoenix.LiveDashboard.Router
 
     live_dashboard "/system",
@@ -188,7 +197,6 @@ defmodule CozyCheckoutWeb.Router do
       live "/freezer", FreezerLive.Index
 
       live "/kitchen-shopping", ShoppingLive.Index, :index
-      live "/kitchen-shopping/print", ShoppingLive.Index, :print
       live "/kitchen-costs", KitchenCostsLive.Index, :index
       live "/kitchen-costs/new", KitchenCostsLive.Index, :new
       live "/kitchen-costs/imports/:id", KitchenCostsLive.Index, :review

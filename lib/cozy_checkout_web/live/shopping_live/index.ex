@@ -6,10 +6,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   import CozyCheckoutWeb.KitchenComponents
 
   @impl true
-  def mount(_, _, socket) do
+  def mount(params, _, socket) do
+    excluded =
+      if socket.assigns.live_action == :print,
+        do: decode_exclusions(params["excluded"]),
+        else: []
+
     {:ok,
      socket
-     |> assign(:excluded_recipes, [])
+     |> assign(:excluded_recipes, excluded)
      |> assign(:search, "")
      |> assign(:category, "")
      |> assign(:mode, "")
@@ -74,12 +79,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   end
 
   def handle_event("filter", %{"filter" => p}, socket) do
-    {:noreply,
-     socket
-     |> assign(:search, p["search"] || "")
-     |> assign(:category, p["category"] || "")
-     |> assign(:mode, p["mode"] || "")
-     |> filter_rows()}
+    filters = %{search: p["search"] || "", category: p["category"] || "", mode: p["mode"] || ""}
+
+    # WebKit emits change again when the search field loses focus. Resetting
+    # unchanged stream rows between mousedown and mouseup cancels the click.
+    if Enum.all?(filters, fn {key, value} -> socket.assigns[key] == value end) do
+      {:noreply, socket}
+    else
+      {:noreply, socket |> assign(filters) |> filter_rows()}
+    end
   end
 
   def handle_event("restore_excluded_recipes", %{"ids" => ids}, socket) when is_list(ids) do
@@ -296,6 +304,15 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   end
 
   defp decode_checks(_), do: %{}
+
+  defp decode_exclusions(value) when is_binary(value) do
+    case Jason.decode(value) do
+      {:ok, ids} when is_list(ids) -> Enum.filter(ids, &is_binary/1)
+      _ -> []
+    end
+  end
+
+  defp decode_exclusions(_), do: []
 
   defp shopping_path(action, p, filters \\ %{}) do
     params =

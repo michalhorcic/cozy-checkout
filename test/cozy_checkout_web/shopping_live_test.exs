@@ -226,6 +226,41 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     assert has_element?(view, "#shopping-buy-#{ingredient.id}", "13,5 kg")
   end
 
+  test "print is a complete disconnected snapshot with isolated assets and recipe exclusions", %{
+    conn: conn
+  } do
+    {ingredient, recipe} = shopping_recipe()
+    shopping_booking(recipe)
+    print_path = "/admin/kitchen-shopping/print?from=2027-01-08&to=2027-01-10"
+    html = conn |> get(print_path) |> html_response(200)
+    document = LazyHTML.from_document(html)
+    assert LazyHTML.query(document, "#rows-#{ingredient.id}") |> Enum.any?()
+    assert LazyHTML.query(document, "#print-shopping[data-shopping-print-button]") |> Enum.any?()
+    assert LazyHTML.query(document, "link[href*='/assets/js/shopping_print.css']") |> Enum.any?()
+    assert LazyHTML.query(document, "script[src*='/assets/js/shopping_print.js']") |> Enum.any?()
+    refute LazyHTML.query(document, "link[href*='/assets/css/app']") |> Enum.any?()
+    refute LazyHTML.query(document, "script[src*='/assets/js/app']") |> Enum.any?()
+    refute LazyHTML.query(document, "#admin-shell") |> Enum.any?()
+
+    excluded = URI.encode_www_form(Jason.encode!([recipe.id]))
+    html = conn |> get(print_path <> "&excluded=" <> excluded) |> html_response(200)
+    document = LazyHTML.from_document(html)
+    refute LazyHTML.query(document, "#rows-#{ingredient.id}") |> Enum.any?()
+    assert html =~ "Vyřazené recepty:"
+    assert html =~ recipe.name
+
+    for invalid <- ["broken-json", "{}", "null"] do
+      html =
+        conn
+        |> get(print_path <> "&excluded=" <> URI.encode_www_form(invalid))
+        |> html_response(200)
+
+      assert LazyHTML.from_document(html)
+             |> LazyHTML.query("#rows-#{ingredient.id}")
+             |> Enum.any?()
+    end
+  end
+
   test "unchecked print omits only unchanged checked rows and rebuilds category headings", %{
     conn: conn
   } do

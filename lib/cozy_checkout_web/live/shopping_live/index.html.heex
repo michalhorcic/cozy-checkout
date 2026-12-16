@@ -9,6 +9,7 @@
   <div
     id="kitchen-shopping-page"
     phx-hook="ShoppingExclusions"
+    data-excluded-recipes={Jason.encode!(@excluded_recipes)}
     class={[
       "kitchen-shopping food-page print:bg-white print:p-0",
       @live_action == :print && "shopping-print"
@@ -24,15 +25,19 @@
             <.link
               :if={@result}
               id="print-shopping-list"
-              navigate={shopping_path(:print, @range_form.params)}
+              href={shopping_path(:print, @range_form.params)}
+              data-shopping-print
               target="_blank"
+              rel="noopener"
               class="inline-flex items-center gap-2 rounded-lg border border-secondary-200 bg-white px-4 py-2.5 text-sm font-semibold text-primary-500 hover:border-tertiary-400"
             ><.icon name="hero-printer" class="h-5 w-5" />Tisk celého seznamu</.link>
             <.link
               :if={@result}
               id="print-filtered-shopping-list"
-              navigate={shopping_path(:print, @range_form.params, @filter_form.params)}
+              href={shopping_path(:print, @range_form.params, @filter_form.params)}
+              data-shopping-print
               target="_blank"
+              rel="noopener"
               class="inline-flex items-center gap-2 rounded-lg border border-secondary-200 bg-white px-4 py-2.5 text-sm font-semibold text-primary-500 hover:border-tertiary-400"
             ><.icon name="hero-printer" class="h-5 w-5" />Tisk podle filtru</.link>
           </:actions>
@@ -41,7 +46,7 @@
       <header :if={@live_action == :print} class="shopping-print-header mb-4">
         <div class="mb-5 flex justify-between gap-4 print:hidden">
           <.link
-            navigate={
+            href={
               shopping_path(:index, @range_form.params, %{
                 search: @search,
                 category: @category,
@@ -53,7 +58,7 @@
           <button
             id="print-shopping"
             type="button"
-            phx-click={JS.dispatch("kitchen:print")}
+            data-shopping-print-button
             class="rounded-lg bg-primary-500 px-5 py-2 font-semibold text-white"
           >Vytisknout</button>
         </div>
@@ -182,7 +187,7 @@
                   class="ml-2 font-semibold underline print:hidden"
                 >Otevřít rezervaci</.link>
                 <button
-                  :if={issue.ingredient}
+                  :if={issue.ingredient && @live_action != :print}
                   type="button"
                   phx-click="edit_purchase"
                   phx-value-id={issue.ingredient.id}
@@ -338,6 +343,7 @@
                 target="_blank"
                 rel="noopener"
                 data-print-unchecked
+                data-shopping-print
                 class="font-semibold text-tertiary-600 underline"
               ><.icon name="hero-printer" class="h-4 w-4" />Tisk jen nezaškrtnutých</.link>
               <button

@@ -134,4 +134,38 @@ third =
     "document" => Map.put(Procedure.empty(), "steps", [first, second, third])
   })
 
+# A fully calculated shopping list for printing without any live dependencies.
+{:ok, print_category} =
+  Recipes.create_ingredient_category(%{
+    name: "Safari print fixture #{System.system_time(:microsecond)}"
+  })
+
+print_ingredients =
+  for name <- ["Safari print flour", "Safari print salt"] do
+    {:ok, ingredient} =
+      Recipes.create_ingredient(%{
+        name: "#{name} #{System.system_time(:microsecond)}",
+        category_id: print_category.id,
+        base_unit: "kg",
+        purchase_mode: "Sezona",
+        package_size: "1"
+      })
+
+    ingredient
+  end
+
+{:ok, print_recipe} =
+  Recipes.create_recipe(%{
+    name: "Safari print recipe #{System.system_time(:microsecond)}",
+    base_servings: "10",
+    lines: Enum.map(print_ingredients, &%{ingredient_id: &1.id, quantity: "2", unit: "kg"})
+  })
+
+{print_booking, _} = CozyCheckout.ShoppingFixtures.shopping_booking(print_recipe)
+
+{:ok, _} =
+  CozyCheckout.Guests.update_guest(print_booking.guest, %{
+    name: "Safari print booking #{System.system_time(:microsecond)}"
+  })
+
 Process.sleep(:infinity)

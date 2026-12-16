@@ -226,6 +226,10 @@ upozornění na neúplné podklady a při prázdném výběru zobrazí vysvětle
 **Tisk celého seznamu** zahrnuje všechny položky zvoleného období a
 skupiny, včetně upozornění; vyhledávací filtry se do tisku nepřenášejí.
 **Tisk podle filtru** zachovává filtr a zahrnuje i zaškrtnuté položky.
+Všechny tři varianty otevírají samostatný neměnný tiskový náhled s vlastními
+styly, bez živého připojení aplikace. Otevření a zavření tiskového dialogu
+nemění původní seznam ani jeho zaškrtnutí. Vyřazené recepty se do náhledu
+předávají společně s výběrem; pro novější podklady otevřete nový náhled.
 
 ### Snídaňový bufet pro první víkend
 

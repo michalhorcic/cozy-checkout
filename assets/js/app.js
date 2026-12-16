@@ -316,8 +316,6 @@ window.addEventListener("phx:download_csv", (event) => {
   URL.revokeObjectURL(url)
 })
 
-window.addEventListener("kitchen:print", () => window.print())
-
 // Install before phx-mounted commands can dispatch scroll-lock events.
 initScrollLock()
 
