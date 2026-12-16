@@ -866,18 +866,18 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
 
     cond do
       summary.state == "personal" ->
-        "hover:bg-secondary-50"
+        "even:bg-secondary-50 hover:bg-secondary-100"
 
       summary.overdue ->
-        "bg-error/5 hover:bg-error/10"
+        "bg-error/5 even:bg-error/10 hover:bg-error/15 even:hover:bg-error/15"
 
       summary.payment_state == "overpaid" or
         (summary.final_count > 0 and summary.payment_state in ["unpaid", "partial"]) or
           (stay_ended? and missing_final?) ->
-        "bg-warning/5 hover:bg-warning/10"
+        "bg-warning/5 even:bg-warning/10 hover:bg-warning/15 even:hover:bg-warning/15"
 
       true ->
-        "hover:bg-secondary-50"
+        "even:bg-secondary-50 hover:bg-secondary-100"
     end
   end
 
