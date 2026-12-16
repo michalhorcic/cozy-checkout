@@ -59,7 +59,7 @@ defmodule CozyCheckout.Meals.BookingMenuEditorTest do
     for overrides <- [
           %{meal_plan: "none"},
           %{meal_plan: nil},
-          %{check_out_date: nil},
+          %{check_out_date: nil, meal_plan: nil},
           %{status: "cancelled"}
         ] do
       incomplete = menu_booking_fixture(overrides)
@@ -203,6 +203,71 @@ defmodule CozyCheckout.Meals.BookingMenuEditorTest do
            ]
            |> hd()
            |> Map.fetch!(:counts) == %{adults: 20, children: 5, total: 25}
+  end
+
+  test "every booking menu writer advances the shared revision even without parent changes" do
+    booking = menu_booking_fixture()
+    variant = variant_fixture()
+    initial = assign_variant(booking, variant)
+
+    writers = [
+      fn _menu ->
+        {:ok, draft} = MenuPlanning.booking_draft(booking.id)
+        save(draft)
+      end,
+      fn _menu ->
+        {:ok, preview} = MenuPlanning.preview(booking.id, variant.id)
+        MenuPlanning.apply_variant(booking.id, variant.id, preview.token)
+      end,
+      fn menu ->
+        item = hd(menu.items)
+
+        MenuRecipes.save_booking_item(
+          booking.id,
+          item.id,
+          MenuRecipes.item_params(item),
+          MenuPlanning.item_version(item)
+        )
+      end,
+      fn menu ->
+        item = hd(menu.items)
+
+        CozyCheckout.Recipes.Links.save(
+          "booking",
+          item.id,
+          item.recipe_id,
+          MenuRecipes.item_params(item)["supplement_recipe_ids"],
+          MenuPlanning.item_version(item)
+        )
+      end,
+      fn menu ->
+        item = hd(menu.items)
+
+        MenuPlanning.update_booking_item(
+          booking.id,
+          item.id,
+          %{note: item.note},
+          MenuPlanning.item_version(item)
+        )
+      end,
+      fn menu ->
+        item = hd(menu.items)
+        MenuPlanning.allow_item_replacement(booking.id, item.id, MenuPlanning.item_version(item))
+      end,
+      fn menu ->
+        item = hd(menu.items)
+        MenuPlanning.allow_item_replacement(booking.id, item.id, MenuPlanning.item_version(item))
+      end
+    ]
+
+    Enum.reduce(writers, initial, fn write, before ->
+      {:ok, older_draft} = MenuPlanning.booking_draft(booking.id)
+      assert {:ok, _} = write.(before)
+      current = MenuPlanning.get_booking_menu(booking.id)
+      assert current.lock_version == before.lock_version + 1
+      assert {:error, :stale_item} = save(older_draft)
+      current
+    end)
   end
 
   test "forged items, duplicate and newly archived recipes roll back the entire save" do

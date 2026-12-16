@@ -45,8 +45,6 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     view |> element("#apply-booking-menu") |> render_click()
     refute has_element?(view, "#booking-menu-unassigned")
     assert has_element?(view, "#flash-success .bg-emerald-50", "Menu přiřazeno")
-    menu = MenuPlanning.get_booking_menu(booking.id)
-    item = hd(menu.items)
     assert has_element?(view, "#booking-stay-editor")
     view |> element("#menu-slot-0 button[phx-click='toggle_note']") |> render_click()
 

@@ -20,6 +20,9 @@ defmodule CozyCheckout.Meals.MenuRecipes do
     }
   end
 
+  # Completeness does not depend on recipe preloads; recipe links are the source of truth.
+  def complete?(item), do: not is_nil(item.recipe_id) and not legacy?(item)
+
   def legacy?(item),
     do:
       is_nil(item.recipe_links_reviewed_at) and
@@ -213,7 +216,7 @@ defmodule CozyCheckout.Meals.MenuRecipes do
         |> then(fn cs ->
           if proposal.menu, do: CS.optimistic_lock(cs, :lock_version), else: cs
         end)
-        |> Repo.insert_or_update!()
+        |> Repo.insert_or_update!(force: true)
 
       kept = MapSet.new(children, & &1.data.id)
       for {_id, item} <- existing, not MapSet.member?(kept, item.id), do: Repo.delete!(item)

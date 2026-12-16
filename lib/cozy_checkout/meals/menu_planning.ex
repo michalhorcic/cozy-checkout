@@ -91,7 +91,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
 
     Enum.count(booking_slots(booking), fn key ->
       item = by_slot[key]
-      is_nil(item) or MenuRecipes.issues(item) != []
+      is_nil(item) or not MenuRecipes.complete?(item)
     end)
   end
 
@@ -182,7 +182,10 @@ defmodule CozyCheckout.Meals.MenuPlanning do
 
   # Every writer holds the booking lock first, including legacy item editors.
   def bump_booking_menu!(menu) do
-    menu |> Changeset.change() |> Changeset.optimistic_lock(:lock_version) |> Repo.update!()
+    menu
+    |> Changeset.change()
+    |> Changeset.optimistic_lock(:lock_version)
+    |> Repo.update!(force: true)
   end
 
   @doc "Immediate selection; application still rechecks compatibility and preserves manual edits."
@@ -554,7 +557,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
       |> then(fn cs ->
         if preview.menu, do: Changeset.optimistic_lock(cs, :lock_version), else: cs
       end)
-      |> Repo.insert_or_update!()
+      |> Repo.insert_or_update!(force: true)
 
     desired = MapSet.new(preview.rows, &{&1.date, &1.meal_type})
 
@@ -653,8 +656,9 @@ defmodule CozyCheckout.Meals.MenuPlanning do
     menus =
       Repo.all(
         from m in BookingMenu,
+          left_join: i in assoc(m, :items),
           where: m.booking_id in ^Enum.map(bookings, & &1.id),
-          preload: [items: [:recipe, recipe_supplements: :recipe]]
+          preload: [items: i]
       )
       |> Map.new(&{&1.booking_id, &1})
 
@@ -723,7 +727,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
         manually_edited: item.manually_edited,
         booking: item.booking_menu.booking,
         variant_name: source_name(item.booking_menu),
-        complete?: MenuRecipes.issues(item) == []
+        complete?: MenuRecipes.complete?(item)
       }
     end)
     |> Enum.sort_by(
