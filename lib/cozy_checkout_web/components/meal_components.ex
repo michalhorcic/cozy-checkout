@@ -96,7 +96,9 @@ defmodule CozyCheckoutWeb.MealComponents do
           class="text-sm font-semibold text-tertiary-600 underline"
         >{group.booking.guest.name}</.link>
         <.portion_count id={"#{@id}-portions-#{group.id}"} counts={group.counts} />
-        <p class="whitespace-pre-line text-sm text-primary-500">{group.menu_text}</p>
+        <p class="whitespace-pre-line text-sm text-primary-500">
+          {group.menu_text || "Chybí hlavní recept"}
+        </p>
         <p :if={group.supplements} class="mt-1 whitespace-pre-line text-xs text-primary-400">
           {group.supplements}
         </p>

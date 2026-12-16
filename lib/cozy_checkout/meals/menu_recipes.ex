@@ -20,6 +20,9 @@ defmodule CozyCheckout.Meals.MenuRecipes do
     }
   end
 
+  # Completeness does not depend on recipe preloads; recipe links are the source of truth.
+  def complete?(item), do: not is_nil(item.recipe_id) and not legacy?(item)
+
   def legacy?(item),
     do:
       is_nil(item.recipe_links_reviewed_at) and
@@ -151,6 +154,95 @@ defmodule CozyCheckout.Meals.MenuRecipes do
     Ecto.CastError -> {:error, :invalid_recipe}
   end
 
+  @doc "Atomically saves a reviewed whole-stay draft; coordinates and portions come from the booking."
+  def save_booking_menu(booking_id, attrs, token, confirm_removed \\ false) do
+    Repo.transaction(fn ->
+      Repo.one!(
+        from b in Booking, where: b.id == ^booking_id and is_nil(b.deleted_at), lock: "FOR UPDATE"
+      )
+
+      proposal =
+        case MenuPlanning.booking_draft(booking_id) do
+          {:ok, proposal} -> proposal
+          _ -> Repo.rollback(:stale_item)
+        end
+
+      if proposal.token != token, do: Repo.rollback(:stale_item)
+
+      if proposal.removed != [] and confirm_removed != true,
+        do: Repo.rollback(:confirm_removal)
+
+      submitted =
+        attrs |> stringify() |> Map.get("items", []) |> rows() |> Enum.map(&sanitize_item/1)
+
+      if length(submitted) != length(proposal.rows), do: Repo.rollback(:invalid_item)
+      existing = if proposal.menu, do: Map.new(proposal.menu.items, &{&1.id, &1}), else: %{}
+
+      children =
+        Enum.zip(proposal.rows, submitted)
+        |> Enum.map(fn {slot, params} ->
+          if {to_string(params["day_number"]), params["meal_type"], params["id"]} !=
+               {to_string(slot["day_number"]), slot["meal_type"], slot["id"]},
+             do: Repo.rollback(:invalid_item)
+
+          old = existing[slot["id"]]
+
+          item =
+            old ||
+              %BookingMenuItem{
+                day_number: slot["day_number"],
+                date: slot["date"],
+                meal_type: slot["meal_type"],
+                menu_text: ""
+              }
+
+          cs = item |> BookingMenuItem.changeset(params) |> review_changeset()
+          if not cs.valid?, do: Repo.rollback(cs)
+          content = ~w(recipe_id supplement_recipe_ids note reviewed)
+          changed = Map.take(params, content) != Map.take(slot, content)
+
+          cs
+          |> CS.put_change(:date, slot["date"])
+          |> CS.put_change(:manually_edited, (old && old.manually_edited) == true or changed)
+        end)
+
+      validate_recipes!(children, existing)
+
+      menu =
+        (proposal.menu || %CozyCheckout.Meals.BookingMenu{booking_id: booking_id})
+        |> CozyCheckout.Meals.BookingMenu.changeset(%{
+          booking_signature: MenuPlanning.booking_signature(proposal.booking)
+        })
+        |> then(fn cs ->
+          if proposal.menu, do: CS.optimistic_lock(cs, :lock_version), else: cs
+        end)
+        |> Repo.insert_or_update!(force: true)
+
+      kept = MapSet.new(children, & &1.data.id)
+      for {_id, item} <- existing, not MapSet.member?(kept, item.id), do: Repo.delete!(item)
+
+      # Move in the direction of the date shift so the unique date/type index never collides.
+      old_first = if proposal.menu, do: proposal.menu.booking_signature["check_in_date"]
+      backwards = old_first && old_first > Date.to_iso8601(proposal.booking.check_in_date)
+
+      children
+      |> Enum.sort_by(
+        &Date.to_gregorian_days(CS.get_field(&1, :date)),
+        if(backwards, do: :asc, else: :desc)
+      )
+      |> Enum.each(fn cs ->
+        saved = cs |> CS.put_change(:booking_menu_id, menu.id) |> Repo.insert_or_update!()
+        replace_supplements("booking", saved.id, CS.get_field(cs, :supplement_recipe_ids))
+      end)
+
+      MenuPlanning.get_booking_menu(booking_id)
+    end)
+  rescue
+    Ecto.StaleEntryError -> {:error, :stale_item}
+    Ecto.NoResultsError -> {:error, :stale_item}
+    Ecto.CastError -> {:error, :invalid_recipe}
+  end
+
   def save_booking_item(booking_id, item_id, attrs, expected) do
     Repo.transaction(fn ->
       booking =
@@ -173,6 +265,7 @@ defmodule CozyCheckout.Meals.MenuRecipes do
       if not cs.valid?, do: Repo.rollback(cs)
       validate_recipes!([cs], %{item.id => item})
       cs = cs |> review_changeset() |> CS.put_change(:manually_edited, true)
+      MenuPlanning.bump_booking_menu!(item.booking_menu)
       saved = Repo.update!(cs)
       replace_supplements("booking", item.id, CS.get_field(cs, :supplement_recipe_ids))
       Links.load!("booking", saved.id)

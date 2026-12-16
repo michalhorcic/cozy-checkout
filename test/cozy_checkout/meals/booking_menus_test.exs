@@ -157,7 +157,7 @@ defmodule CozyCheckout.Meals.BookingMenusTest do
 
     {:ok, fresh} = MenuPlanning.preview(booking.id, variant.id)
     assert fresh.errors == []
-    {:ok, menu} = MenuPlanning.apply_variant(booking.id, variant.id, fresh.token)
+    {:ok, menu} = MenuPlanning.apply_variant(booking.id, variant.id, fresh.token, true)
     assert hd(menu.items).date == ~D[2027-01-15]
     refute MenuPlanning.stale?(menu, changed)
     refute Repo.get(BookingMenuItem, edited.id)
@@ -308,7 +308,7 @@ defmodule CozyCheckout.Meals.BookingMenusTest do
 
     {:ok, preview} = MenuPlanning.preview(booking.id, variant.id)
     assert preview.errors == []
-    {:ok, updated} = MenuPlanning.apply_variant(booking.id, variant.id, preview.token)
+    {:ok, updated} = MenuPlanning.apply_variant(booking.id, variant.id, preview.token, true)
     kept = Enum.find(updated.items, &(&1.id == item.id))
     assert kept.day_number == 1
     assert kept.note == "Zachovaná večeře"
@@ -326,7 +326,12 @@ defmodule CozyCheckout.Meals.BookingMenusTest do
         check_out_date: ~D[2027-01-17]
       })
 
-    assign_variant(booking, variant)
+    {:ok, preview} = MenuPlanning.preview(booking.id, variant.id)
+
+    assert {:error, :confirm_removal} =
+             MenuPlanning.apply_variant(booking.id, variant.id, preview.token)
+
+    {:ok, _} = MenuPlanning.apply_variant(booking.id, variant.id, preview.token, true)
 
     assert {:error, :stale_item} =
              MenuPlanning.update_booking_item(

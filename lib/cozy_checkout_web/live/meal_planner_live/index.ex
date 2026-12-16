@@ -220,7 +220,12 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Index do
   end
 
   defp uncovered_count(day, type) do
-    assigned = day.group_menus[type] |> Enum.map(& &1.counts.total) |> Enum.sum()
+    assigned =
+      day.group_menus[type]
+      |> Enum.filter(& &1.complete?)
+      |> Enum.map(& &1.counts.total)
+      |> Enum.sum()
+
     max(day.portions[type].total - assigned, 0)
   end
 

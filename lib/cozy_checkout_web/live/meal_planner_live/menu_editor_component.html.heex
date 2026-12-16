@@ -4,6 +4,7 @@
   phx-target={@myself}
   data-dirty={to_string(@draft != @initial)}
   data-library-open={to_string(@library_open)}
+  data-focus-slot={if @mode == :stay and @focus_item, do: @active}
   class="space-y-2"
 >
   <p :if={@error} role="alert" class="rounded-lg bg-red-50 p-3 text-sm text-red-800">{@error}</p>
@@ -129,30 +130,37 @@
           ]}
         >
           <legend class="px-1 text-xs font-semibold text-primary-400">
-            Den {item["day_number"]} · {meal_label(item["meal_type"])}
+            {if @mode == :stay,
+              do: Calendar.strftime(item["date"], "%d.%m. %Y"),
+              else: "Den #{item["day_number"]}"} · {meal_label(item["meal_type"])}
           </legend>
           <div
             data-slot-index={index}
             data-role="main"
             title="Hlavní recept / bufet · přetažením nahradíte"
             aria-label="Hlavní recept / bufet · přetažením nahradíte"
-            class="flex min-w-0 items-center gap-1 rounded-md border border-dashed border-secondary-200 px-2 py-0.5"
+            class="flex min-w-0 flex-wrap items-center gap-1 rounded-md border border-dashed border-secondary-200 px-2 py-0.5"
           >
-            <span class="hidden text-[10px] uppercase text-primary-400 sm:inline">Hlavní</span>
-            <.recipe_pictogram pictogram={
-              @catalog[item["recipe_id"]] && @catalog[item["recipe_id"]].pictogram
-            } />
-            <p
-              class="min-w-0 flex-1 break-words text-sm font-semibold leading-5"
-              title={recipe_name(@catalog, item["recipe_id"])}
-            >
-              {recipe_name(@catalog, item["recipe_id"])}
-            </p>
-            <.icon
-              :if={@catalog[item["recipe_id"]] && @catalog[item["recipe_id"]].archived_at}
-              name="hero-exclamation-triangle"
-              class="h-4 w-4 shrink-0 text-amber-700"
-            />
+            <div class={[
+              "flex min-w-0 items-center gap-1",
+              if(@mode == :stay, do: "w-full sm:w-auto sm:flex-1", else: "flex-1")
+            ]}>
+              <span class="hidden text-[10px] uppercase text-primary-400 sm:inline">Hlavní</span>
+              <.recipe_pictogram pictogram={
+                @catalog[item["recipe_id"]] && @catalog[item["recipe_id"]].pictogram
+              } />
+              <p
+                class="min-w-0 flex-1 break-words text-sm font-semibold leading-5"
+                title={recipe_name(@catalog, item["recipe_id"])}
+              >
+                {recipe_name(@catalog, item["recipe_id"])}
+              </p>
+              <.icon
+                :if={@catalog[item["recipe_id"]] && @catalog[item["recipe_id"]].archived_at}
+                name="hero-exclamation-triangle"
+                class="h-4 w-4 shrink-0 text-amber-700"
+              />
+            </div>
             <.icon_action
               icon={if item["recipe_id"], do: "hero-pencil-square", else: "hero-plus"}
               label={if item["recipe_id"], do: "Vyměnit recept", else: "Přidat hlavní recept"}
@@ -172,12 +180,31 @@
             />
             <.icon_action
               icon="hero-squares-plus"
-              label="Přidat doplněk"
+              label={if @mode == :stay, do: "Přidat chod", else: "Přidat doplněk"}
+              show_label={@mode == :stay}
               phx-click="activate"
               phx-target={@myself}
               phx-value-index={index}
               phx-value-role="extra"
             />
+            <span
+              :if={@mode == :stay and not is_nil(item["id"])}
+              id={"item-recipes-#{item["id"]}"}
+            >
+              <.link
+                navigate={
+                  CozyCheckoutWeb.FoodNavigation.with_context(
+                    ~p"/admin/recipes/menu/booking/#{item["id"]}",
+                    CozyCheckoutWeb.FoodNavigation.for_booking(@proposal.booking)
+                  )
+                }
+                title="Suroviny pro skupinu"
+                aria-label="Suroviny pro skupinu"
+                class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-tertiary-600 hover:bg-tertiary-50 sm:min-h-8 sm:min-w-8"
+              >
+                <.icon name="hero-beaker" class="h-4 w-4" />
+              </.link>
+            </span>
             <.icon_action
               icon="hero-chat-bubble-left-ellipsis"
               label={
@@ -206,6 +233,7 @@
             Archivovaný recept — před novým přiřazením ho nahraďte.
           </p>
           <div
+            :if={@mode != :stay or item["supplement_recipe_ids"] != []}
             data-slot-index={index}
             data-role="extra"
             title="Doplňky · přetažením přidáte další"
@@ -226,6 +254,16 @@
               <span class="min-w-0 flex-1 break-words leading-5" title={recipe_name(@catalog, id)}><span class="text-xs text-primary-400">{position +
                 1}.</span> {recipe_name(@catalog, id)}{if @catalog[id] && @catalog[id].archived_at,
                 do: " (archivovaný)"}</span>
+              <.icon_action
+                :if={@mode == :stay}
+                icon="hero-pencil-square"
+                label={"Vyměnit #{recipe_name(@catalog, id)}"}
+                phx-click="activate"
+                phx-target={@myself}
+                phx-value-index={index}
+                phx-value-role="extra"
+                phx-value-replace={id}
+              />
               <.icon_action
                 icon="hero-chevron-up"
                 label={"Posunout #{recipe_name(@catalog, id)} nahoru"}
@@ -256,6 +294,7 @@
               />
             </div>
           </div>
+          <.freezer_notice :if={@mode == :stay} items={freezer_items(assigns, item)} />
           <div
             :if={MapSet.member?(@open_notes, coordinate(item))}
             id={"editor-note-panel-#{index}"}
@@ -359,21 +398,45 @@
           />
         </div>
       </div>
-      <div class="flex items-center justify-end gap-2">
+      <div
+        :if={@mode == :stay and @proposal.removed != []}
+        id="removed-menu-services"
+        class="rounded-lg bg-amber-50 p-3 text-sm"
+      >
+        <p class="font-semibold">Odstranit z rozpisu:</p>
+        <ul class="my-2">
+          <li :for={item <- @proposal.removed}>
+            {Calendar.strftime(item.date, "%d.%m. %Y")} · {meal_label(item.meal_type)} · {MenuRecipes.display(
+              item
+            ).main}
+            {MenuRecipes.display(item).supplements}
+            {if item.note, do: " · #{item.note}"}
+            <p :if={MenuRecipes.legacy?(item)}>{MenuRecipes.display(item).original}</p>
+          </li>
+        </ul>
+        <.input
+          type="checkbox"
+          name="editor[confirm_removed]"
+          id="confirm-removed-services"
+          checked={@confirm_removed}
+          label="Odstranit tato podání"
+        />
+      </div>
+      <div class="sticky bottom-2 z-10 flex items-center justify-end gap-2 rounded-lg bg-white p-2 shadow-sm">
         <.link
           navigate={@return_to}
           data-menu-cancel
           title="Zrušit neuložené změny"
           aria-label="Zrušit neuložené změny"
           class="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md p-2 text-primary-400 hover:bg-secondary-50"
-        ><.icon name="hero-x-mark" class="h-5 w-5" /></.link>
+        ><.icon name="hero-x-mark" class="h-5 w-5" /><span :if={@mode == :stay}>Zrušit</span></.link>
         <.button
           id="save-menu-variant"
           type="submit"
           title="Uložit menu"
           aria-label="Uložit menu"
           phx-disable-with="Ukládám…"
-        ><.icon name="hero-check" class="h-5 w-5" /></.button>
+        ><.icon name="hero-check" class="h-5 w-5" /><span :if={@mode == :stay}>Uložit</span></.button>
       </div>
     </.form>
     <aside
@@ -427,7 +490,11 @@
         </h3>
         <.icon_action
           icon={if @role == "main", do: "hero-check-circle", else: "hero-plus-circle"}
-          label={if @role == "main", do: "Použít jako hlavní recept", else: "Přidat jako doplněk"}
+          label={
+            if @role == "main",
+              do: "Použít jako hlavní recept",
+              else: if(@mode == :stay, do: "Přidat jako chod", else: "Přidat jako doplněk")
+          }
           phx-click="select_recipe"
           phx-target={@myself}
           phx-value-id={recipe.id}

@@ -172,9 +172,9 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
         socket
       ) do
     result =
-      case Ecto.UUID.cast(variant_id) do
-        {:ok, variant_id} -> MenuPlanning.assign_variant(id, variant_id)
-        :error -> {:error, :variant_unavailable}
+      case {socket.assigns.booking_menus[id], Ecto.UUID.cast(variant_id)} do
+        {nil, {:ok, variant_id}} -> MenuPlanning.assign_variant(id, variant_id)
+        _ -> {:error, :variant_unavailable}
       end
 
     catering_result(socket, id, result)
@@ -677,6 +677,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
                     <.catering_cells
                       booking={booking}
                       variants={@menu_variants}
+                      return_to={build_path_with_params(~p"/admin/bookings", @current_params)}
                       menu={@booking_menus[booking.id]}
                       error={@catering_errors[booking.id]}
                     />
@@ -1108,6 +1109,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
 
   attr :booking, :map, required: true
   attr :variants, :list, required: true
+  attr :return_to, :string, required: true
   attr :menu, :any, default: nil
   attr :error, :string, default: nil
 
@@ -1179,7 +1181,7 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
       <div class="mb-1 text-xs font-medium text-primary-400 2xl:hidden">Menu</div>
       <div class="flex min-w-0 items-center gap-1">
         <.form
-          :if={@catered}
+          :if={@catered and is_nil(@menu) and length(@suitable) <= 30}
           for={@menu_form}
           id={"catering-menu-#{@booking.id}"}
           phx-change="assign_menu"
@@ -1199,21 +1201,23 @@ defmodule CozyCheckoutWeb.BookingLive.Index do
           />
         </.form>
         <span :if={not @catered}>—</span>
-        <.link
-          :if={not is_nil(@menu) and @catered}
-          navigate={~p"/admin/bookings/#{@booking.id}/menu"}
-          title="Zobrazit menu"
-          aria-label="Zobrazit menu"
-          class="inline-flex size-6 shrink-0 items-center justify-center rounded text-tertiary-600 hover:bg-tertiary-100 focus-visible:outline-2"
-        ><.icon name="hero-document-text" class="size-4" /></.link>
+        <div :if={@catered and not @disabled} class="min-w-0">
+          <p :if={@menu} class="truncate text-xs" title={MenuPlanning.source_name(@menu)}>
+            {MenuPlanning.source_name(@menu)}
+          </p>
+          <.link
+            id={"booking-menu-action-#{@booking.id}"}
+            navigate={~p"/admin/bookings/#{@booking.id}/menu?#{%{return_to: @return_to}}"}
+            class="inline-flex min-h-10 items-center text-xs font-semibold text-tertiary-700 underline"
+          >{if @menu, do: "Upravit menu", else: "Vytvořit menu"}</.link>
+        </div>
       </div>
       <p
-        :if={@catered and @stale}
+        :if={@catered and not is_nil(@menu) and MenuPlanning.menu_status(@menu, @booking)}
         id={"catering-stale-#{@booking.id}"}
-        title={"Původní menu: " <> @menu.variant_name <> ". Termín nebo stravování se změnilo; vyberte znovu vhodné menu."}
-        class="mt-1 flex items-center gap-1 text-xs text-warning"
+        class="mt-1 text-xs text-warning"
       >
-        <.icon name="hero-exclamation-triangle" class="size-3.5 shrink-0" /> Vybrat znovu
+        {MenuPlanning.menu_status(@menu, @booking)}
       </p>
     </td>
     <td class="min-w-0 py-2 align-top text-sm 2xl:px-2 2xl:py-3.5">

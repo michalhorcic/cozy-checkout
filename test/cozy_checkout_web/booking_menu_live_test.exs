@@ -45,22 +45,19 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     view |> element("#apply-booking-menu") |> render_click()
     refute has_element?(view, "#booking-menu-unassigned")
     assert has_element?(view, "#flash-success .bg-emerald-50", "Menu přiřazeno")
-    menu = MenuPlanning.get_booking_menu(booking.id)
-    item = hd(menu.items)
-    assert has_element?(view, "#assigned-portions-#{item.id}", "15 porcí")
-    view |> element("#edit-menu-item-#{item.id}") |> render_click()
+    assert has_element?(view, "#booking-stay-editor")
     view |> element("#menu-slot-0 button[phx-click='toggle_note']") |> render_click()
 
     view
-    |> form("#booking-menu-editor-#{item.id}-form",
+    |> form("#booking-stay-editor-form",
       editor: %{items: %{"0" => %{note: "Dietní ruční večeře"}}}
     )
     |> render_change()
 
-    view |> form("#booking-menu-editor-#{item.id}-form") |> render_submit()
+    view |> form("#booking-stay-editor-form") |> render_submit()
 
-    assert has_element?(view, "#manual-menu-item-#{item.id}")
-    assert has_element?(view, "#flash-success .bg-emerald-50", "Podání uloženo")
+    assert hd(MenuPlanning.get_booking_menu(booking.id).items).manually_edited
+    assert has_element?(view, "#flash-success .bg-emerald-50", "Menu uloženo")
     preview(view, variant)
     assert has_element?(view, "#booking-menu-preview", "Ruční úprava bude zachována")
     assert has_element?(view, "#booking-menu-preview", "Dietní ruční večeře")
@@ -73,9 +70,9 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     booking = menu_booking_fixture()
     variant = variant_fixture(%{meal_plan: "half_board"})
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
-    preview(view, variant)
-    assert has_element?(view, "#booking-menu-preview-errors", "Nesouhlasí režim stravování")
-    assert has_element?(view, "#apply-booking-menu[disabled]")
+    refute has_element?(view, "#booking-menu-selection")
+    render_submit(view, "preview", %{"selection" => %{"variant_id" => variant.id}})
+    assert has_element?(view, "#flash-error", "Vyberte dostupnou variantu")
     assert MenuPlanning.get_booking_menu(booking.id) == nil
   end
 
@@ -189,7 +186,7 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
       |> render_click()
 
     {:ok, booking_menu, _} = follow_redirect(result, conn)
-    assert has_element?(booking_menu, "#booking-menu-toggle-breakfasts")
+    assert has_element?(booking_menu, "#booking-stay-editor-toggle-breakfasts")
   end
 
   test "planner warns about a stale group menu while retaining its known portion count", %{
@@ -254,22 +251,160 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     refute has_element?(view, "#booking-menu-preview")
   end
 
-  test "booking and assignment preview keep breakfast rows behind the visibility switch", %{
-    conn: conn
-  } do
+  test "whole stay editor keeps breakfasts and optional notes collapsed", %{conn: conn} do
     booking = menu_booking_fixture()
-    variant = variant_fixture()
-    menu = assign_variant(booking, variant)
+    menu = assign_variant(booking, variant_fixture())
     breakfast = Enum.find(menu.items, &(&1.meal_type == "breakfast"))
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
-    refute has_element?(view, "#edit-menu-item-#{breakfast.id}")
-    preview(view, variant)
-    refute has_element?(view, "#preview-portions-#{breakfast.date}-breakfast")
-    view |> element("#booking-menu-toggle-breakfasts") |> render_click()
-    assert has_element?(view, "#edit-menu-item-#{breakfast.id}")
-    assert has_element?(view, "#preview-portions-#{breakfast.date}-breakfast")
+    refute has_element?(view, "#menu-slot-1")
+    refute has_element?(view, "textarea[name='editor[items][0][note]']")
+    view |> element("#booking-stay-editor-toggle-breakfasts") |> render_click()
+    assert has_element?(view, "#menu-slot-1")
 
     assert Enum.find(MenuPlanning.get_booking_menu(booking.id).items, &(&1.id == breakfast.id)).recipe_id ==
              breakfast.recipe_id
+
+    {:ok, focused, _} = live(conn, "/admin/bookings/#{booking.id}/menu?edit_item=#{breakfast.id}")
+    assert has_element?(focused, "#menu-slot-1")
+    assert has_element?(focused, "#booking-stay-editor[data-focus-slot='1']")
+  end
+
+  test "creates a custom draft without writes, chooses courses and saves the whole stay", %{
+    conn: conn
+  } do
+    booking = menu_booking_fixture()
+    recipe = CozyCheckout.RecipeFixtures.recipe_fixture()
+    extra = CozyCheckout.RecipeFixtures.recipe_fixture()
+
+    {:ok, view, _} =
+      live(
+        conn,
+        "/admin/bookings/#{booking.id}/menu?return_to=%2Fadmin%2Fbookings%3Fshow_all%3Dtrue"
+      )
+
+    view |> element("#create-custom-menu") |> render_click()
+    assert MenuPlanning.get_booking_menu(booking.id) == nil
+    refute has_element?(view, "#editor-name")
+    refute has_element?(view, "#editor-days")
+    assert has_element?(view, "#menu-slot-0 legend", "08.01. 2027")
+    view |> element("#menu-slot-0 button[phx-value-role='main']") |> render_click()
+    view |> form("#booking-stay-editor-search", recipe_search: recipe.name) |> render_change()
+
+    view
+    |> element("#editor-recipe-#{recipe.id} button[phx-click='select_recipe']")
+    |> render_click()
+
+    view |> element("#menu-slot-0 button[phx-value-role='extra']") |> render_click()
+    view |> form("#booking-stay-editor-search", recipe_search: extra.name) |> render_change()
+
+    view
+    |> element("#editor-recipe-#{extra.id} button[phx-click='select_recipe']")
+    |> render_click()
+
+    assert has_element?(view, "#booking-stay-editor[data-dirty='true']")
+    assert has_element?(view, "[data-menu-cancel][href='/admin/bookings?show_all=true']")
+    assert MenuPlanning.get_booking_menu(booking.id) == nil
+    view |> form("#booking-stay-editor-form") |> render_submit()
+    saved = MenuPlanning.get_booking_menu(booking.id)
+    assert saved.menu_variant_id == nil
+    assert length(saved.items) == 5
+    assert hd(saved.items).recipe_id == recipe.id
+    assert hd(hd(saved.items).recipe_supplements).recipe_id == extra.id
+    assert has_element?(view, "#flash-success", "Menu uloženo")
+    assert has_element?(view, "#booking-stay-editor[data-dirty='false']")
+  end
+
+  test "date changes keep old dishes until an explicitly confirmed schedule is saved", %{
+    conn: conn
+  } do
+    booking = menu_booking_fixture()
+    menu = assign_variant(booking, variant_fixture())
+    {:ok, _} = Bookings.update_booking(booking, %{meal_plan: "half_board"})
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
+    refute has_element?(view, "#booking-stay-editor")
+    view |> element("#adjust-booking-schedule") |> render_click()
+    assert has_element?(view, "#removed-menu-services", "Oběd")
+    view |> form("#booking-stay-editor-form") |> render_submit()
+    assert has_element?(view, "[role='alert']", "Potvrďte odstranění")
+    assert length(MenuPlanning.get_booking_menu(booking.id).items) == length(menu.items)
+
+    view
+    |> form("#booking-stay-editor-form", editor: %{confirm_removed: "true"})
+    |> render_submit()
+
+    assert length(MenuPlanning.get_booking_menu(booking.id).items) == 4
+    refute has_element?(view, "#booking-menu-stale")
+  end
+
+  test "a conflicting editor keeps the unsaved draft and reports a conflict", %{conn: conn} do
+    booking = menu_booking_fixture()
+    assign_variant(booking, variant_fixture())
+    {:ok, first, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
+    {:ok, second, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
+    first |> element("#menu-slot-0 button[phx-click='toggle_note']") |> render_click()
+
+    first
+    |> form("#booking-stay-editor-form", editor: %{items: %{"0" => %{note: "Moje změna"}}})
+    |> render_change()
+
+    second |> form("#booking-stay-editor-form") |> render_submit()
+    first |> form("#booking-stay-editor-form") |> render_submit()
+    assert has_element?(first, "[role='alert']", "Menu mezitím změnil")
+    assert has_element?(first, "textarea", "Moje změna")
+    assert hd(MenuPlanning.get_booking_menu(booking.id).items).note == nil
+  end
+
+  test "planner and print retain all custom courses and expose unfinished service coverage", %{
+    conn: conn
+  } do
+    week = Meals.start_of_week(Date.utc_today())
+    booking = menu_booking_fixture(%{check_in_date: week, check_out_date: Date.add(week, 2)})
+    main = CozyCheckout.RecipeFixtures.recipe_fixture()
+    extra = CozyCheckout.RecipeFixtures.recipe_fixture()
+    {:ok, proposal} = MenuPlanning.booking_draft(booking.id)
+
+    rows =
+      List.update_at(
+        proposal.rows,
+        0,
+        &Map.merge(&1, %{"recipe_id" => main.id, "supplement_recipe_ids" => [extra.id]})
+      )
+
+    {:ok, _} =
+      CozyCheckout.Meals.MenuRecipes.save_booking_menu(
+        booking.id,
+        %{"items" => rows},
+        proposal.token
+      )
+
+    {:ok, planner, _} = live(conn, "/admin/meal-planner?week=#{week}")
+    assert has_element?(planner, "#group-menus-#{week}-dinner", main.name)
+    assert has_element?(planner, "#group-menus-#{week}-dinner", extra.name)
+    assert has_element?(planner, "#portions-#{week}-dinner", "15 porcí")
+    refute has_element?(planner, "#menu-coverage-#{week}-dinner", "Chybí menu")
+
+    assert has_element?(
+             planner,
+             "#menu-coverage-#{Date.add(week, 1)}-dinner",
+             "Chybí menu pro 15 porcí"
+           )
+
+    assert has_element?(
+             planner,
+             "#mobile-menu-coverage-#{Date.add(week, 1)}-dinner",
+             "Chybí menu pro 15 porcí"
+           )
+
+    {:ok, printed, _} = live(conn, "/admin/meal-planner/print?week=#{week}")
+    assert has_element?(printed, "#print-group-menus-#{week}-dinner", main.name)
+    assert has_element?(printed, "#print-group-menus-#{week}-dinner", extra.name)
+    assert has_element?(printed, "#print-portions-#{week}-dinner", "15 porcí")
+    assert has_element?(printed, "#booking-menu-issues", "Chybí")
+
+    assert has_element?(
+             printed,
+             "#print-group-menus-#{Date.add(week, 1)}-dinner",
+             "Chybí hlavní recept"
+           )
   end
 end

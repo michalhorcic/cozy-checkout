@@ -63,14 +63,137 @@ defmodule CozyCheckout.Meals.MenuPlanning do
   end
 
   def booking_menu_summaries(booking_ids) do
-    Repo.all(from m in BookingMenu, where: m.booking_id in ^booking_ids)
+    Repo.all(
+      from m in BookingMenu,
+        where: m.booking_id in ^booking_ids,
+        preload: [items: [:recipe, recipe_supplements: :recipe]]
+    )
     |> Map.new(&{&1.booking_id, &1})
+  end
+
+  def source_name(menu), do: menu.variant_name || "Vlastní menu"
+
+  def menu_status(nil, _booking), do: nil
+
+  def menu_status(menu, booking) do
+    missing = missing_count(menu, booking)
+
+    cond do
+      stale?(menu, booking) -> "Zkontrolovat rozpis"
+      missing > 0 -> "Chybí #{missing} jídel"
+      Enum.any?(menu.items, & &1.manually_edited) -> "Upravené"
+      true -> nil
+    end
+  end
+
+  def missing_count(menu, booking) do
+    by_slot = Map.new(menu.items, &{{&1.day_number, &1.meal_type}, &1})
+
+    Enum.count(booking_slots(booking), fn key ->
+      item = by_slot[key]
+      is_nil(item) or not MenuRecipes.complete?(item)
+    end)
+  end
+
+  def booking_slots(booking) do
+    if Booking.meal_schedule_complete?(booking) and booking.status != "cancelled" do
+      SlotSchedule.slots(
+        Date.diff(booking.check_out_date, booking.check_in_date) + 1,
+        booking.meal_plan,
+        booking.first_meal,
+        booking.last_meal
+      )
+    else
+      []
+    end
+  end
+
+  @doc "Read-only editor proposal. Relative days preserve meals when a stay moves."
+  def booking_draft(booking_id) do
+    booking = get_booking!(booking_id)
+    menu = get_booking_menu(booking_id)
+    slots = booking_slots(booking)
+
+    if slots == [] do
+      {:error, :incomplete_schedule}
+    else
+      old = if menu, do: Map.new(menu.items, &{{&1.day_number, &1.meal_type}, &1}), else: %{}
+      buffet = CozyCheckout.Recipes.breakfast_buffet_id()
+
+      rows =
+        Enum.map(slots, fn {day, type} ->
+          params =
+            if old[{day, type}],
+              do: MenuRecipes.item_params(old[{day, type}]),
+              else: %{
+                "id" => nil,
+                "day_number" => day,
+                "meal_type" => type,
+                "recipe_id" => if(type == "breakfast", do: buffet),
+                "supplement_recipe_ids" => [],
+                "note" => "",
+                "reviewed" => true
+              }
+
+          Map.put(params, "date", Date.add(booking.check_in_date, day - 1))
+        end)
+
+      kept = MapSet.new(slots)
+
+      removed =
+        if menu,
+          do: Enum.reject(menu.items, &MapSet.member?(kept, {&1.day_number, &1.meal_type})),
+          else: []
+
+      removed =
+        Enum.filter(removed, fn i ->
+          i.recipe_id || i.recipe_supplements != [] || i.note not in [nil, ""] ||
+            MenuRecipes.legacy?(i)
+        end)
+
+      token =
+        :crypto.hash(
+          :sha256,
+          :erlang.term_to_binary({
+            booking_signature(booking),
+            booking.status,
+            booking.meal_adults,
+            booking.meal_children,
+            if(menu,
+              do:
+                {menu.id, menu.lock_version, menu.booking_signature,
+                 Enum.map(menu.items, &item_version/1)}
+            )
+          })
+        )
+        |> Base.url_encode64(padding: false)
+
+      {:ok,
+       %{
+         booking: booking,
+         menu: menu,
+         rows: rows,
+         removed: removed,
+         token: token,
+         stale?: stale?(menu, booking)
+       }}
+    end
+  end
+
+  # Every writer holds the booking lock first, including legacy item editors.
+  def bump_booking_menu!(menu) do
+    menu
+    |> Changeset.change()
+    |> Changeset.optimistic_lock(:lock_version)
+    |> Repo.update!(force: true)
   end
 
   @doc "Immediate selection; application still rechecks compatibility and preserves manual edits."
   def assign_variant(booking_id, variant_id) do
     with {:ok, preview} <- preview(booking_id, variant_id) do
-      apply_variant(booking_id, variant_id, preview.token)
+      if is_nil(preview.menu),
+        do: apply_variant(booking_id, variant_id, preview.token),
+        else: {:error, :stale_preview}
     end
   end
 
@@ -213,7 +336,8 @@ defmodule CozyCheckout.Meals.MenuPlanning do
   end
 
   @doc "Rechecks the reviewed version under locks, then applies only to this booking."
-  def apply_variant(booking_id, variant_id, token) when is_binary(token) do
+  def apply_variant(booking_id, variant_id, token, confirm_removed \\ false)
+      when is_binary(token) do
     Repo.transaction(fn ->
       booking = get_booking!(booking_id, "FOR UPDATE")
 
@@ -244,6 +368,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
       cond do
         preview.token != token -> Repo.rollback(:stale_preview)
         preview.errors != [] -> Repo.rollback({:invalid_menu, preview.errors})
+        preview.removed != [] and confirm_removed != true -> Repo.rollback(:confirm_removal)
         true -> persist_preview(preview)
       end
     end)
@@ -320,6 +445,16 @@ defmodule CozyCheckout.Meals.MenuPlanning do
 
     keys = MapSet.new(rows, &{&1.date, &1.meal_type})
 
+    removed =
+      if menu,
+        do:
+          Enum.filter(menu.items, fn item ->
+            not MapSet.member?(keys, {item.date, item.meal_type}) and
+              (item.recipe_id != nil or item.recipe_supplements != [] or
+                 item.note not in [nil, ""] or MenuRecipes.legacy?(item))
+          end),
+        else: []
+
     orphans =
       if menu,
         do:
@@ -347,14 +482,26 @@ defmodule CozyCheckout.Meals.MenuPlanning do
           variant.id,
           variant.lock_version,
           variant.items |> Enum.map(&item_params/1) |> Enum.sort(),
-          if(menu, do: {menu.id, menu.booking_signature, menu.source_revision, menu.items}),
+          if(menu,
+            do:
+              {menu.id, menu.lock_version, menu.booking_signature, menu.source_revision,
+               menu.items}
+          ),
           rows,
           errors
         })
       )
       |> Base.url_encode64(padding: false)
 
-    %{booking: booking, variant: variant, menu: menu, rows: rows, errors: errors, token: token}
+    %{
+      booking: booking,
+      variant: variant,
+      menu: menu,
+      rows: rows,
+      removed: removed,
+      errors: errors,
+      token: token
+    }
   end
 
   defp compatibility_errors(booking, variant) do
@@ -407,7 +554,10 @@ defmodule CozyCheckout.Meals.MenuPlanning do
         source_revision: variant.lock_version,
         booking_signature: booking_signature(booking)
       })
-      |> Repo.insert_or_update!()
+      |> then(fn cs ->
+        if preview.menu, do: Changeset.optimistic_lock(cs, :lock_version), else: cs
+      end)
+      |> Repo.insert_or_update!(force: true)
 
     desired = MapSet.new(preview.rows, &{&1.date, &1.meal_type})
 
@@ -450,6 +600,8 @@ defmodule CozyCheckout.Meals.MenuPlanning do
       item = get_scoped_item(booking_id, item_id)
       if is_nil(item) or item_version(item) != expected_updated_at, do: Repo.rollback(:stale_item)
 
+      bump_booking_menu!(get_booking_menu(booking_id))
+
       cs =
         item |> BookingMenuItem.changeset(attrs) |> Changeset.put_change(:manually_edited, true)
 
@@ -465,6 +617,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
       get_booking!(booking_id, "FOR UPDATE")
       item = get_scoped_item(booking_id, item_id)
       if is_nil(item) or item_version(item) != expected_updated_at, do: Repo.rollback(:stale_item)
+      bump_booking_menu!(get_booking_menu(booking_id))
       item |> Changeset.change(manually_edited: false) |> Repo.update!()
     end)
   end
@@ -501,7 +654,12 @@ defmodule CozyCheckout.Meals.MenuPlanning do
     items = group_items(start_date, end_date)
 
     menus =
-      Repo.all(from m in BookingMenu, where: m.booking_id in ^Enum.map(bookings, & &1.id))
+      Repo.all(
+        from m in BookingMenu,
+          left_join: i in assoc(m, :items),
+          where: m.booking_id in ^Enum.map(bookings, & &1.id),
+          preload: [items: i]
+      )
       |> Map.new(&{&1.booking_id, &1})
 
     issues =
@@ -517,10 +675,14 @@ defmodule CozyCheckout.Meals.MenuPlanning do
               do: [
                 %{
                   booking: booking,
-                  reason: "Termín nebo stravování se změnilo; znovu použijte variantu"
+                  reason: "Termín nebo stravování se změnilo; zkontrolujte rozpis"
                 }
               ],
-              else: []
+              else:
+                if(missing_count(menu, booking) > 0,
+                  do: [%{booking: booking, reason: "Chybí #{missing_count(menu, booking)} jídel"}],
+                  else: []
+                )
         end
       end)
 
@@ -564,7 +726,8 @@ defmodule CozyCheckout.Meals.MenuPlanning do
         legacy_text: MenuRecipes.display(item).original,
         manually_edited: item.manually_edited,
         booking: item.booking_menu.booking,
-        variant_name: item.booking_menu.variant_name
+        variant_name: source_name(item.booking_menu),
+        complete?: MenuRecipes.complete?(item)
       }
     end)
     |> Enum.sort_by(
