@@ -262,7 +262,7 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
     assert Conversations.list(:all, 1, "Same subject").has_more
   end
 
-  test "thread and message previews use the latest reading text with bounded normalized whitespace" do
+  test "thread previews use the latest reading text and messages retain chronological order" do
     root = mail("reading-root@school", [], [], "Older question")
     reply = mail("reading-reply@school", ["reading-root@school"], [], "Gluedlegacytext")
 
@@ -282,9 +282,12 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
     assert {messages, 1} =
              query_count(fn -> Correspondence.list_messages(:all, 1, "", false, thread.id) end)
 
-    assert hd(messages.entries).preview == "Dobrý den " <> String.duplicate("ž", 390)
-    assert List.last(messages.entries).preview == "Older question"
-    refute Map.has_key?(hd(messages.entries), :display_text)
+    assert [older, newer] = messages.entries
+    assert older.id == root.id
+    assert newer.id == reply.id
+    assert older.preview == "Older question"
+    assert newer.preview == "Dobrý den " <> String.duplicate("ž", 390)
+    refute Map.has_key?(newer, :display_text)
   end
 
   test "one thread can span bookings, scoped reads and repairs preserve both assignments" do
