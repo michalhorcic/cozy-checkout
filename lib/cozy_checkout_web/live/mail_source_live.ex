@@ -25,7 +25,13 @@ defmodule CozyCheckoutWeb.MailSourceLive do
           <h1 class="text-xl font-semibold break-words">{@message.subject}</h1>
           <p class="break-all">{@message.sender["address"]}</p>
           <time>{Calendar.strftime(@local_time, "%d.%m. %Y %H:%M")}</time>
-          <p class="whitespace-pre-wrap break-words mt-4">{@message.text_body}</p>
+          <div class="mt-4">
+            <CozyCheckoutWeb.MailRichText.message
+              id={"source-#{@message.id}-content"}
+              text={@message.display_text || @message.text_body}
+              html={@message.html_body}
+            />
+          </div>
           <CozyCheckoutWeb.MailAttachments.files
             items={@attachments}
             scope={:all}

@@ -597,7 +597,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
           <time class="text-xs text-primary-400">{local_time(@source.local_time)}</time>
         </header>
         <div class="mail-message-body">
-          <CozyCheckoutWeb.MailRichText.content text={@source.text} html={@source.html} />
+          <CozyCheckoutWeb.MailRichText.message
+            id={@id <> "-source-content"}
+            text={@source.text}
+            html={@source.html}
+          />
         </div>
         <CozyCheckoutWeb.MailAttachments.files
           items={@source_attachments}
@@ -699,7 +703,11 @@ defmodule CozyCheckoutWeb.ReplyDraftComponent do
               <p :if={item.cc_addresses != []} class="break-all text-xs">
                 Kopie: {Enum.join(item.cc_addresses, ", ")}
               </p>
-              <CozyCheckoutWeb.MailRichText.content text={item.body} html={item.html_body} />
+              <CozyCheckoutWeb.MailRichText.message
+                id={@id <> "-history-" <> item.id <> "-content"}
+                text={item.body}
+                html={item.html_body}
+              />
             </details>
             <button
               :if={

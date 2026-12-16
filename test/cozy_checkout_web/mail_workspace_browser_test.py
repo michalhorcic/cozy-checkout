@@ -11,6 +11,8 @@ from playwright.sync_api import sync_playwright
 root = Path(__file__).resolve().parents[2]
 source = (root / 'assets/js/hooks/mail_workspace.js').read_text()
 module_url = 'data:text/javascript;base64,' + base64.b64encode(source.encode()).decode()
+disclosure_source = (root / 'assets/js/hooks/reservation_disclosure.js').read_text()
+disclosure_url = 'data:text/javascript;base64,' + base64.b64encode(disclosure_source.encode()).decode()
 css = (root / 'assets/css/mail-workspace.css').read_text()
 
 with sync_playwright() as p:
@@ -83,6 +85,47 @@ with sync_playwright() as p:
         paragraphs = page.locator('.mail-rich-text p').all()
         assert paragraphs[1].bounding_box()['height'] >= paragraphs[0].bounding_box()['height'] - 1
         assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+
+    for width in [1280, 390]:
+        page.set_viewport_size({'width': width, 'height': 850})
+        page.set_content('''<!doctype html>
+          <div class="mail-message-body"><div class="mail-message-text">
+            <div class="mail-current-text">Current answer</div>
+            <details id="reader-quote" class="mail-quoted-history">
+              <summary class="mail-quote-toggle" aria-label="Citované zprávy">…</summary>
+              <div class="mail-quote-content"><p>From: earlier@example.org</p><p>Old body</p></div>
+            </details>
+            <div class="mail-current-text">Answer below the quote</div>
+          </div></div>''')
+        page.add_style_tag(content=css)
+        page.evaluate('''async url => {
+          const {ReservationDisclosure} = await import(url)
+          window.quoteHook = {...ReservationDisclosure, el: document.querySelector('details')}
+          quoteHook.mounted()
+        }''', disclosure_url)
+        quote = page.locator('.mail-quote-content')
+        assert not quote.is_visible()
+        assert page.get_by_text('Current answer', exact=True).is_visible()
+        assert page.get_by_text('Answer below the quote', exact=True).is_visible()
+        toggle = page.locator('.mail-quote-toggle')
+        toggle.press('Enter')
+        assert quote.is_visible()
+        # A normal LiveView patch preserves the user's expanded/collapsed choice.
+        for expanded in [True, False]:
+            page.evaluate('''() => {
+              const incoming = quoteHook.el.cloneNode(true)
+              incoming.open = false
+              quoteHook.beforeUpdate(incoming)
+              quoteHook.el.replaceWith(incoming)
+              quoteHook.el = incoming
+              quoteHook.updated()
+            }''')
+            assert page.locator('#reader-quote').evaluate('el => el.open') == expanded
+            assert quote.is_visible() == expanded
+            if expanded:
+                page.locator('.mail-quote-toggle').click()
+        assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+        page.evaluate('quoteHook.destroyed()')
 
     browser.close()
 print('Mail workspace: refresh preserves scroll, panel position and height on desktop/mobile; resize still works')

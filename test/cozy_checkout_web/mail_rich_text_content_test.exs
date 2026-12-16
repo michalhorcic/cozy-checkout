@@ -37,4 +37,40 @@ defmodule CozyCheckoutWeb.MailRichTextContentTest do
     refute rendered =~ "Fallback"
     refute rendered =~ "removed()"
   end
+
+  test "reader quotes are closed by default behind an accessible ellipsis disclosure" do
+    text = "Current message\n\n-----Original Message-----\nFrom: earlier@example.org\nOld body"
+    html = render_component(&MailRichText.message/1, id: "reader", text: text)
+    doc = LazyHTML.from_fragment(html)
+    current = doc |> LazyHTML.query(".mail-current-text") |> LazyHTML.text()
+    assert current =~ "Current message"
+    refute current =~ "earlier@example.org"
+    assert doc |> LazyHTML.query("details.mail-quoted-history") |> LazyHTML.text() =~ "Old body"
+    assert Enum.count(LazyHTML.query(doc, "details:not([open])")) == 1
+    assert Enum.count(LazyHTML.query(doc, "summary[aria-label='Citované zprávy']")) == 1
+    assert html =~ ~s(phx-hook="ReservationDisclosure")
+    assert html =~ "hero-ellipsis-horizontal"
+  end
+
+  test "quote-only messages expose the disclosure and plain messages have none" do
+    quoted = render_component(&MailRichText.message/1, id: "quoted", text: "> Old body")
+    doc = LazyHTML.from_fragment(quoted)
+    assert Enum.count(LazyHTML.query(doc, ".mail-current-text")) == 0
+    assert Enum.count(LazyHTML.query(doc, "details:not([open])")) == 1
+
+    plain = render_component(&MailRichText.message/1, id: "plain", text: "Just current text")
+    refute plain =~ "<details"
+    assert plain =~ "Just current text"
+  end
+
+  test "each inline quote has a stable unique disclosure and escaped content" do
+    text = "> <script>literal</script>\nAnswer\n> Second quote\nSecond answer"
+    html = render_component(&MailRichText.message/1, id: "inline", text: text)
+    doc = LazyHTML.from_fragment(html)
+    assert Enum.count(LazyHTML.query(doc, "#inline-quote-0")) == 1
+    assert Enum.count(LazyHTML.query(doc, "#inline-quote-2")) == 1
+    assert doc |> LazyHTML.query(".mail-current-text") |> LazyHTML.text() =~ "Second answer"
+    assert html =~ "&lt;script&gt;literal&lt;/script&gt;"
+    refute html =~ "<script>"
+  end
 end
