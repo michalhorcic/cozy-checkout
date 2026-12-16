@@ -302,6 +302,27 @@ defmodule CozyCheckoutWeb.BillingLiveTest do
     refute has_element?(view, ~s([id="booking-row-#{booking.id}"][class~="bg-warning/5"]))
   end
 
+  test "overdue advance highlights the booking and clears after full payment", %{
+    conn: conn,
+    booking: booking
+  } do
+    advance =
+      issue!(booking, "advance", %{
+        "amount" => "1000",
+        "due_on" => to_string(Date.add(Billing.today(), -1))
+      })
+
+    {:ok, view, _} = live(conn, "/admin/bookings?show_all=true&invoice_state=overdue")
+    assert has_element?(view, ~s([id="booking-row-#{booking.id}"][class~="bg-error/5"]))
+    assert has_element?(view, "#booking-billing-trigger-#{booking.id}", "Po splatnosti")
+    assert has_element?(view, "#booking-overdue-#{booking.id}", "Po splatnosti")
+
+    receipt!(booking, "1000", %{"document_id" => advance.id})
+    {:ok, paid, _} = live(conn, "/admin/bookings?show_all=true")
+    refute has_element?(paid, ~s([id="booking-row-#{booking.id}"][class~="bg-error/5"]))
+    refute has_element?(paid, "#booking-overdue-#{booking.id}")
+  end
+
   test "invoice attention clears after payment while the paid badge stays visible", %{
     conn: conn,
     booking: booking

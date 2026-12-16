@@ -63,6 +63,8 @@ defmodule CozyCheckout.Billing.BookingSummary do
   def apply_filter(query, _), do: query
 
   def account_query do
+    today = Billing.today()
+
     payments =
       from p in Payment,
         group_by: p.billing_account_id,
@@ -70,14 +72,36 @@ defmodule CozyCheckout.Billing.BookingSummary do
           billing_account_id: p.billing_account_id,
           received:
             sum(fragment("CASE WHEN ? = 'refund' THEN -? ELSE ? END", p.kind, p.amount, p.amount)),
-          receipts: filter(count(p.id), p.kind == "receipt")
+          receipts: filter(count(p.id), p.kind == "receipt"),
+          unallocated_received:
+            filter(
+              sum(
+                fragment("CASE WHEN ? = 'refund' THEN -? ELSE ? END", p.kind, p.amount, p.amount)
+              ),
+              is_nil(p.document_id)
+            )
+        }
+
+    # Linked payments cover their document; unassigned money covers overdue advances first.
+    document_payments =
+      from p in Payment,
+        where: not is_nil(p.document_id),
+        group_by: p.document_id,
+        select: %{
+          document_id: p.document_id,
+          received:
+            sum(fragment("CASE WHEN ? = 'refund' THEN -? ELSE ? END", p.kind, p.amount, p.amount))
         }
 
     advance_values =
       from d in Document,
         where: d.kind == "advance" and is_nil(d.deleted_at),
+        left_join: p in subquery(document_payments),
+        on: p.document_id == d.id,
         select: %{
           billing_account_id: d.billing_account_id,
+          due_on: d.due_on,
+          remaining: d.total - coalesce(p.received, 0),
           percent:
             fragment(
               "COALESCE(NULLIF(?->'advance_calculation'->>'percent', '')::numeric, ? / NULLIF(NULLIF(?->'advance_calculation'->>'stay_total', '')::numeric, 0) * 100)",
@@ -93,6 +117,7 @@ defmodule CozyCheckout.Billing.BookingSummary do
         select: %{
           billing_account_id: a.billing_account_id,
           count: count(a.billing_account_id),
+          overdue_remaining: filter(sum(a.remaining), a.due_on < ^today),
           percent:
             fragment(
               "CASE WHEN COUNT(?) = COUNT(*) THEN SUM(?) END",
@@ -131,6 +156,8 @@ defmodule CozyCheckout.Billing.BookingSummary do
           final_id: f.id,
           final_number: f.number,
           due_on: f.due_on,
+          advance_overdue:
+            coalesce(r.overdue, a.overdue_remaining > coalesce(p.unallocated_received, 0)),
           outstanding:
             coalesce(r.outstanding, f.total + coalesce(c.total, 0) - coalesce(p.received, 0)),
           received: coalesce(r.received, coalesce(p.received, 0)),
@@ -140,8 +167,6 @@ defmodule CozyCheckout.Billing.BookingSummary do
           advances: coalesce(a.count, 0),
           advance_percent: a.percent
         }
-
-    today = Billing.today()
 
     from s in subquery(balances),
       select: %{
@@ -173,7 +198,13 @@ defmodule CozyCheckout.Billing.BookingSummary do
             s.outstanding,
             s.received
           ),
-        overdue: coalesce(s.outstanding > 0 and s.due_on < ^today, false)
+        overdue:
+          not s.personal and
+            coalesce(
+              (not is_nil(s.final_id) and s.outstanding > 0 and s.due_on < ^today) or
+                (is_nil(s.final_id) and s.advance_overdue),
+              false
+            )
       }
   end
 

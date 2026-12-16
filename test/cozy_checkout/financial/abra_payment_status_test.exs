@@ -60,6 +60,31 @@ defmodule CozyCheckout.AbraPaymentStatusTest do
     assert Billing.get_document!(doc.id).snapshot == doc.snapshot
   end
 
+  test "advance overdue follows document balances in ABRA, not the remaining stay price", %{
+    booking: b
+  } do
+    due =
+      issue_without_abra!(b, "advance", %{
+        "amount" => "1000",
+        "due_on" => to_string(Date.add(Billing.today(), -1))
+      })
+
+    future = issue_without_abra!(b, "advance", %{"amount" => "1000"})
+    due_export = export!(due, "101")
+    future_export = export!(future, "102")
+
+    # A payment on a different document cannot conceal the overdue advance.
+    expect_invoices([invoice(due, due_export, "600"), invoice(future, future_export, "0")])
+    assert :ok = PaymentStatus.sync(b.id)
+    assert BookingSummary.for_accounts(b.id)[due.billing_account_id].overdue
+    assert BookingSummary.for_bookings([b.id])[b.id].overdue
+
+    expect_invoices([invoice(due, due_export, "0"), invoice(future, future_export, "1000")])
+    assert :ok = PaymentStatus.sync(b.id)
+    refute BookingSummary.for_accounts(b.id)[due.billing_account_id].overdue
+    refute BookingSummary.for_bookings([b.id])[b.id].overdue
+  end
+
   test "partial payment and reversal both change the remaining balance", %{
     booking: b,
     invoice: calc
