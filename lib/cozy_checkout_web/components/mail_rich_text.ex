@@ -78,4 +78,46 @@ defmodule CozyCheckoutWeb.MailRichText do
     <div :if={is_nil(@safe_html)} class="whitespace-pre-wrap break-words">{@text}</div>
     """
   end
+
+  attr :id, :string, required: true
+  attr :text, :string, default: ""
+  attr :html, :string, default: nil
+
+  def message(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :parts,
+        assigns.text
+        |> CozyCheckout.Correspondence.MessageContent.sections(assigns.html)
+        |> Enum.with_index()
+      )
+
+    ~H"""
+    <div id={@id} class="mail-message-text">
+      <%= for {part, index} <- @parts do %>
+        <div :if={!part.quoted? && String.trim(part.text) != ""} class="mail-current-text">
+          <.content text={part.text} html={part.html} />
+        </div>
+        <details
+          :if={part.quoted?}
+          id={@id <> "-quote-" <> to_string(index)}
+          phx-hook="ReservationDisclosure"
+          class="mail-quoted-history"
+        >
+          <summary
+            class="mail-quote-toggle"
+            aria-label="Citované zprávy"
+            title="Zobrazit nebo skrýt citované zprávy"
+          >
+            <.icon name="hero-ellipsis-horizontal" class="size-4" />
+          </summary>
+          <div class="mail-quote-content">
+            <.content text={part.text} html={part.html} />
+          </div>
+        </details>
+      <% end %>
+    </div>
+    """
+  end
 end

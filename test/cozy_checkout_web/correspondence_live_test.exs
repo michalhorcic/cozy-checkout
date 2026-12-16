@@ -168,7 +168,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
         direction: "incoming",
         subject: "Re: Reply workspace",
         text_body: "LatestsourcequestionKindregardsGuest",
-        display_text: "Latest source question\n\nKind regards\nGuest",
+        display_text:
+          "Latest source question\n\nKind regards\nGuest\n\n" <>
+            "-----Original Message-----\nFrom: earlier@example.org\nNested history",
         sent_at: ~U[2026-12-03 12:00:00.000000Z],
         sender: first.sender,
         recipients: first.recipients
@@ -208,6 +210,15 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
 
       assert has_element?(view, ".mail-reply-source time", "03.12. 2026 13:00")
       assert render(view) =~ "Latest source question\n\nKind regards\nGuest"
+      assert has_element?(view, ".mail-reply-source .mail-current-text", "Latest source question")
+      refute has_element?(view, ".mail-reply-source .mail-current-text", "Nested history")
+
+      assert has_element?(
+               view,
+               ".mail-reply-source details.mail-quoted-history:not([open])",
+               "Nested history"
+             )
+
       refute has_element?(view, ".mail-reply-source", "LatestsourcequestionKindregardsGuest")
       refute has_element?(view, ".mail-reply-source", "Older source question")
       assert has_element?(view, ".mail-reply-editor [data-editor-autofocus=true]")
@@ -1519,6 +1530,16 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert has_element?(view, "#body-#{mail.id}", "Earlier Sender")
     assert has_element?(view, "#body-#{mail.id}", "10.12. 2026 16:10")
     assert has_element?(view, "#body-#{mail.id}", "Dřívější zpráva.")
+    assert has_element?(view, "#body-#{mail.id} .mail-current-text", "Potvrzuji příjezd.")
+    refute has_element?(view, "#body-#{mail.id} .mail-current-text", "Earlier Sender")
+
+    assert has_element?(
+             view,
+             "#body-#{mail.id} details.mail-quoted-history:not([open])",
+             "Dřívější zpráva."
+           )
+
+    assert has_element?(view, "#body-#{mail.id} summary[aria-label='Citované zprávy']")
   end
 
   test "quote-only messages leave both thread and collapsed-message snippets hidden", %{
@@ -1531,6 +1552,13 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     refute has_element?(view, "#message-#{mail.id} .mail-message-preview")
     view |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
     assert has_element?(view, "#body-#{mail.id}", "Old message")
+    refute has_element?(view, "#body-#{mail.id} .mail-current-text")
+
+    assert has_element?(
+             view,
+             "#body-#{mail.id} details.mail-quoted-history:not([open])",
+             "Old message"
+           )
   end
 
   test "inbox paginates and searches metadata and Prague dates", %{conn: conn} do

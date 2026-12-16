@@ -45,6 +45,15 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
   defp creation_path(kind, id),
     do: "/admin/correspondence/bookings/" <> BookingCreations.token(kind, id, :all)
 
+  test "standalone source detail starts with quotes collapsed", %{conn: conn} do
+    body = "Aktuální odpověď.\n\n-----Original Message-----\nFrom: earlier@example.org\nOld body"
+    message = mail(%{text_body: body})
+    {:ok, view, _} = live(conn, "/admin/correspondence/messages/#{message.id}")
+    assert has_element?(view, ".mail-current-text", "Aktuální odpověď.")
+    refute has_element?(view, ".mail-current-text", "Old body")
+    assert has_element?(view, "details.mail-quoted-history:not([open])", "Old body")
+  end
+
   test "message and open thread offer creation; routes retain PIN authentication", %{conn: conn} do
     message = mail()
     {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
@@ -220,7 +229,14 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
     message = mail()
     before = Repo.get!(Message, message.id)
     {:ok, view, _} = live(conn, "/admin/correspondence/messages/#{message.id}")
-    assert has_element?(view, "p", "<script>alert('unsafe')</script>")
+
+    assert has_element?(
+             view,
+             "#source-#{message.id}-content .mail-current-text",
+             "<script>alert('unsafe')</script>"
+           )
+
+    assert render(view) =~ "&lt;script&gt;"
     refute has_element?(view, "article script")
     assert Repo.get!(Message, message.id) == before
     assert has_element?(view, "time", "03.12. 2026 13:00")

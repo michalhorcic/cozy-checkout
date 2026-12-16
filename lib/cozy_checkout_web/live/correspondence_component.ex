@@ -680,7 +680,8 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
             </p>
             <div class="mail-message-content">
               <div id={"body-#{message.id}"} class="font-sans text-sm">
-                <CozyCheckoutWeb.MailRichText.content
+                <CozyCheckoutWeb.MailRichText.message
+                  id={"body-#{message.id}-content"}
                   text={@bodies[message.id].text}
                   html={@bodies[message.id].html}
                 />
@@ -895,7 +896,8 @@ defmodule CozyCheckoutWeb.CorrespondenceComponent do
         >
           <div class="mail-message-content">
             <div class="min-w-0">
-              <CozyCheckoutWeb.MailRichText.content
+              <CozyCheckoutWeb.MailRichText.message
+                id={"body-#{message.id}-content"}
                 text={@bodies[message.id].text}
                 html={@bodies[message.id].html}
               />

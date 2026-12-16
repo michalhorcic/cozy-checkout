@@ -1130,10 +1130,27 @@ nenahrazuje se starší zprávou z vlákna.
 
 Rozpoznávání je konzervativní: samotné datum nebo izolované „Od:“ nestačí
 k odříznutí textu. Nestandardní neoznačenou historii nelze vždy spolehlivě
-odlišit od nové odpovědi. Otevřená zpráva i zdroj vedle konceptu dál obsahují
-celou historii. Náhled používá nejvýše prvních 2000 znaků dostupného textu
+odlišit od nové odpovědi. Otevřená zpráva i zdroj vedle konceptu zachovávají
+celou historii v rozbalitelných citacích. Náhled používá nejvýše prvních 2000
+znaků dostupného textu
 z existujícího dotazu, bez dalších dotazů nebo IMAP přístupů. Úprava náhledů
 platí i pro již uloženou poštu; nevyžaduje novou migraci ani konfiguraci.
+
+V detailu zprávy, samostatném zdroji i vedle konceptu odpovědi jsou rozpoznané
+citace ve výchozím stavu sbalené. Tlačítko se třemi tečkami rozbalí či sbalí
+citaci přímo na jejím místě v textu; funguje také klávesnicí. Odpovědi vložené
+mezi citace zůstávají viditelné a zachovává se jejich pořadí. Obsah tvořený jen
+citací nabízí stejné tlačítko. Volba rozbalení přežije pravidelný LiveView patch
+pomocí stávajícího hooku `ReservationDisclosure`.
+
+Detail používá společné rozpoznávání citací s náhledy, ale zpracuje celý již
+načtený obsah bez limitu 2000 znaků náhledu. Nic neodstraňuje z uložené zprávy
+ani z příloh a nevyvolává další dotazy či IMAP přístupy. Podporované HTML
+formátování se zachovává po serverové sanitizaci; oddělené části mají vyvážené
+značky a bezpečné odkazy. U mimořádně členitých HTML odpovědí se použije plný
+sanitizovaný text, aby bylo zpracování omezené a všechny odpovědi i citace
+zůstaly dostupné. Čtecí text má velikost 14 px a řádkování 1,6; písmo editoru
+odpovědi se nemění. Tato změna nevyžaduje migraci ani novou konfiguraci.
 
 Nasazení vyžaduje migraci `20261204030000_add_correspondence_rich_text.exs` před
 novou aplikací. Přidává jediný globální řádek `correspondence_settings` s prázdným
