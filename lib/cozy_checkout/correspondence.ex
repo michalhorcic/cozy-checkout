@@ -53,7 +53,7 @@ defmodule CozyCheckout.Correspondence do
           subject: m.subject,
           preview:
             fragment(
-              "left(btrim(regexp_replace(left(coalesce(?, ''), 2000), '[[:space:]]+', ' ', 'g')), 400)",
+              "left(coalesce(?, ''), 2000)",
               coalesce(m.display_text, m.text_body)
             ),
           has_draft:
@@ -108,7 +108,15 @@ defmodule CozyCheckout.Correspondence do
       end
 
     rows = Repo.all(query)
-    %{entries: Enum.take(rows, @page_size), has_more: length(rows) > @page_size}
+
+    entries =
+      rows
+      |> Enum.take(@page_size)
+      |> Enum.map(fn row ->
+        %{row | preview: CozyCheckout.Correspondence.Preview.snippet(row.preview)}
+      end)
+
+    %{entries: entries, has_more: length(rows) > @page_size}
   end
 
   defp scoped_message(query, scope) do

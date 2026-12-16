@@ -332,6 +332,60 @@ defmodule CozyCheckout.CorrespondenceThreadingTest do
              second.id
   end
 
+  test "list snippets exclude quoted headers and history without changing full content or query budgets" do
+    root = mail("snippet-root@school", [], [], "Previous question")
+
+    full =
+      "Ano, potvrzuji.\n\n------- Původní zpráva -------\n" <>
+        "Od: Earlier Sender <earlier@example.org>\nDatum: 10.12. 2026 16:10\n" <>
+        "Komu: house@example.com\nPředmět: Re: Pobyt\nPředchozí dotaz."
+
+    reply = mail("snippet-reply@school", ["snippet-root@school"], [], full)
+
+    Repo.update!(
+      Ecto.Changeset.change(reply,
+        sent_at: ~U[2026-12-03 12:00:00.000000Z],
+        display_text: full
+      )
+    )
+
+    {:ok, _} = Correspondence.set_unread(reply.id, :all, true)
+    assert {threads, 1} = query_count(fn -> Conversations.list(:all) end)
+    assert [thread] = threads.entries
+    assert thread.id == conversation(root)
+    assert thread.preview == "Ano, potvrzuji."
+    assert thread.total == 2
+    assert thread.unread == 1
+
+    assert {messages, 1} =
+             query_count(fn -> Correspondence.list_messages(:all, 1, "", false, thread.id) end)
+
+    assert [older, newer] = messages.entries
+    assert older.preview == "Previous question"
+    assert newer.preview == "Ano, potvrzuji."
+    assert newer.sender == reply.sender
+    refute Map.has_key?(newer, :display_text)
+    assert Correspondence.get_content!(reply.id, :all).text == full
+    assert Correspondence.get_body!(reply.id, :all) == full
+    assert Repo.get!(Message, reply.id).unread
+  end
+
+  test "the latest quote-only message does not expose an older message as the thread preview" do
+    root = mail("quote-root@school", [], [], "Older message body")
+    quoted = "> From: earlier@example.org\n> Date: 10.12. 2026\n> Older message body"
+    reply = mail("quote-reply@school", ["quote-root@school"], [], quoted)
+    Repo.update!(Ecto.Changeset.change(reply, sent_at: ~U[2026-12-03 12:00:00.000000Z]))
+
+    assert [thread] = Conversations.list(:all).entries
+    assert thread.id == conversation(root)
+    assert thread.preview == ""
+
+    assert [_, %{preview: ""}] =
+             Correspondence.list_messages(:all, 1, "", false, thread.id).entries
+
+    assert Correspondence.get_content!(reply.id, :all).text == quoted
+  end
+
   defp mail(id, reply \\ [], references \\ [], body \\ "Visible body") do
     {:ok, message} =
       Correspondence.create_message(%{
