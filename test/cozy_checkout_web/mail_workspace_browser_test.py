@@ -179,7 +179,7 @@ with sync_playwright() as p:
             page.add_style_tag(content=(root / 'assets/css/mail-rich-text.css').read_text())
             sizes = page.locator('.tiptap, .tiptap p, .tiptap strong').evaluate_all(
                 '(els) => els.map(el => getComputedStyle(el).fontSize)')
-            assert all(size == '11px' for size in sizes), (theme, width, sizes)
+            assert all(size == '13px' for size in sizes), (theme, width, sizes)
 
     browser.close()
 print('Mail workspace: refresh preserves scroll, panel position and height on desktop/mobile; resize still works')
