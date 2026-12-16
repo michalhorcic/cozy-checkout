@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 
 const source = await readFile(new URL('../../assets/js/hooks/shopping_checklist.js', import.meta.url), 'utf8')
-const {ShoppingChecklist} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+const {ShoppingChecklist, ShoppingExclusions} = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
 
 function checklist() {
   const link = {href: 'https://example.test/admin/kitchen-shopping/print?from=2027-01-08&booking=group-a&mode=Sezona&unchecked=true'}
@@ -68,4 +68,26 @@ test('checks survive patches, stay scoped and expire with changed calculations o
   c.hook.updated()
   assert.equal(c.input.checked, false)
   assert.deepEqual(JSON.parse(new URL(c.link.href).searchParams.get('checked')), {})
+})
+
+test('all print links capture recipe exclusions without losing checks or filters', () => {
+  const links = [
+    {href: 'https://example.test/admin/kitchen-shopping/print?from=2027-01-08'},
+    {href: 'https://example.test/admin/kitchen-shopping/print?category=Dry&unchecked=true&checked=%7B%22flour%22%3A%22signature%22%7D'}
+  ]
+  const hook = {...ShoppingExclusions, el: {
+    dataset: {excludedRecipes: JSON.stringify(['recipe-a'])},
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '[data-shopping-print]' ? links : []
+  }}
+  hook.updated()
+  for (const link of links) {
+    assert.deepEqual(JSON.parse(new URL(link.href).searchParams.get('excluded')), ['recipe-a'])
+  }
+  const filtered = new URL(links[1].href)
+  assert.equal(filtered.searchParams.get('category'), 'Dry')
+  assert.deepEqual(JSON.parse(filtered.searchParams.get('checked')), {flour: 'signature'})
+  hook.el.dataset.excludedRecipes = '[]'
+  hook.updated()
+  assert.deepEqual(JSON.parse(new URL(links[0].href).searchParams.get('excluded')), [])
 })

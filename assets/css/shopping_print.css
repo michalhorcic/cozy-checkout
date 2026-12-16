@@ -1,0 +1,42 @@
+/* Dedicated snapshot stylesheet. Never shared with the live workspace. */
+* { box-sizing: border-box; }
+html { color-scheme: light; background: white; color: black; }
+body { margin: 0; font: 10pt/1.35 Arial, sans-serif; }
+a { color: inherit; }
+button { font: inherit; cursor: pointer; }
+[hidden], #flash-group, .shopping-sources, .hero-shopping-bag { display: none !important; }
+.shopping-print { max-width: 190mm; margin: 0 auto; padding: 5mm; }
+.shopping-print-header { margin-bottom: 4mm; }
+.shopping-print-header > div { display: flex; justify-content: space-between; gap: 5mm; margin-bottom: 5mm; }
+#print-shopping { border: 1px solid #444; border-radius: 2mm; padding: 2mm 5mm; background: #222; color: white; }
+h1 { margin: 0 0 2mm; font-size: 16pt; }
+p { margin: 1mm 0; }
+.shopping-rows { columns: 2; column-gap: 7mm; }
+/* A real box survives WebKit pagination; avoid display:contents in print. */
+.shopping-row { display: block; break-inside: avoid; page-break-inside: avoid; }
+.shopping-category { margin: 3mm 0 1mm; font-size: 9pt; text-transform: uppercase; }
+.shopping-item { border-bottom: .2mm solid #ddd; }
+.shopping-item-summary { display: flex; align-items: flex-start; gap: 2mm; padding: 1.5mm 0; }
+.shopping-paper-check { flex: 0 0 2.5mm; height: 2.5mm; margin-top: 1mm; border: .25mm solid black; }
+.shopping-item-name { flex: 1; min-width: 0; }
+.shopping-item-name h3 { margin: 0; overflow-wrap: anywhere; font-size: 10pt; }
+.shopping-item-quantity { max-width: 45%; text-align: right; }
+.shopping-item-quantity > p:first-child { font-weight: bold; }
+.shopping-packages, .shopping-mode { font-size: 8pt; }
+.shopping-mode { display: none; }
+.shopping-mode-recurring { display: block; }
+#shopping-empty { display: none; }
+#shopping-empty:only-child { display: block; }
+#shopping-empty h2 { font-size: 12pt; }
+#shopping-warnings { margin-bottom: 3mm; padding: 2mm; border: .25mm solid #888; font-size: 8pt; }
+#shopping-warnings h2 { margin: 0; font-size: 10pt; }
+#shopping-warnings svg { display: none; }
+#shopping-issues { margin-top: 2mm; }
+#shopping-issues ul { padding-left: 5mm; }
+#buffet-estimate-note, .shopping-print-footer { margin-top: 3mm; font-size: 8pt; }
+@page { size: A4; margin: 10mm; }
+@media print {
+  .print\:hidden { display: none !important; }
+  .shopping-print { max-width: none; padding: 0; }
+  h2 { break-after: avoid; }
+}

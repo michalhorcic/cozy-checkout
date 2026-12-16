@@ -88,6 +88,13 @@ export const ShoppingExclusions = {
   },
   updated() { this.filterRecipes() },
   filterRecipes() {
+    // Print is a disconnected snapshot; send recipe exclusions with the URL
+    // instead of relying on a LiveView hook inside the new window.
+    this.el.querySelectorAll('[data-shopping-print]').forEach(link => {
+      const url = new URL(link.href)
+      url.searchParams.set('excluded', this.el.dataset.excludedRecipes || '[]')
+      link.href = url.href
+    })
     const query = (this.el.querySelector('[data-recipe-search]')?.value || '')
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     this.el.querySelectorAll('[data-recipe-option]').forEach(option => {
