@@ -1490,6 +1490,49 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     refute has_element?(view, "#message-#{mail.id} .mail-message-preview")
   end
 
+  test "thread and message snippets hide nested senders and dates while expanded mail keeps them",
+       %{
+         conn: conn
+       } do
+    body =
+      "Potvrzuji příjezd.\n\n------- Původní zpráva -------\n" <>
+        "Od: Earlier Sender <earlier@example.org>\nDatum: 10.12. 2026 16:10\n" <>
+        "Komu: house@example.org\nPředmět: Re: Pobyt\nDřívější zpráva."
+
+    mail = message("incoming", "Náhled bez historie", body)
+    {:ok, _} = Correspondence.set_unread(mail.id, :all, true)
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    thread_preview = "#thread-#{mail.conversation_id} .mail-thread-preview"
+    assert has_element?(view, thread_preview, "Potvrzuji příjezd.")
+    refute has_element?(view, thread_preview, "Earlier Sender")
+    refute has_element?(view, thread_preview, "10.12. 2026")
+
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+    preview = "#message-#{mail.id} .mail-message-preview"
+    assert has_element?(view, preview, "Potvrzuji příjezd.")
+    refute has_element?(view, preview, "Earlier Sender")
+    refute has_element?(view, preview, "10.12. 2026")
+    refute has_element?(view, preview, "Dřívější zpráva.")
+    assert Repo.get!(Message, mail.id).unread
+
+    view |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
+    assert has_element?(view, "#body-#{mail.id}", "Earlier Sender")
+    assert has_element?(view, "#body-#{mail.id}", "10.12. 2026 16:10")
+    assert has_element?(view, "#body-#{mail.id}", "Dřívější zpráva.")
+  end
+
+  test "quote-only messages leave both thread and collapsed-message snippets hidden", %{
+    conn: conn
+  } do
+    mail = message("incoming", "Pouze citace", "> From: earlier@example.org\n> Old message")
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#thread-#{mail.conversation_id} .mail-thread-preview")
+    view |> element("#thread-#{mail.conversation_id} [data-open-thread]") |> render_click()
+    refute has_element?(view, "#message-#{mail.id} .mail-message-preview")
+    view |> element("#message-#{mail.id} button[phx-click=toggle]") |> render_click()
+    assert has_element?(view, "#body-#{mail.id}", "Old message")
+  end
+
   test "inbox paginates and searches metadata and Prague dates", %{conn: conn} do
     for _ <- 1..21, do: message("incoming", "Stránkování", "Skryté tělo")
     {:ok, view, _} = live_messages(conn, "/admin/correspondence")

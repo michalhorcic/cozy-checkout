@@ -1120,6 +1120,21 @@ dva řádky, sbalená zpráva tři. Dotazy nadále vracejí omezené náhledy je
 dotazem na stránku. Staré náhledy se vylepší po prvním úspěšném otevření zprávy;
 seznam sám nevyvolává IMAP stahování jednotlivých zpráv.
 
+Textové náhledy v seznamu vláken a u sbalených zpráv obsahují pouze aktuální
+část zprávy. Společný převod před sjednocením bílých znaků odstraňuje řádky
+citované značkou `>`, běžné oddělovače původní/přeposlané zprávy, úvodní řádky
+typu „Dne … napsal:“ / „On … wrote:“ a bloky poštovních hlaviček včetně
+odesílatele a data citované zprávy. Odpovědi pod nebo mezi označenými citacemi
+zůstávají viditelné. Pokud zpráva obsahuje pouze citaci, náhled je prázdný;
+nenahrazuje se starší zprávou z vlákna.
+
+Rozpoznávání je konzervativní: samotné datum nebo izolované „Od:“ nestačí
+k odříznutí textu. Nestandardní neoznačenou historii nelze vždy spolehlivě
+odlišit od nové odpovědi. Otevřená zpráva i zdroj vedle konceptu dál obsahují
+celou historii. Náhled používá nejvýše prvních 2000 znaků dostupného textu
+z existujícího dotazu, bez dalších dotazů nebo IMAP přístupů. Úprava náhledů
+platí i pro již uloženou poštu; nevyžaduje novou migraci ani konfiguraci.
+
 Nasazení vyžaduje migraci `20261204030000_add_correspondence_rich_text.exs` před
 novou aplikací. Přidává jediný globální řádek `correspondence_settings` s prázdným
 podpisem a nullable HTML sloupce konceptů, fronty a zpráv. Staré texty se hromadně
