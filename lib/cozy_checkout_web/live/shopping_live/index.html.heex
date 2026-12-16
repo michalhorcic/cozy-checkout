@@ -25,7 +25,7 @@
             <.link
               :if={@result}
               id="print-shopping-list"
-              href={shopping_path(:print, @range_form.params)}
+              href={shopping_path(:pdf, @range_form.params)}
               data-shopping-print
               target="_blank"
               rel="noopener"
@@ -34,7 +34,7 @@
             <.link
               :if={@result}
               id="print-filtered-shopping-list"
-              href={shopping_path(:print, @range_form.params, @filter_form.params)}
+              href={shopping_path(:pdf, @range_form.params, @filter_form.params)}
               data-shopping-print
               target="_blank"
               rel="noopener"
@@ -55,12 +55,20 @@
             }
             class="text-sm text-tertiary-600"
           >← Zpět na nákup</.link>
-          <button
+          <.link
             id="print-shopping"
-            type="button"
-            data-shopping-print-button
+            href={
+              shopping_path(:pdf, @range_form.params, %{
+                search: @search,
+                category: @category,
+                mode: @mode,
+                unchecked: to_string(@print_unchecked),
+                checked: Jason.encode!(@checked_items),
+                excluded: Jason.encode!(@excluded_recipes)
+              })
+            }
             class="rounded-lg bg-primary-500 px-5 py-2 font-semibold text-white"
-          >Vytisknout</button>
+          >Otevřít PDF k tisku</.link>
         </div>
         <h1 class="text-3xl font-bold text-primary-500">Nákup pro kuchyň</h1>
         <p :if={@result} class="mt-2 text-sm text-primary-400">
@@ -335,7 +343,7 @@
                 id="print-unchecked-shopping-list"
                 href={
                   shopping_path(
-                    :print,
+                    :pdf,
                     @range_form.params,
                     Map.put(@filter_form.params, "unchecked", "true")
                   )

@@ -226,10 +226,13 @@ upozornění na neúplné podklady a při prázdném výběru zobrazí vysvětle
 **Tisk celého seznamu** zahrnuje všechny položky zvoleného období a
 skupiny, včetně upozornění; vyhledávací filtry se do tisku nepřenášejí.
 **Tisk podle filtru** zachovává filtr a zahrnuje i zaškrtnuté položky.
-Všechny tři varianty otevírají samostatný neměnný tiskový náhled s vlastními
-styly, bez živého připojení aplikace. Otevření a zavření tiskového dialogu
-nemění původní seznam ani jeho zaškrtnutí. Vyřazené recepty se do náhledu
-předávají společně s výběrem; pro novější podklady otevřete nový náhled.
+Všechny tři varianty otevírají hotové PDF na A4 se dvěma pevnými sloupci.
+Položky se řadí po dvojicích zleva doprava v rámci kategorií, stejně jako
+v původním kompaktním tisku. PDF vytiskněte tlačítkem v prohlížeči PDF;
+tisk už nepřepíná HTML aplikace do tiskového režimu. Původní seznam i jeho
+zaškrtnutí zůstávají otevřené. Vyřazené recepty se do PDF předávají společně
+s výběrem; pro novější podklady otevřete nové PDF. Starší odkazy na HTML
+náhled zůstávají dostupné a nabízejí otevření PDF k tisku.
 
 ### Snídaňový bufet pro první víkend
 

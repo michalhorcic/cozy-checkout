@@ -1,0 +1,23 @@
+@page { size: A4; margin: 10mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: black; font: 9.5pt/1.2 'DejaVu Sans', sans-serif; }
+h1 { margin: 0 0 2mm; font-size: 16pt; }
+header { margin-bottom: 4mm; }
+p { margin: 1mm 0; }
+.shopping-category-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: 0 0 2mm; }
+.item-column { width: 48%; }
+.gutter { width: 4%; }
+thead { display: table-header-group; }
+th { padding: 2mm 0 1mm; text-align: left; text-transform: uppercase; font-size: 9pt; }
+tr { break-inside: avoid; page-break-inside: avoid; }
+td { vertical-align: top; padding: 0; }
+.item-cell { border-bottom: .2mm solid #ccc; }
+.item { display: flex; align-items: flex-start; gap: 2mm; padding: 1mm 0; }
+.paper-check { flex: 0 0 2.5mm; height: 2.5mm; margin-top: .5mm; border: .25mm solid black; }
+.name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.quantity { max-width: 45%; text-align: right; }
+.packages, .mode { font-size: 8pt; font-weight: normal; }
+.warnings { margin-bottom: 3mm; padding: 2mm; border: .25mm solid #888; font-size: 8pt; }
+.warnings h2 { margin: 0; font-size: 10pt; }
+.warnings ul { padding-left: 5mm; margin: 1mm 0; }
+.note, footer { margin: 3mm 0; font-size: 8pt; }

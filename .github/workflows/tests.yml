@@ -106,7 +106,7 @@ jobs:
 
       - name: Install WebKit test runner
         run: |
-          python -m pip install playwright==1.62.0
+          python -m pip install playwright==1.62.0 pymupdf==1.26.6
           python -m playwright install --with-deps webkit
 
       - name: Verify scrolling and overlay lifecycle in WebKit
@@ -124,7 +124,10 @@ jobs:
         run: node --test test/cozy_checkout_web/mail_rich_text_test.mjs test/cozy_checkout_web/mail_recipients_test.mjs
 
       - name: Verify ingredient modal and mailbox editor in WebKit
+        env:
+          CHROME_EXECUTABLE: ${{ steps.chrome.outputs.chrome-path }}
         run: |
+          "$CHROME_EXECUTABLE" --version
           mix run --no-start test/browser/scroll_server.exs > /tmp/scroll-browser-server.log 2>&1 &
           scroll_server_pid=$!
           trap 'kill "$scroll_server_pid"' EXIT

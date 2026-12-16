@@ -32,6 +32,10 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     href
   end
 
+  # Inspect the compatibility HTML snapshot using the same parameters as the PDF link.
+  # The PDF endpoint and its actual contents are covered by ShoppingPrintControllerTest.
+  defp print_snapshot(conn, url), do: live(conn, String.replace(url, "/pdf?", "/print?"))
+
   test "recipe exclusions can be restored, toggled and kept after refresh", %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()
     shopping_booking(recipe)
@@ -235,9 +239,12 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     html = conn |> get(print_path) |> html_response(200)
     document = LazyHTML.from_document(html)
     assert LazyHTML.query(document, "#rows-#{ingredient.id}") |> Enum.any?()
-    assert LazyHTML.query(document, "#print-shopping[data-shopping-print-button]") |> Enum.any?()
+
+    assert LazyHTML.query(document, "#print-shopping[href*='/admin/kitchen-shopping/pdf?']")
+           |> Enum.any?()
+
     assert LazyHTML.query(document, "link[href*='/assets/js/shopping_print.css']") |> Enum.any?()
-    assert LazyHTML.query(document, "script[src*='/assets/js/shopping_print.js']") |> Enum.any?()
+    refute LazyHTML.query(document, "script") |> Enum.any?()
     refute LazyHTML.query(document, "link[href*='/assets/css/app']") |> Enum.any?()
     refute LazyHTML.query(document, "script[src*='/assets/js/app']") |> Enum.any?()
     refute LazyHTML.query(document, "#admin-shell") |> Enum.any?()
@@ -291,14 +298,14 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
       base_print_path <>
         "&checked=" <> URI.encode_www_form(Jason.encode!(Map.take(checks, [first.id])))
 
-    {:ok, printed, _} = live(conn, print_path)
+    {:ok, printed, _} = print_snapshot(conn, print_path)
     refute has_element?(printed, "#rows-#{first.id}")
     assert has_element?(printed, "#rows-#{second.id} .shopping-category", first.category.name)
     assert has_element?(printed, "#shopping-print-filters", "Jen nezaškrtnuté")
     assert has_element?(printed, "#shopping-warnings")
 
     {:ok, changed_first} = Recipes.update_ingredient(first, %{package_size: "2"})
-    {:ok, refreshed, _} = live(conn, print_path)
+    {:ok, refreshed, _} = print_snapshot(conn, print_path)
     assert has_element?(refreshed, "#rows-#{first.id}")
 
     all_checked =
@@ -322,7 +329,9 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     assert has_element?(full, "#rows-#{second.id}")
 
     for invalid <- ["broken-json", "[]", "null", Jason.encode!(%{first.id => "stale"})] do
-      {:ok, safe, _} = live(conn, base_print_path <> "&checked=" <> URI.encode_www_form(invalid))
+      {:ok, safe, _} =
+        print_snapshot(conn, base_print_path <> "&checked=" <> URI.encode_www_form(invalid))
+
       assert has_element?(safe, "#rows-#{first.id}")
       assert has_element?(safe, "#rows-#{second.id}")
     end
@@ -345,7 +354,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
       view |> form("#shopping-filter-form", filter: %{mode: mode}) |> render_change()
 
       filtered_path = view |> element("#print-filtered-shopping-list") |> link_href()
-      {:ok, printed, _} = live(conn, filtered_path)
+      {:ok, printed, _} = print_snapshot(conn, filtered_path)
       assert has_element?(printed, "#rows-#{included.id}")
       refute has_element?(printed, "#rows-#{excluded.id}")
       assert has_element?(printed, "#shopping-print-filters", label)
@@ -353,7 +362,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
 
       full_path = view |> element("#print-shopping-list") |> link_href()
       refute Map.has_key?(URI.decode_query(URI.parse(full_path).query), "mode")
-      {:ok, full, _} = live(conn, full_path)
+      {:ok, full, _} = print_snapshot(conn, full_path)
       assert has_element?(full, "#rows-#{seasonal.id}")
       assert has_element?(full, "#rows-#{ongoing.id}")
     end
@@ -361,7 +370,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     # The selected group and dates still scope the full list.
     {:ok, scoped, _} = live(conn, path(booking.id))
     full_path = scoped |> element("#print-shopping-list") |> link_href()
-    {:ok, full, _} = live(conn, full_path)
+    {:ok, full, _} = print_snapshot(conn, full_path)
     assert has_element?(full, "#rows-#{seasonal.id}")
     refute has_element?(full, "#rows-#{ongoing.id}")
   end
@@ -403,14 +412,14 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     |> render_change()
 
     filtered_path = view |> element("#print-filtered-shopping-list") |> link_href()
-    {:ok, printed, _} = live(conn, filtered_path)
+    {:ok, printed, _} = print_snapshot(conn, filtered_path)
     assert has_element?(printed, "#rows-#{included.id}")
     for ingredient <- excluded, do: refute(has_element?(printed, "#rows-#{ingredient.id}"))
     assert has_element?(printed, "#shopping-print-filters", "Kategorie: Luštěniny")
     assert has_element?(printed, "#shopping-print-filters", "Hledání: cervena cocka")
 
     unchecked_path = view |> element("#print-unchecked-shopping-list") |> link_href()
-    {:ok, unchecked, _} = live(conn, unchecked_path)
+    {:ok, unchecked, _} = print_snapshot(conn, unchecked_path)
     assert has_element?(unchecked, "#rows-#{included.id}")
     for ingredient <- excluded, do: refute(has_element?(unchecked, "#rows-#{ingredient.id}"))
 
@@ -420,7 +429,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     for ingredient <- excluded, do: refute(has_element?(returned, "#rows-#{ingredient.id}"))
 
     full_path = returned |> element("#print-shopping-list") |> link_href()
-    {:ok, full, _} = live(conn, full_path)
+    {:ok, full, _} = print_snapshot(conn, full_path)
     for ingredient <- ingredients, do: assert(has_element?(full, "#rows-#{ingredient.id}"))
 
     returned
@@ -428,7 +437,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     |> render_change()
 
     empty_path = returned |> element("#print-filtered-shopping-list") |> link_href()
-    {:ok, empty, _} = live(conn, empty_path)
+    {:ok, empty, _} = print_snapshot(conn, empty_path)
     assert has_element?(empty, "#shopping-empty", "Žádná surovina neodpovídá filtru")
     for ingredient <- ingredients, do: refute(has_element?(empty, "#rows-#{ingredient.id}"))
   end
