@@ -177,6 +177,7 @@ defmodule CozyCheckout.Abra.PaymentStatus do
 
   @doc "Account read model; final invoice supersedes every advance, so deposits are never counted twice."
   def account_balances do
+    today = CozyCheckout.Billing.today()
     exports = target_exports(Accommodation.config()) |> where([e], e.state == "synced")
 
     from a in Account,
@@ -197,6 +198,7 @@ defmodule CozyCheckout.Abra.PaymentStatus do
         account_id: a.id,
         checked_at: min(e.payment_checked_at),
         error: fragment("bool_or(? IS NOT NULL)", e.payment_error),
+        overdue: fragment("bool_or(? < ? AND ? > 0)", d.due_on, ^today, e.payment_remaining),
         outstanding:
           fragment(
             "CASE WHEN ? IS NOT NULL THEN SUM(?) ELSE ? - SUM(? - ?) END",

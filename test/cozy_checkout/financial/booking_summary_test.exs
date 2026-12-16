@@ -100,6 +100,106 @@ defmodule CozyCheckout.BookingSummaryTest do
     assert_filter(booking, "paid")
   end
 
+  test "overdue advances clear only when the due amount is fully covered", %{booking: booking} do
+    issue!(booking, "advance", %{
+      "amount" => "1000",
+      "due_on" => to_string(Date.add(Billing.today(), -1))
+    })
+
+    assert %{overdue: true, payment_state: nil} = summary(booking)
+    assert_filter(booking, "overdue")
+    receipt!(booking, "400")
+    assert %{overdue: true} = summary(booking)
+    receipt!(booking, "600")
+    assert %{overdue: false, state: "advance_received"} = summary(booking)
+    assert {:ok, {[], _}} = Bookings.list_bookings_with_flop(%{"invoice_state" => "overdue"})
+  end
+
+  test "today and future advances do not become overdue with an older paid advance", %{
+    booking: booking
+  } do
+    issue!(booking, "advance", %{
+      "amount" => "1000",
+      "due_on" => to_string(Date.add(Billing.today(), -1))
+    })
+
+    receipt!(booking, "1000")
+
+    for offset <- [0, 5] do
+      issue!(booking, "advance", %{
+        "amount" => "1000",
+        "due_on" => to_string(Date.add(Billing.today(), offset))
+      })
+    end
+
+    assert %{overdue: false} = summary(booking)
+  end
+
+  test "a payment linked to a future advance does not cover an overdue advance", %{
+    booking: booking
+  } do
+    issue!(booking, "advance", %{
+      "amount" => "1000",
+      "due_on" => to_string(Date.add(Billing.today(), -1))
+    })
+
+    future = issue!(booking, "advance", %{"amount" => "1000"})
+    receipt!(booking, "1000", %{"document_id" => future.id})
+    assert %{overdue: true} = summary(booking)
+
+    final = issue!(booking, "final")
+    assert %{overdue: false, final_id: id} = summary(booking)
+    assert id == final.id
+  end
+
+  test "multiple overdue advances use their combined due amount", %{booking: booking} do
+    for _ <- 1..2 do
+      issue!(booking, "advance", %{
+        "amount" => "1000",
+        "due_on" => to_string(Date.add(Billing.today(), -1))
+      })
+    end
+
+    receipt!(booking, "1000")
+    assert %{overdue: true} = summary(booking)
+    receipt!(booking, "1000")
+    assert %{overdue: false} = summary(booking)
+  end
+
+  test "deleted advances no longer make a reservation overdue", %{booking: booking} do
+    advance =
+      issue!(booking, "advance", %{
+        "amount" => "1000",
+        "due_on" => to_string(Date.add(Billing.today(), -1))
+      })
+
+    assert %{overdue: true} = summary(booking)
+    assert {:ok, _} = Billing.delete_document(advance.id)
+    assert %{overdue: false} = summary(booking)
+  end
+
+  test "another payer's payments cannot hide an overdue advance", %{booking: booking} do
+    first = Billing.account(booking.id)
+    {:ok, other} = Billing.save_account(booking.id, %{"name" => "Jiný plátce", "adults" => "1"})
+    attrs = %{"amount" => "1000", "due_on" => to_string(Date.add(Billing.today(), -1))}
+    {:ok, preview} = Billing.preview(other, "advance", attrs)
+
+    assert {:ok, _} =
+             Billing.issue(
+               other,
+               "advance",
+               Map.put(attrs, "preview_token", preview.token),
+               Ecto.UUID.generate()
+             )
+
+    receipt!(booking, "2000")
+    accounts = BookingSummary.for_accounts(booking.id)
+    refute accounts[first.id].overdue
+    assert accounts[other.id].overdue
+    assert %{overdue: true} = summary(booking)
+    assert_filter(booking, "overdue")
+  end
+
   test "payer advance percentages sum immutable issuance values without counting receipts", %{
     booking: booking
   } do
