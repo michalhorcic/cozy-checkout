@@ -162,5 +162,24 @@ with sync_playwright() as p:
         assert page.locator('#work-menu').is_visible(), 'Reminder editing must keep the menu open'
         page.evaluate('menuHook.destroyed()')
 
+    # Replies have no .mail-compose-form wrapper; body and signature must still be small.
+    for theme in ['light', 'noir']:
+        for width in [1280, 390]:
+            page.set_viewport_size({'width': width, 'height': 850})
+            page.set_content(f'''<!doctype html><html data-theme="{theme}"><body>
+              <section aria-label="Koncept odpovědi"><form>
+                <div class="mail-compose-body"><div data-editor-content class="mail-rich-text">
+                  <div class="tiptap" contenteditable="true"><p>Odpověď <strong>tučně</strong></p></div>
+                </div></div>
+                <div data-editor-content class="mail-rich-text">
+                  <div class="tiptap" contenteditable="true"><p><strong>Podpis</strong></p></div>
+                </div>
+              </form></section></body></html>''')
+            page.add_style_tag(content=css)
+            page.add_style_tag(content=(root / 'assets/css/mail-rich-text.css').read_text())
+            sizes = page.locator('.tiptap, .tiptap p, .tiptap strong').evaluate_all(
+                '(els) => els.map(el => getComputedStyle(el).fontSize)')
+            assert all(size == '11px' for size in sizes), (theme, width, sizes)
+
     browser.close()
 print('Mail workspace: refresh preserves scroll, panel position and height on desktop/mobile; resize still works')

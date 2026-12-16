@@ -1,5 +1,5 @@
 .mail-rich-text { overflow-wrap: anywhere; line-height: 1.6; }
-.mail-rich-text .tiptap { min-height: 6rem; outline: none; }
+.mail-rich-text .tiptap { min-height: 6rem; outline: none; font-size: .6875rem; }
 .mail-rich-text .tiptap:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
 .mail-rich-text p + p { margin-top: .75rem; }
 /* Empty paragraphs are intentional blank lines, including in saved messages. */
