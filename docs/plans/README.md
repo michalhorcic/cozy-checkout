@@ -5,6 +5,10 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Menu pobytu přímo ze seznamu rezervací](2026-12-16-menu-pobytu.md)
+  — **návrh, rozsah vyjasněný**; vlastní rozpis podle rezervace, úpravy receptů
+  jen pro skupinu a více chodů bez zakládání standardní varianty.
+
 - [Recepty a vaření: pracovní postup pro kuchaře](2026-12-14-recepty-a-vareni-ux.md)
   — **implementováno ve větvi; čeká na CI a provozní pilot**; společné stavy,
   pracovní karta, reálné minutky, jednodušší editor a vědomé převzetí zkušeností.
