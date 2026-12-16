@@ -224,9 +224,17 @@ defmodule CozyCheckout.Economics.Sync do
   defp fail(run, reason) do
     error =
       case reason do
-        {:http, code} -> "http_#{code}"
-        reason when is_atom(reason) -> to_string(reason)
-        _ -> "import_failed"
+        {:http, code} ->
+          "http_#{code}"
+
+        {:unsupported_currency, evidence, currency, reference} ->
+          "unsupported_currency; source=#{evidence}; currency=#{currency}; reference=#{reference}"
+
+        reason when is_atom(reason) ->
+          to_string(reason)
+
+        _ ->
+          "import_failed"
       end
 
     run

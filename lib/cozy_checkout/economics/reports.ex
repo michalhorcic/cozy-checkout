@@ -192,7 +192,7 @@ defmodule CozyCheckout.Economics.Reports do
     date = filter!(row, first, last, posted?)
     code = reference!(row["ucet"])
     account = account!(catalog, code)
-    currency = currency!(row["mena"], true)
+    currency = currency!(row, "pohyb-na-uctech", ["CZK", "EUR", "USD", ""])
 
     %{
       "account" => code,
@@ -212,7 +212,7 @@ defmodule CozyCheckout.Economics.Reports do
 
   defp balance!(row, period, catalog) do
     if reference!(row["ucetniObdobi"]) != period["code"], do: throw(:ignored_period_filter)
-    currency!(row["mena"], false)
+    currency!(row, "obratova-predvaha", ["CZK"])
     code = reference!(row["ucet"])
     account = account!(catalog, code)
     md = number!(row["obratMdVyb"])
@@ -250,7 +250,7 @@ defmodule CozyCheckout.Economics.Reports do
   end
 
   defp open_item!(row, date) do
-    currency!(row["mena"], false)
+    currency = currency!(row, "saldo-k-datu", ["CZK", "EUR", "USD"])
     booked = date!(row["datUcto"])
     if Date.compare(booked, date) == :gt, do: throw(:ignored_saldo_date)
     module = text!(row["modul"])
@@ -260,10 +260,17 @@ defmodule CozyCheckout.Economics.Reports do
     current = number!(row["sumCelkemAkt"])
     paid = number!(row["juhSumDat"])
     # Differing document values need an independently verified historical correction contract.
-    amount = if Decimal.equal?(total, current), do: string(Decimal.sub(total, paid)), else: nil
+    # Foreign-currency partial payments and exchange differences have not been
+    # verified against the company ledger. Keep the row, but never publish a
+    # seemingly complete CZK debt total from an unverified contract.
+    amount =
+      if currency == "CZK" and Decimal.equal?(total, current),
+        do: string(Decimal.sub(total, paid)),
+        else: nil
+
     due = if row["datSplat"] in [nil, ""], do: nil, else: to_string(date!(row["datSplat"]))
 
-    %{
+    item = %{
       "module" => module,
       "document_id" => text!(row["idDokl"]),
       "date" => to_string(booked),
@@ -272,6 +279,15 @@ defmodule CozyCheckout.Economics.Reports do
       "kind" => if(module in ["FAV", "PHL"], do: "receivable", else: "payable"),
       "identification" => identification(row, "kod")
     }
+
+    # Preserve the shape and confirmation hashes of existing CZK snapshots.
+    if currency == "CZK",
+      do: item,
+      else:
+        Map.merge(item, %{
+          "currency" => currency,
+          "amount_unavailable_reason" => "foreign_currency_saldo"
+        })
   end
 
   defp identification(row, document_field) do
@@ -331,9 +347,24 @@ defmodule CozyCheckout.Economics.Reports do
 
   defp kind!(_), do: throw(:unknown_account_type)
 
-  defp currency!("code:CZK", _), do: "CZK"
-  defp currency!("", true), do: ""
-  defp currency!(_, _), do: throw(:unsupported_currency)
+  defp currency!(row, evidence, supported) do
+    currency =
+      case row["mena"] do
+        "code:" <> code when byte_size(code) > 0 -> code
+        "" -> ""
+        _ -> nil
+      end
+
+    if currency in supported do
+      currency
+    else
+      throw(
+        {:unsupported_currency, evidence, optional_text(row["mena"], 30) || "missing",
+         optional_text(row["idDokl"] || row["ucet"], 80) || "unknown"}
+      )
+    end
+  end
+
   defp reference!("code:" <> value), do: text!(value)
   defp reference!(_), do: throw(:invalid_reference)
   defp text!(value) when is_integer(value), do: to_string(value)
@@ -345,5 +376,6 @@ defmodule CozyCheckout.Economics.Reports do
     {:ok, fun.()}
   catch
     reason when is_atom(reason) -> {:error, reason}
+    {:unsupported_currency, _, _, _} = reason -> {:error, reason}
   end
 end

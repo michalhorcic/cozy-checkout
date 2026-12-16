@@ -32,6 +32,15 @@ defmodule CozyCheckoutWeb.EconomicsLive.Components do
         Protiúčet: {@info["counter_account"]}
       </p>
       <p class="text-xs text-base-content/50">ABRA {@record["module"]} / {@record["document_id"]}</p>
+      <p :if={@record["currency"] in ["EUR", "USD"]} class="text-xs text-base-content/70">
+        Měna dokladu: {@record["currency"]}. Částky přehledu jsou v Kč.
+      </p>
+      <p
+        :if={@record["amount_unavailable_reason"] == "foreign_currency_saldo"}
+        class="text-sm text-warning"
+      >
+        Korunový zůstatek cizoměnového dokladu vyžaduje účetní ověření. Souhrn salda je nedostupný.
+      </p>
       <p :if={!@record["identification"]} class="text-xs text-base-content/60">
         Další údaje doplní aktualizace z ABRY.
       </p>
@@ -66,7 +75,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.Components do
 
   def warning("unsupported_open_items"),
     do:
-      "U části salda se změnila hodnota dokladu. Celkové pohledávky a závazky proto nejsou dostupné."
+      "U části salda se změnila hodnota dokladu nebo jde o neověřené cizoměnové saldo. Celkové pohledávky a závazky proto nejsou dostupné."
 
   def warning(_), do: "Data vyžadují kontrolu."
 

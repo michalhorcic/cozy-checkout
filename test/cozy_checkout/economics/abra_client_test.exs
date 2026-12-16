@@ -53,6 +53,7 @@ defmodule CozyCheckout.Economics.AbraClientTest do
       assert URI.decode(conn.request_path) =~ "(datUcto >= 2026-09-01 and datUcto <= 2026-09-30)"
       assert conn.query_params["postingState"] == "posted"
       assert conn.query_params["use-internal-id"] == "true"
+      refute Map.has_key?(conn.query_params, "mena")
 
       for field <- ["doklad", "nazFirmy", "popis", "varSym", "cisDosle", "protiUcet"] do
         assert field in String.split(
@@ -105,6 +106,7 @@ defmodule CozyCheckout.Economics.AbraClientTest do
       assert params["ucetniObdobi"] == "code:2026"
       assert params["koncovyMesicRok"] == "09/2026"
       assert params["pocetMesicu"] == "3"
+      assert params["mena"] == "code:CZK"
       Req.Test.json(conn, %{"winstrom" => %{"obratova-predvaha" => []}})
     end)
 

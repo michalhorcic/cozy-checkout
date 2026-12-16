@@ -44,7 +44,12 @@ Pohyby se načítají měsíčně, `posted` a `unposted` zvlášť. Náklady jso
 MD − Dal nákladových účtů a výnosy Dal − MD výnosových účtů z firemního rozvrhu.
 Nedaňové účty se nevylučují. Kategorizační mapování verze 1 je v
 `Economics.AccountMapping`; neznámé kategorie jsou Nezařazeno a zůstávají
-v součtech. Neznámý druh účtu, cizí měna, chybné datum, neúplná stránka,
+v součtech. Měny dokladů CZK, EUR a USD jsou podporované; výsledovka vždy
+používá tuzemské `sumTuzMd`/`sumTuzDal`, bez vlastního přepočtu kurzem.
+Předvaha se vyžaduje s `mena=code:CZK`: její korunové obraty zahrnují i
+cizoměnové zápisy. Cizoměnové řádky předvahy se nesčítají s korunovými;
+pokud server filtr ignoruje, import selže. Neznámý druh účtu, jiná nebo
+neplatná měna dokladu, chybné datum, neúplná stránka,
 ignorovaný filtr či nesoulad s předvahou zastaví publikaci nového snapshotu.
 Prázdná měna u tuzemského pohybu se zobrazuje jako upozornění. Nezaúčtované
 řádky nevstupují do výsledku; pokud nemají účet nebo úplná pole, nelze
@@ -67,6 +72,22 @@ dostupný. Dnešní `zbyvaUhradit` se nepoužívá. Dobropisy jsou oddělené z�
 položky, nesnižují nesouvisející dluhy. Starší otevřené doklady se čtou bez
 spodního omezení data. Částečné úhrady, dobropisy a import starších dluhů
 vyžadují další nezávislé účetní srovnání před ostrým zapnutím.
+
+EUR/USD položky měsíčního i denního salda nezastaví import výsledovky.
+Do účetního ověření cizoměnových částečných úhrad a kurzových rozdílů mají
+korunový zůstatek Nedostupné. Doklad, původní měna a důvod zůstávají viditelné;
+celkové historické i denní ukazatele salda jsou při takové položce nedostupné,
+nikoli neúplný součet pouze CZK dokladů. Nepoužívá se dnešní kurz ani
+`zbyvaUhradit`. Pro ověření je potřeba srovnat konkrétní EUR/USD doklady,
+částečné úhrady a dobropisy v ABŘE ke stejnému datu.
+
+Chyba `unsupported_currency` nově obsahuje zdrojovou evidenci, měnu a
+referenci dokladu nebo účtu; neobsahuje názvy firem ani celé odpovědi.
+Po nasazení znovu načtěte celé dotčené období a porovnejte korunové obraty
+s předvahou. Změny finančních podkladů nadále zneplatňují potvrzení měsíce.
+Čistě CZK normalizace zůstává stejná, staré snapshoty se nepřepisují.
+Změna nevyžaduje migraci ani novou konfiguraci. Načítání dál probíhá po
+stránkách, bez HTTP nebo SQL dotazů pro jednotlivé doklady či měny.
 
 ## Obsluha v administraci
 

@@ -280,7 +280,7 @@ defmodule CozyCheckoutWeb.EconomicsLive.HomeComponents do
 
   defp issue_detail(%{kind: :unsupported_saldo}),
     do:
-      "Změněná hodnota dokladu brání spolehlivému součtu. Ukazatele se zobrazují jako nedostupné."
+      "Změněná hodnota dokladu nebo neověřené cizoměnové saldo brání spolehlivému součtu. Ukazatele se zobrazují jako nedostupné."
 
   defp issue_detail(%{kind: :unknown_due}),
     do:
