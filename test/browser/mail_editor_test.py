@@ -96,6 +96,7 @@ with sync_playwright() as p:
     actions = compose.locator('.mail-draft-actions')
 
     def compose_layout():
+        expect(body).to_have_css('font-size', '11px')
         expect(workspace.locator('.mail-list-pane')).not_to_be_visible()
         expect(compose.locator('.mail-compose-signature')).not_to_have_attribute('open', '')
         expect(compose.locator('.mail-compose-cc')).not_to_have_attribute('open', '')
