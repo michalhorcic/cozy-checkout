@@ -20,6 +20,69 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "completed threads are hidden by default and the toggle preserves the work filter", %{
+    conn: conn
+  } do
+    root = message(0)
+    id = root.conversation_id
+    assert {:ok, _} = Correspondence.Workflow.change(id, :all, %{work_state: "done"})
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#thread-#{id}")
+    assert has_element?(view, "#mail-show-done[aria-pressed=false]")
+    view |> element("#mail-show-done") |> render_click()
+    assert has_element?(view, "#thread-#{id}")
+    assert has_element?(view, "#mail-show-done[aria-pressed=true]")
+
+    view |> form("#mail-conversations-work-filter", %{work: "waiting_guest"}) |> render_change()
+    refute has_element?(view, "#thread-#{id}")
+    view |> element("#mail-show-done") |> render_click()
+
+    assert has_element?(
+             view,
+             "#mail-conversations-work-filter option[value=waiting_guest][selected]"
+           )
+
+    assert has_element?(view, "#mail-show-done[aria-pressed=false]")
+
+    view |> form("#mail-conversations-work-filter", %{work: "done"}) |> render_change()
+    assert has_element?(view, "#thread-#{id}")
+    assert has_element?(view, "#mail-show-done[aria-pressed=true]")
+
+    view |> form("#work-state-#{id}", %{state: "needs_reply"}) |> render_change()
+    refute has_element?(view, "#thread-#{id}")
+    view |> form("#mail-conversations-work-filter", %{work: "all"}) |> render_change()
+    view |> element("#mail-show-done") |> render_click()
+    assert has_element?(view, "#thread-#{id}")
+  end
+
+  test "new incoming reply makes a completed thread reappear in the default list", %{conn: conn} do
+    root = message(0)
+
+    assert {:ok, _} =
+             Correspondence.Workflow.change(root.conversation_id, :all, %{work_state: "done"})
+
+    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    refute has_element?(view, "#thread-#{root.conversation_id}")
+
+    assert {:ok, reply} =
+             Correspondence.create_message(%{
+               direction: "incoming",
+               sent_at: DateTime.utc_now(),
+               normalized_message_id: Ecto.UUID.generate() <> "@school",
+               in_reply_to: [root.normalized_message_id],
+               thread_headers_loaded: true,
+               sender: root.sender,
+               recipients: root.recipients,
+               subject: "Re: " <> root.subject,
+               text_body: "Nový dotaz"
+             })
+
+    assert reply.conversation_id == root.conversation_id
+    send(view.pid, :refresh_mail)
+    assert has_element?(view, "#thread-#{root.conversation_id}", "Čeká na naši odpověď")
+    assert has_element?(view, "#mail-show-done[aria-pressed=false]")
+  end
+
   test "thread row, chronological pages and first unread do not read hidden messages", %{
     conn: conn
   } do
@@ -27,7 +90,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     replies = for n <- 1..25, do: message(n)
     unread = Enum.at(replies, 23)
     Correspondence.set_unread(unread.id, :all, true)
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all&unread=true")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all&unread=true")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 26")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Nepřečtených: 1")
     refute has_element?(view, "#thread-#{root.conversation_id} .mail-booking-link")
@@ -60,7 +123,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     root = message(0)
     other = message(2, "other@school", "Separate request")
     Correspondence.set_unread(other.id, :all, true)
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
 
     view
@@ -93,7 +156,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
       end
 
     [root, reply] = messages
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     assert has_element?(view, "#thread-#{root.conversation_id}", "Zpráv: 2")
     view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
     assert has_element?(view, "#message-#{root.id}")
@@ -104,7 +167,10 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     conn: conn
   } do
     anonymous = conn |> Plug.Conn.delete_session(AdminAuth.session_key())
-    assert {:error, {:redirect, %{to: to}}} = live(anonymous, "/admin/correspondence?scope=all")
+
+    assert {:error, {:redirect, %{to: to}}} =
+             live(anonymous, "/admin/correspondence?show_done=true&scope=all")
+
     assert to =~ "/admin/login"
   end
 
@@ -121,7 +187,10 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
         in_reply_to: ["assignment-root@school"]
       })
 
-    for path <- ["/admin/correspondence", "/admin/correspondence?scope=all"] do
+    for path <- [
+          "/admin/correspondence?show_done=true",
+          "/admin/correspondence?show_done=true&scope=all"
+        ] do
       {:ok, view, _} = live(conn, path)
       view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
 
@@ -154,7 +223,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
     reply = assignment_mail()
     already_assigned = assignment_mail()
     Correspondence.assign_message(already_assigned.id, other.id)
-    {:ok, view, _} = live(conn, "/admin/correspondence")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true")
 
     view
     |> element("#thread-#{root.conversation_id} button[phx-click=thread-assignment]")
@@ -182,7 +251,7 @@ defmodule CozyCheckoutWeb.ConversationLiveTest do
   } do
     target = assignment_booking("Pobyt podle emailu", "teacher@school-private.cz")
     root = assignment_mail()
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     view |> element("#thread-#{root.conversation_id} [data-open-thread]") |> render_click()
 
     view

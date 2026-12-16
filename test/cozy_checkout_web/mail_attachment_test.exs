@@ -98,7 +98,7 @@ defmodule CozyCheckoutWeb.MailAttachmentTest do
     server: server
   } do
     Agent.update(server, &%{&1 | uidplus: false})
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     view |> element("button[phx-click=compose]") |> render_click()
 
     upload =
@@ -120,7 +120,7 @@ defmodule CozyCheckoutWeb.MailAttachmentTest do
   test "editor confirms IMAP upload, restores it after reopening and removes metadata", %{
     conn: conn
   } do
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     view |> element("button[phx-click=compose]") |> render_click()
 
     upload =

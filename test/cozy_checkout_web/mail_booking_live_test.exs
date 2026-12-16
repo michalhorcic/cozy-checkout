@@ -56,10 +56,10 @@ defmodule CozyCheckoutWeb.MailBookingLiveTest do
 
   test "message and open thread offer creation; routes retain PIN authentication", %{conn: conn} do
     message = mail()
-    {:ok, view, _} = live(conn, "/admin/correspondence?scope=all")
+    {:ok, view, _} = live(conn, "/admin/correspondence?show_done=true&scope=all")
     view |> element("#thread-#{message.conversation_id} [data-open-thread]") |> render_click()
     assert has_element?(view, "a[href^='/admin/correspondence/bookings/']", "Vytvořit rezervaci")
-    {:ok, list, _} = live(conn, "/admin/correspondence?scope=all&view=messages")
+    {:ok, list, _} = live(conn, "/admin/correspondence?show_done=true&scope=all&view=messages")
 
     assert has_element?(
              list,
