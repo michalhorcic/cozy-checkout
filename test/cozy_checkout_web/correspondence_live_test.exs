@@ -1704,7 +1704,7 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     assert Correspondence.mail_counts().unread == 1
   end
 
-  test "booking communication link preserves filters, opens section and read controls", %{
+  test "booking list hides communication link and detail retains read controls", %{
     conn: conn
   } do
     stay = booking("Vstup do komunikace")
@@ -1713,13 +1713,9 @@ defmodule CozyCheckoutWeb.CorrespondenceLiveTest do
     Correspondence.assign_message(mail.id, stay.id)
     {:ok, index, _} = live_messages(conn, "/admin/bookings?show_all=true")
 
-    assert has_element?(
-             index,
-             "#booking-row-#{stay.id} a[href*='communication=true']",
-             "Komunikace"
-           )
+    refute has_element?(index, "#booking-row-#{stay.id} a[href*='communication=true']")
 
-    assert has_element?(index, "#booking-row-#{stay.id} .badge", "1")
+    refute has_element?(index, "#booking-row-#{stay.id} [title='Nepřečtené příchozí zprávy']")
 
     {:ok, detail, _} =
       live_messages(conn, "/admin/bookings/#{stay.id}?show_all=true&communication=true")

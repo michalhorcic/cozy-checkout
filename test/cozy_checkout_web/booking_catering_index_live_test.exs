@@ -93,7 +93,11 @@ defmodule CozyCheckoutWeb.BookingCateringIndexLiveTest do
     assert MenuPlanning.kitchen_for_range(~D[2027-01-09], ~D[2027-01-09]).groups == %{}
     {:ok, refreshed, _} = live(conn, "/admin/bookings")
 
-    assert has_element?(refreshed, "#booking-menu-action-#{booking.id}", "Upravit menu")
+    assert has_element?(
+             refreshed,
+             "#booking-menu-action-#{booking.id}[aria-label='Upravit menu']"
+           )
+
     refute has_element?(refreshed, "#catering-menu-#{booking.id}")
   end
 
@@ -190,7 +194,7 @@ defmodule CozyCheckoutWeb.BookingCateringIndexLiveTest do
         "/admin/bookings?guest_search=#{URI.encode_www_form(booking.guest.name)}&show_all=true"
       )
 
-    assert has_element?(view, "#booking-menu-action-#{booking.id}", "Upravit menu")
+    assert has_element?(view, "#booking-menu-action-#{booking.id}[aria-label='Upravit menu']")
     assert has_element?(view, "#catering-stale-#{booking.id}", "Chybí")
     refute has_element?(view, "#catering-menu-#{booking.id}")
     result = view |> element("#booking-menu-action-#{booking.id}") |> render_click()
