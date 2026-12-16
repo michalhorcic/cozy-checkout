@@ -28,7 +28,8 @@ defmodule CozyCheckout.Economics.AbraClient do
       [
         ucetniObdobi: "code:" <> period,
         koncovyMesicRok: Calendar.strftime(last, "%m/%Y"),
-        pocetMesicu: months
+        pocetMesicu: months,
+        mena: "code:CZK"
       ],
       "ucet"
     )

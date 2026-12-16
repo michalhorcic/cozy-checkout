@@ -30,6 +30,35 @@ s třímístnými kódy. Pro firemní analytiky z pohybů se musí použít `uce
 musí mít viditelné upozornění, nelze jej vydávat za potvrzenou měnu dokladu.
 Částky `sumTuz*` jsou tuzemské částky; cizí měny se nikdy tiše nesčítají.
 
+### Cizoměnové doklady (oprava importu EUR/USD)
+
+Pohyby nyní přijímají CZK, EUR a USD jako měnu původního dokladu. Účetní
+částky i kontrola zůstávají v Kč z `sumTuzMd` a `sumTuzDal`. Prázdná měna
+u pohybů nadále znamená upozornění, nikoli domnělou potvrzenou měnu.
+
+Veřejná demo instance ABRA byla ověřena výhradně přes GET: předvaha bez
+filtru vrací více měnových řádků pro jeden účet. S `mena=code:CZK` vrací
+korunový souhrn, který zahrnuje i tuzemské částky EUR zápisů. Na veřejném
+demo účtu `AAA` v prosinci 2026 měly EUR pohyby tuzemské obraty MD 5 999,96
+a Dal 2 400,00; stejný výsledek vrátila CZK předvaha. Implementace proto
+žádá tento filtr a kontroluje měnu každého vráceného řádku, shodu MD/Dal
+i počátek + obrat = konec. Cizoměnové řádky předvahy se nepřepočítávají
+ani nepřičítají ke korunovým. Při ignorovaném filtru import skončí chybou.
+
+Metadata veřejného `/c/demo/saldo-k-datu/properties.json` označují
+`sumCelkem`, `sumCelkemAkt` a `juhSumDat` jako Kč a odlišují pole `*Men`.
+To samo neověřuje cizoměnové částečné úhrady a kurzové rozdíly proti
+firemnímu účetnictví. Do tohoto ověření zůstávají EUR/USD položky salda
+viditelné s měnou, `amount=null` a důvodem `foreign_currency_saldo`.
+Import výsledovky pokračuje, ale měsíční i denní souhrny salda jsou
+nedostupné. Měsíční varování a důvod u položky vysvětlují omezení; žádná
+neověřená částka se tiše nezapočítá ani nevynechá z úplného součtu.
+
+Firemní ABRA nebyla při této opravě připojena. Živé srovnání předvahy a
+konkrétních EUR/USD úhrad při nasazení zůstává nutné; syntetické Req.Test
+podklady ověřují normalizaci, parametry, nedostupnost souhrnů a zachování
+posledního snapshotu při chybě. Nevznikají dodatečná čtení po dokladech.
+
 ## Filtry, stránkování a kontrola
 
 - `detail=custom:<pole>`, `limit` a `start` fungují. Ověřené sondy použily

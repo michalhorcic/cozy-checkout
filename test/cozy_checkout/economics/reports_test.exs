@@ -114,7 +114,7 @@ defmodule CozyCheckout.Economics.ReportsTest do
           {"ucet", "code:UNKNOWN", :unknown_account},
           {"sumTuzMd", nil, :invalid_amount},
           {"sumTuzMd", "NaN", :invalid_amount},
-          {"mena", "code:EUR", :unsupported_currency},
+          {"mena", "code:GBP", {:unsupported_currency, "pohyb-na-uctech", "code:GBP", "1"}},
           {"datUcto", "2026-08-01+02:00", :ignored_date_filter},
           {"zuctovano", "false", :ignored_posting_filter}
         ] do
@@ -181,6 +181,96 @@ defmodule CozyCheckout.Economics.ReportsTest do
   test "settled items are removed by Decimal zero comparison" do
     assert {:ok, month} = build(posted(), trial(), [open_item(%{"juhSumDat" => "100.00"})])
     assert month["open_items"] == []
+  end
+
+  test "mixed document currencies use domestic amounts and reconcile to the CZK trial" do
+    rows = [
+      movement("602001", "0", "2500", "eur-sale")
+      |> Map.merge(%{"mena" => "code:EUR", "sumMenDal" => "100"}),
+      movement("501100", "2200", "0", "usd-expense")
+      |> Map.merge(%{"mena" => "code:USD", "sumMenMd" => "100"}),
+      movement("501100", "-220", "0", "usd-credit") |> Map.put("mena", "code:USD"),
+      movement("602001", "0", "120", "czk-sale")
+    ]
+
+    controls = [
+      balance("602001", "0", "2620", "0", "2620"),
+      balance("501100", "1980", "0", "1980", "0")
+    ]
+
+    unposted =
+      movement("501100", "500", "0", "pending")
+      |> Map.merge(%{"mena" => "code:EUR", "zuctovano" => "false"})
+
+    assert {:ok, month} = build(rows, controls, [], [unposted])
+    assert month["totals"]["revenue"] == "2620"
+    assert month["totals"]["expense"] == "1980"
+    assert month["totals"]["result"] == "640"
+    assert month["preliminary_totals"]["expense"] == "500"
+
+    assert Enum.map(month["movements"], & &1["currency"]) |> Enum.uniq() |> Enum.sort() ==
+             ["CZK", "EUR", "USD"]
+
+    [control | rest] = controls
+
+    assert {:error, :trial_balance_mismatch} =
+             build(rows, [
+               Map.put(control, "obratDalVyb", "2621")
+               |> Map.put("zustatekDal", "2621")
+               | rest
+             ])
+
+    [row | rest] = rows
+    assert {:error, :invalid_amount} = build([Map.delete(row, "sumTuzMd") | rest], controls)
+  end
+
+  test "foreign trial rows cannot enter CZK totals even if the API ignores the currency filter" do
+    [row | rest] = trial()
+
+    for currency <- ["EUR", "USD"] do
+      assert {:error, {:unsupported_currency, "obratova-predvaha", value, "code:602001"}} =
+               build(posted(), [Map.put(row, "mena", "code:" <> currency) | rest])
+
+      assert value == "code:" <> currency
+    end
+  end
+
+  test "foreign saldo partial payments and credits remain visible without a CZK debt total" do
+    rows = [
+      open_item(),
+      open_item(%{"idDokl" => "eur", "mena" => "code:EUR", "sumCelkemMen" => "4"}),
+      open_item(%{
+        "idDokl" => "usd",
+        "mena" => "code:USD",
+        "modul" => "FAP",
+        "sumCelkem" => "-2200",
+        "sumCelkemAkt" => "-2200",
+        "juhSumDat" => "-550"
+      })
+    ]
+
+    assert {:ok, month} = build(posted(), trial(), rows)
+    assert month["totals"]["result"] == "74.50"
+    assert "unsupported_open_items" in month["warnings"]
+
+    assert {:ok, items} = Reports.saldo(rows, ~D[2026-07-31])
+    foreign = Enum.filter(items, &(&1["document_id"] in ["eur", "usd"]))
+    assert length(foreign) == 2
+    assert Enum.all?(foreign, &is_nil(&1["amount"]))
+    assert Enum.all?(foreign, &(&1["amount_unavailable_reason"] == "foreign_currency_saldo"))
+    assert Enum.find(items, &(&1["document_id"] == "100"))["amount"] == "75"
+
+    assert {:error, {:unsupported_currency, "saldo-k-datu", "code:GBP", "100"}} =
+             Reports.saldo([open_item(%{"mena" => "code:GBP"})], ~D[2026-07-31])
+  end
+
+  test "malformed or missing currency references are not treated as missing document currency" do
+    [row | rest] = posted()
+
+    for value <- [nil, "code:", "EUR", "code:eur"] do
+      assert {:error, {:unsupported_currency, "pohyb-na-uctech", _, "1"}} =
+               build([Map.put(row, "mena", value) | rest])
+    end
   end
 
   test "fiscal boundaries come from actual dates rather than the code" do

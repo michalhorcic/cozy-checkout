@@ -38,4 +38,21 @@ defmodule CozyCheckoutWeb.EconomicsIdentificationTest do
     assert html =~ "ABRA FAV / 17"
     assert html =~ "Další údaje doplní aktualizace z ABRY."
   end
+
+  test "foreign saldo explains the unavailable balance and retains document identification" do
+    html =
+      render_component(&Components.document_identity/1,
+        record: %{
+          "module" => "FAP",
+          "document_id" => "42",
+          "currency" => "USD",
+          "amount_unavailable_reason" => "foreign_currency_saldo"
+        }
+      )
+
+    assert html =~ "Měna dokladu: USD"
+    assert html =~ "Částky přehledu jsou v Kč"
+    assert html =~ "Korunový zůstatek cizoměnového dokladu vyžaduje účetní ověření"
+    assert html =~ "ABRA FAP / 42"
+  end
 end

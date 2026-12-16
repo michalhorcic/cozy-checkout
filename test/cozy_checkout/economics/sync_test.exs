@@ -110,6 +110,52 @@ defmodule CozyCheckout.Economics.SyncTest do
     assert run.state == "failed" and run.error == "trial_balance_mismatch"
   end
 
+  test "EUR and USD imports publish CZK results while both saldo summaries stay unavailable" do
+    stub(fn key, rows ->
+      if key in ["pohyb-na-uctech", "saldo-k-datu"] do
+        rows
+        |> Enum.with_index()
+        |> Enum.map(fn {row, i} ->
+          Map.put(row, "mena", if(rem(i, 2) == 0, do: "code:EUR", else: "code:USD"))
+        end)
+      else
+        rows
+      end
+    end)
+
+    assert {:ok, first} = Sync.run("FY-TEST")
+    assert {:ok, second} = Sync.run("FY-TEST")
+    assert first.id == second.id
+    assert {:ok, %{report: report}} = Economics.overview()
+    assert report.totals["result"] == "74.50"
+    assert is_nil(report.open_totals)
+    assert length(report.open_items) == 2
+    assert {:ok, summary} = Economics.home_summary()
+    refute summary.saldo.supported
+    assert is_nil(summary.saldo.receivables.amount)
+    assert is_nil(summary.saldo.payables.amount)
+    assert Enum.any?(summary.issues, &(&1.kind == :unsupported_saldo))
+  end
+
+  test "unsupported currency diagnostics identify the evidence and reference without replacing data" do
+    assert {:ok, snapshot} = Sync.run("FY-TEST")
+
+    stub(fn key, rows ->
+      if key == "pohyb-na-uctech",
+        do: Enum.map(rows, &Map.put(&1, "mena", "code:GBP")),
+        else: rows
+    end)
+
+    assert {:error, {:unsupported_currency, "pohyb-na-uctech", "code:GBP", "1"}} =
+             Sync.run("FY-TEST")
+
+    assert Repo.get!(Snapshot, snapshot.id).active
+    assert {:ok, %{latest_run: run}} = Economics.overview()
+
+    assert run.error ==
+             "unsupported_currency; source=pohyb-na-uctech; currency=code:GBP; reference=1"
+  end
+
   test "confirmations are local, require evidence and expire when accounting data changes" do
     assert {:ok, snapshot} = Sync.run("FY-TEST")
 

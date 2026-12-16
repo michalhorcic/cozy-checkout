@@ -44,7 +44,7 @@ defmodule CozyCheckout.MixProject do
       {:phoenix_ecto, "~> 4.7"},
       {:ecto, "~> 3.14.3"},
       {:ecto_sql, "~> 3.14"},
-      {:postgrex, "~> 0.22.4"},
+      {:postgrex, "~> 0.23.1"},
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.7", only: :dev},
       {:phoenix_live_view, "~> 1.2.17"},
