@@ -66,6 +66,7 @@
           end)}
         </p>
         <p id="shopping-print-filters" class="mt-2 text-sm text-primary-400">
+          <span :if={@print_unchecked}>Jen nezaškrtnuté položky · </span>
           {case @mode do
             "Sezona" -> "Na celé období"
             "Průběžně" -> "Průběžně"
@@ -325,6 +326,20 @@
           >
             <span id="shopping-visible-count">Zobrazeno {@visible_count} z {length(@result.rows)} surovin</span>
             <div class="flex flex-wrap gap-4">
+              <.link
+                id="print-unchecked-shopping-list"
+                href={
+                  shopping_path(
+                    :print,
+                    @range_form.params,
+                    Map.put(@filter_form.params, "unchecked", "true")
+                  )
+                }
+                target="_blank"
+                rel="noopener"
+                data-print-unchecked
+                class="font-semibold text-tertiary-600 underline"
+              ><.icon name="hero-printer" class="h-4 w-4" />Tisk jen nezaškrtnutých</.link>
               <button
                 type="button"
                 data-hide-checked
@@ -347,12 +362,16 @@
             >
               <.icon name="hero-shopping-bag" class="mx-auto mb-4 h-10 w-10 text-primary-400" />
               <h2 class="text-lg font-bold text-primary-500">
-                {(@result.rows == [] && "Zatím není co sečíst") ||
+                {(@print_unchecked && @visible_count == 0 && @result.rows != [] &&
+                    "Žádná nezaškrtnutá surovina neodpovídá výběru") ||
+                  (@result.rows == [] && "Zatím není co sečíst") ||
                   "Žádná surovina neodpovídá filtru"}
               </h2>
               <p class="mt-2 text-sm text-primary-400">
                 {(@result.rows == [] &&
                     "Vyberte období s pobytem a přiřazeným menu. Případné chybějící podklady najdete nahoře.") ||
+                  (@print_unchecked &&
+                     "Všechny vybrané suroviny už máte doma nebo jsou mimo filtr.") ||
                   "Zkuste kratší název nebo jinou kategorii."}
               </p>
             </div>
@@ -377,7 +396,7 @@
                     disabled={is_nil(row.buy_quantity)}
                     data-shopping-check={row.id}
                     data-fingerprint={row.fingerprint}
-                    aria-label={"Odškrtnout " <> row.ingredient.name}
+                    aria-label={"Už mám doma: " <> row.ingredient.name}
                     class="shopping-check h-5 w-5 cursor-pointer rounded border-secondary-300 accent-tertiary-600 disabled:cursor-not-allowed disabled:opacity-40 print:hidden"
                   />
                   <span aria-hidden="true" class="shopping-paper-check"></span>
@@ -531,7 +550,9 @@
             />
           </div>
           <p :if={@live_action != :print} class="mt-6 text-xs text-primary-400">
-            Odškrtnutí se ukládá v tomto prohlížeči pro vybrané období a skupinu. Když se podklady položky změní, odškrtnutí se zruší.
+            Zaškrtněte, co už máte doma. Tisk jen nezaškrtnutých respektuje aktuální filtr.
+            Zaškrtnutí platí jen do zavření nebo obnovení této stránky pro vybrané období a skupinu.
+            Když se podklady položky změní, zaškrtnutí se zruší.
           </p>
         </div>
         <p

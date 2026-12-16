@@ -226,6 +226,73 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     assert has_element?(view, "#shopping-buy-#{ingredient.id}", "13,5 kg")
   end
 
+  test "unchecked print omits only unchanged checked rows and rebuilds category headings", %{
+    conn: conn
+  } do
+    {first, recipe} = shopping_recipe()
+    shopping_booking(recipe)
+    {second, recipe} = shopping_recipe()
+    {:ok, second} = Recipes.update_ingredient(second, %{category_id: first.category_id})
+    shopping_booking(recipe)
+    menu_booking_fixture()
+    {:ok, view, _} = live(conn, path())
+
+    checks =
+      for ingredient <- [first, second], into: %{} do
+        [fingerprint] =
+          view
+          |> element("#shopping-check-#{ingredient.id}")
+          |> render()
+          |> LazyHTML.from_fragment()
+          |> LazyHTML.attribute("data-fingerprint")
+
+        {ingredient.id, fingerprint}
+      end
+
+    base_print_path = view |> element("#print-unchecked-shopping-list") |> link_href()
+    assert URI.decode_query(URI.parse(base_print_path).query)["unchecked"] == "true"
+
+    print_path =
+      base_print_path <>
+        "&checked=" <> URI.encode_www_form(Jason.encode!(Map.take(checks, [first.id])))
+
+    {:ok, printed, _} = live(conn, print_path)
+    refute has_element?(printed, "#rows-#{first.id}")
+    assert has_element?(printed, "#rows-#{second.id} .shopping-category", first.category.name)
+    assert has_element?(printed, "#shopping-print-filters", "Jen nezaškrtnuté")
+    assert has_element?(printed, "#shopping-warnings")
+
+    {:ok, changed_first} = Recipes.update_ingredient(first, %{package_size: "2"})
+    {:ok, refreshed, _} = live(conn, print_path)
+    assert has_element?(refreshed, "#rows-#{first.id}")
+
+    all_checked =
+      path()
+      |> String.replace("kitchen-shopping?", "kitchen-shopping/print?")
+      |> Kernel.<>("&unchecked=true&checked=" <> URI.encode_www_form(Jason.encode!(checks)))
+
+    # A changed calculation stays on the list even in an older print snapshot.
+    {:ok, refreshed, _} = live(conn, all_checked)
+    assert has_element?(refreshed, "#rows-#{first.id}")
+    refute has_element?(refreshed, "#rows-#{second.id}")
+
+    {:ok, _} = Recipes.update_ingredient(changed_first, %{package_size: "1"})
+    {:ok, empty, _} = live(conn, all_checked)
+    assert has_element?(empty, "#shopping-empty", "Žádná nezaškrtnutá surovina")
+    assert has_element?(empty, "#shopping-warnings")
+    refute has_element?(empty, "[data-shopping-row]")
+
+    {:ok, full, _} = live(conn, String.replace(all_checked, "unchecked=true", "unchecked=false"))
+    assert has_element?(full, "#rows-#{first.id}")
+    assert has_element?(full, "#rows-#{second.id}")
+
+    for invalid <- ["broken-json", "[]", "null", Jason.encode!(%{first.id => "stale"})] do
+      {:ok, safe, _} = live(conn, base_print_path <> "&checked=" <> URI.encode_www_form(invalid))
+      assert has_element?(safe, "#rows-#{first.id}")
+      assert has_element?(safe, "#rows-#{second.id}")
+    end
+  end
+
   test "print links separate purchase modes while full print ignores active filters", %{
     conn: conn
   } do
@@ -306,6 +373,11 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     for ingredient <- excluded, do: refute(has_element?(printed, "#rows-#{ingredient.id}"))
     assert has_element?(printed, "#shopping-print-filters", "Kategorie: Luštěniny")
     assert has_element?(printed, "#shopping-print-filters", "Hledání: cervena cocka")
+
+    unchecked_path = view |> element("#print-unchecked-shopping-list") |> link_href()
+    {:ok, unchecked, _} = live(conn, unchecked_path)
+    assert has_element?(unchecked, "#rows-#{included.id}")
+    for ingredient <- excluded, do: refute(has_element?(unchecked, "#rows-#{ingredient.id}"))
 
     return_path = printed |> element("a", "← Zpět na nákup") |> link_href()
     {:ok, returned, _} = live(conn, return_path)

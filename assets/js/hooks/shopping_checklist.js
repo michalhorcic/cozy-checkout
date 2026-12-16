@@ -17,28 +17,21 @@ export const ShoppingChecklist = {
       this.hideChecked = !this.hideChecked
       this.reconcile()
     }
-    this.onStorage = event => { if (event.key === this.key()) this.reconcile() }
     this.el.addEventListener('change', this.onChange)
     this.el.addEventListener('click', this.onClick)
-    window.addEventListener('storage', this.onStorage)
     this.reconcile()
   },
   updated() { this.reconcile() },
   destroyed() {
     this.el.removeEventListener('change', this.onChange)
     this.el.removeEventListener('click', this.onClick)
-    window.removeEventListener('storage', this.onStorage)
   },
   key() { return `cozy:kitchen-shopping:v1:${this.el.dataset.scope}` },
   readChecks() {
-    try {
-      const value = JSON.parse(localStorage.getItem(this.key()) || '{}')
-      return value && typeof value === 'object' && !Array.isArray(value) ? value : {}
-    } catch { return this.memory[this.key()] || {} }
+    return this.memory[this.key()] || {}
   },
   writeChecks(checks) {
     this.memory[this.key()] = checks
-    try { localStorage.setItem(this.key(), JSON.stringify(checks)) } catch { /* usable without storage */ }
   },
   reconcile() {
     if (this.scope !== this.el.dataset.scope) this.hideChecked = false
@@ -47,6 +40,11 @@ export const ShoppingChecklist = {
     const stored = this.readChecks()
     const checks = Object.fromEntries(Object.entries(stored).filter(([id, signature]) => signatures[id] === signature))
     this.writeChecks(checks)
+    this.el.querySelectorAll('[data-print-unchecked]').forEach(link => {
+      const url = new URL(link.href)
+      url.searchParams.set('checked', JSON.stringify(checks))
+      link.href = url.href
+    })
     this.el.querySelectorAll('[data-shopping-check]').forEach(input => {
       const checked = checks[input.dataset.shoppingCheck] === input.dataset.fingerprint
       input.checked = checked
