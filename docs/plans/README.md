@@ -5,6 +5,11 @@ Tento adresář slouží pro uložené plány, ke kterým se lze vracet napří�
 
 ## Přehled plánů
 
+- [Uložené a upravitelné nákupní seznamy](2026-12-17-ulozene-nakupni-seznamy.md)
+  — **návrh**; samostatná kopie nákupu z jídelního plánu, úpravy množství,
+  přidání surovin i jejich rychlé založení, poznámky, trvalé odškrtnutí
+  a tisk. Toto PR připravuje plán, funkce zatím není implementovaná.
+
 - [Recepty a vaření: pracovní postup pro kuchaře](2026-12-14-recepty-a-vareni-ux.md)
   — **implementováno ve větvi; čeká na CI a provozní pilot**; společné stavy,
   pracovní karta, reálné minutky, jednodušší editor a vědomé převzetí zkušeností.
