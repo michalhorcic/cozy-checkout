@@ -245,16 +245,19 @@ zdvojení. Pozdější změny menu, porcí, pobytů i katalogu uložená data ne
 V **Uložených seznamech** najdete aktivní seznamy, hledání podle názvu a přepínač
 archivovaných. Detail začíná pohledem **K nákupu**, **Vše** zahrne i vyřízené.
 Checkbox se ukládá ihned a platí i po obnovení nebo otevření na jiném zařízení.
-Tužka u množství otevře množství a vlastní poznámku (nejvýše 1 000 znaků).
+Tužka u množství otevře přímo v řádku formulář množství a vlastní poznámky
+(nejvýše 1 000 znaků). **Uložit** jej zavře; **Zrušit** zahodí rozepsané úpravy.
 Povolená je desetinná čárka, kg/g, l/ml a celé ks podle původní základní jednotky.
 Množství musí být kladné. Úprava množství vrátí řádek do nákupu, samotná změna
 poznámky vyřízený stav ponechá. Ruční množství se znovu nezaokrouhluje na balení.
 
 **Odebrat** položku schová a nabídne **Vrátit**. Odebrané jsou dostupné i po
 obnovení přes přepínač pohledu. Vrácení zachová množství, poznámku a vyřízení.
-**Přidat položku** hledá ve společném katalogu bez diakritiky. **Nová surovina**
-ve stejném formuláři doplní název, základní jednotku a vyhledávatelnou kategorii
-(včetně založení kategorie). **Vytvořit a přidat** uloží surovinu i položku v jedné
+**Přidat položku** otevře formulář přímo v seznamu pod hledáním a přepínačem
+pohledu. Hledá ve společném katalogu bez diakritiky. Po přidání se formulář zavře,
+vyhledávání se vyprázdní, otevře se **K nákupu** a stránka ukáže novou položku.
+**+ Nová surovina** předvyplní hledaný název. Ve stejném formuláři se doplní
+základní jednotka a vyhledávatelná kategorie (včetně založení kategorie). **Vytvořit a přidat** uloží surovinu i položku v jedné
 transakci. Surovina je pak dostupná i v receptech. Existující či odebrané položky
 se nesčítají: nabídne se jejich úprava nebo vrácení. Archivované suroviny se
 neobnovují automaticky. Vlastní poznámka se nepřenáší do katalogu.
