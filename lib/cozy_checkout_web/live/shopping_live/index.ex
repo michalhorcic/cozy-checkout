@@ -14,6 +14,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
 
     {:ok,
      socket
+     |> assign(:creation_token, Ecto.UUID.generate())
      |> assign(:excluded_recipes, excluded)
      |> assign(:search, "")
      |> assign(:category, "")
@@ -75,6 +76,46 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
          |> assign(:range_error, error_message(error))
          |> assign(:range_form, to_form(p, as: :range))
          |> assign(:result, nil)}
+    end
+  end
+
+  def handle_event("save_list", _, %{assigns: %{result: nil}} = socket), do: {:noreply, socket}
+
+  def handle_event("save_list", %{"checks" => checks} = params, socket) when is_map(checks) do
+    alias CozyCheckout.Kitchen.ShoppingLists
+    a = socket.assigns
+
+    token =
+      case Ecto.UUID.cast(params["creation_token"]) do
+        {:ok, token} -> token
+        _ -> a.creation_token
+      end
+
+    case ShoppingLists.create(
+           a.result,
+           a.booking_id,
+           a.excluded_recipes,
+           checks,
+           token,
+           ShoppingLists.signature(a.result)
+         ) do
+      {:ok, list} ->
+        {:noreply, push_navigate(socket, to: ~p"/admin/kitchen-shopping/lists/#{list.id}")}
+
+      {:error, :changed_sources} ->
+        p = a.range_form.params
+
+        socket =
+          case load(p["from"], p["to"], p["booking"]) do
+            {:ok, result} -> assign_result(socket, result, p["booking"])
+            _ -> socket
+          end
+
+        {:noreply,
+         put_flash(socket, :error, "Podklady se změnily. Zkontrolujte seznam a uložte ho znovu.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Seznam se nepodařilo uložit. Zkuste to znovu.")}
     end
   end
 

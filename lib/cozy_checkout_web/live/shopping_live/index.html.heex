@@ -22,6 +22,14 @@
           subtitle="Množství k nákupu a rozbalovací přehled použití."
         >
           <:actions>
+            <button
+              :if={@result}
+              id="save-shopping-list"
+              type="button"
+              data-save-shopping-list
+              class="btn btn-primary"
+            >Uložit seznam</button>
+            <.link navigate={~p"/admin/kitchen-shopping/lists"} class="btn btn-ghost">Uložené seznamy</.link>
             <.link
               :if={@result}
               id="print-shopping-list"
@@ -229,6 +237,7 @@
           id="shopping-checklist"
           phx-hook="ShoppingChecklist"
           data-scope={@checklist_scope}
+          data-creation-token={@creation_token}
           data-signatures={@signatures}
         >
           <div

@@ -234,6 +234,52 @@ zaškrtnutí zůstávají otevřené. Vyřazené recepty se do PDF předávají 
 s výběrem; pro novější podklady otevřete nové PDF. Starší odkazy na HTML
 náhled zůstávají dostupné a nabízejí otevření PDF k tisku.
 
+### Uložené a upravitelné seznamy
+
+**Uložit seznam** vytvoří samostatnou kopii celého zvoleného období a skupiny.
+Převezme vyřazené recepty a platné odškrtnutí; hledání, kategorie ani způsob
+nákupu obsah neomezují. Změní-li se podklady před uložením, výpočet se obnoví
+a požádá o novou kontrolu. Opakování vytvoření používá stejný token proti
+zdvojení. Pozdější změny menu, porcí, pobytů i katalogu uložená data nepřepíšou.
+
+V **Uložených seznamech** najdete aktivní seznamy, hledání podle názvu a přepínač
+archivovaných. Detail začíná pohledem **K nákupu**, **Vše** zahrne i vyřízené.
+Checkbox se ukládá ihned a platí i po obnovení nebo otevření na jiném zařízení.
+Tužka u množství otevře množství a vlastní poznámku (nejvýše 1 000 znaků).
+Povolená je desetinná čárka, kg/g, l/ml a celé ks podle původní základní jednotky.
+Množství musí být kladné. Úprava množství vrátí řádek do nákupu, samotná změna
+poznámky vyřízený stav ponechá. Ruční množství se znovu nezaokrouhluje na balení.
+
+**Odebrat** položku schová a nabídne **Vrátit**. Odebrané jsou dostupné i po
+obnovení přes přepínač pohledu. Vrácení zachová množství, poznámku a vyřízení.
+**Přidat položku** hledá ve společném katalogu bez diakritiky. **Nová surovina**
+ve stejném formuláři doplní název, základní jednotku a vyhledávatelnou kategorii
+(včetně založení kategorie). **Vytvořit a přidat** uloží surovinu i položku v jedné
+transakci. Surovina je pak dostupná i v receptech. Existující či odebrané položky
+se nesčítají: nabídne se jejich úprava nebo vrácení. Archivované suroviny se
+neobnovují automaticky. Vlastní poznámka se nepřenáší do katalogu.
+
+**Podklady a další akce** obsahují původní rozsah, vyřazené recepty, přejmenování,
+archivaci a návrat na **Aktuální výpočet**. Původní doporučení a zdroje receptů,
+jídel a skupin jsou u řádku v **Použití a úpravy**. Archivovaný seznam lze obnovit.
+Upozornění na neúplné podklady se zachovávají. Nevypočtené množství zůstává
+**Doplnit množství** a nelze je odškrtnout před ručním doplněním.
+
+**Tisk** vytváří PDF pouze z uložených dat, s upraveným množstvím a poznámkami.
+Standardně tiskne K nákupu; **Tisk celého seznamu** zahrne vyřízené. Odebrané se
+netisknou. Zachovává dvě kolony, kategorie a upozornění na neúplnost.
+
+Při souběžné úpravě se novější změna nepřepíše. Detail načte aktuální data,
+rozepsaný návrh množství a poznámky zachová a umožní vědomé nové uložení.
+Ostatní zařízení změny uvidí po obnovení stránky. Offline zápisy se nefrontují;
+přerušené spojení ve formuláři znamená, že změna není potvrzená.
+
+Nasazení vyžaduje migraci `20261217120000_create_saved_shopping_lists`, která
+přidá dvě tabulky; původní živý výpočet nic nemigruje. Nová konfigurace ani
+secrets nejsou potřeba. HTML i PDF zůstávají za admin PINem. Seznam nezapisuje
+do skladu, mrazáku ani finančních dokladů. Při návratu ke staré verzi aplikace
+nové tabulky zachovejte, jinak přijdete o uložené nákupy.
+
 ### Snídaňový bufet pro první víkend
 
 Migrace `20261021220000` přidá upravitelný recept **Snídaňový bufet** a propojí

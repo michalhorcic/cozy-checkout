@@ -123,10 +123,10 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
 
     """
     <!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Nákup pro kuchyň</title><style>#{@styles}</style></head><body>
-    <header><h1>Nákup pro kuchyň</h1><p>#{ShoppingList.date_label(result.start_date)} – #{ShoppingList.date_label(result.end_date)} · #{escape(selection.booking_label)}</p>
+    <header><h1>#{escape(Map.get(selection, :title, "Nákup pro kuchyň"))}</h1><p>#{ShoppingList.date_label(result.start_date)} – #{ShoppingList.date_label(result.end_date)} · #{escape(selection.booking_label)}</p>
     <p>#{escape(filter_labels)}</p>#{excluded}</header>
     #{warnings(result.issues)}#{buffet}#{empty}#{groups}
-    <footer>Bez rezervy a odečtení zásob · Průběžně = spotřeba za celé období.</footer>
+    <footer>#{if Map.has_key?(selection, :title), do: "Uložený seznam", else: "Bez rezervy a odečtení zásob · Průběžně = spotřeba za celé období."}</footer>
     </body></html>
     """
   end
@@ -156,8 +156,14 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
         else: ""
 
     """
-    <div class="item"><span class="paper-check"></span><div class="name"><strong>#{escape(row.ingredient.name)}</strong>#{mode}</div><div class="quantity"><strong>#{escape(quantity)}</strong>#{packages}</div></div>
+    <div class="item"><span class="paper-check"></span><div class="name"><strong>#{escape(row.ingredient.name)}</strong>#{mode}#{notes(row)}</div><div class="quantity"><strong>#{escape(quantity)}</strong>#{packages}</div></div>
     """
+  end
+
+  defp notes(row) do
+    if Map.get(row, :notes) in [nil, ""],
+      do: "",
+      else: "<p class=\"item-notes\">#{escape(row.notes)}</p>"
   end
 
   defp warnings([]), do: ""
