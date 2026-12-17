@@ -2,6 +2,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
   use CozyCheckoutWeb, :live_view
 
   alias CozyCheckout.Inventory
+  alias CozyCheckoutWeb.CurrencyHelper
 
   @impl true
   def mount(_params, _session, socket) do
@@ -11,6 +12,8 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
     {:ok,
      socket
+     |> assign(:stock_mode, "restock")
+     |> assign(:entry_versions, %{})
      |> assign(:product_search, "")
      |> assign(:product_search_results, [])
      |> assign(:selected_product, nil)
@@ -27,10 +30,14 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
   @impl true
   def handle_params(_params, _url, socket) do
-    {:noreply, assign(socket, :page_title, "Bar Stock")}
+    {:noreply, assign(socket, :page_title, "Barový sklad")}
   end
 
   @impl true
+  def handle_event("stock_mode", %{"mode" => mode}, socket) when mode in ["restock", "count"] do
+    {:noreply, assign(socket, :stock_mode, mode)}
+  end
+
   def handle_event("add_product", %{"bar_stock" => params}, socket) do
     if socket.assigns.selected_product &&
          params["product_id"] == socket.assigns.selected_product.id do
@@ -38,22 +45,22 @@ defmodule CozyCheckoutWeb.BarStockLive do
         {:ok, product} ->
           {:noreply,
            socket
-           |> put_flash(:info, "#{product.name} added to bar stock")
+           |> put_flash(:info, "#{product.name}: přidáno do barového skladu")
            |> assign(:selected_product, nil)
            |> assign(:product_search, "")
            |> load_stock()}
 
         {:error, :already_tracked} ->
-          {:noreply, put_flash(socket, :error, "This product is already tracked in bar stock")}
+          {:noreply, put_flash(socket, :error, "Tento produkt už je v barovém skladu")}
 
         {:error, :invalid_quantity} ->
-          {:noreply, put_flash(socket, :error, "Enter valid non-negative amounts")}
+          {:noreply, put_flash(socket, :error, "Zadej platná nezáporná množství")}
 
         {:error, _reason} ->
-          {:noreply, put_flash(socket, :error, "Could not add product to bar stock")}
+          {:noreply, put_flash(socket, :error, "Produkt se nepodařilo přidat do barového skladu")}
       end
     else
-      {:noreply, put_flash(socket, :error, "Search for and select a product first")}
+      {:noreply, put_flash(socket, :error, "Nejdřív vyhledej a vyber produkt")}
     end
   end
 
@@ -113,11 +120,12 @@ defmodule CozyCheckoutWeb.BarStockLive do
       {:ok, _movement} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Bar stock replenished")
+         |> reset_entry(product_id)
+         |> put_flash(:info, "Zásoba baru doplněna")
          |> load_stock()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Enter a valid positive amount")}
+        {:noreply, put_flash(socket, :error, "Zadej platné kladné množství (u kusů celé číslo)")}
     end
   end
 
@@ -132,22 +140,23 @@ defmodule CozyCheckoutWeb.BarStockLive do
         message =
           cond do
             Decimal.compare(difference, 0) == :eq ->
-              "Count matches expected stock"
+              "Skutečný stav odpovídá evidované zásobě"
 
             Decimal.compare(difference, 0) == :lt ->
-              "Count saved: #{format_quantity(Decimal.abs(difference))} #{item.display_unit} missing"
+              "Inventura uložena: chybí #{format_quantity(Decimal.abs(difference))} #{display_unit(item.display_unit)}"
 
             true ->
-              "Count saved: #{format_quantity(difference)} #{item.display_unit} more than expected"
+              "Inventura uložena: přebytek #{format_quantity(difference)} #{display_unit(item.display_unit)}"
           end
 
         {:noreply,
          socket
+         |> reset_entry(product_id)
          |> put_flash(:info, message)
          |> load_stock()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Enter a valid non-negative count")}
+        {:noreply, put_flash(socket, :error, "Zadej platný nezáporný stav (u kusů celé číslo)")}
     end
   end
 
@@ -160,11 +169,11 @@ defmodule CozyCheckoutWeb.BarStockLive do
       {:ok, _product} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Low-stock alert updated")
+         |> put_flash(:info, "Hranice nízké zásoby upravena")
          |> load_stock()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Enter a valid non-negative threshold")}
+        {:noreply, put_flash(socket, :error, "Zadej platnou nezápornou hranici")}
     end
   end
 
@@ -177,11 +186,11 @@ defmodule CozyCheckoutWeb.BarStockLive do
       {:ok, _movement} ->
         {:noreply,
          socket
-         |> put_flash(:info, "Loss recorded")
+         |> put_flash(:info, "Ztráta zapsána")
          |> load_stock()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Enter a valid amount and reason")}
+        {:noreply, put_flash(socket, :error, "Zadej platné množství a důvod ztráty")}
     end
   end
 
@@ -190,11 +199,11 @@ defmodule CozyCheckoutWeb.BarStockLive do
       {:ok, product} ->
         {:noreply,
          socket
-         |> put_flash(:info, "#{product.name} is no longer tracked in the bar")
+         |> put_flash(:info, "#{product.name}: sledování v baru ukončeno")
          |> load_stock()}
 
       {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Could not stop tracking this product")}
+        {:noreply, put_flash(socket, :error, "Sledování produktu se nepodařilo ukončit")}
     end
   end
 
@@ -241,6 +250,15 @@ defmodule CozyCheckoutWeb.BarStockLive do
      socket
      |> assign(:movement_page, String.to_integer(page_str))
      |> load_stock()}
+  end
+
+  # Remount only the saved entry, leaving other rows and their draft quantities intact.
+  defp reset_entry(socket, product_id) do
+    assign(
+      socket,
+      :entry_versions,
+      Map.update(socket.assigns.entry_versions, product_id, 1, &(&1 + 1))
+    )
   end
 
   defp load_stock(socket) do
@@ -294,13 +312,13 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
   defp movement_type_options do
     [
-      {"All types", ""},
-      {"Opening stock", "opening"},
-      {"Restock", "restock"},
-      {"Account entry", "sale"},
-      {"Account correction", "sale_reversal"},
-      {"Stock count", "count_adjustment"},
-      {"Loss recorded", "waste"}
+      {"Všechny typy", ""},
+      {"Počáteční stav", "opening"},
+      {"Příjem", "restock"},
+      {"Zápis na účet", "sale"},
+      {"Oprava účtu", "sale_reversal"},
+      {"Inventura", "count_adjustment"},
+      {"Ztráta zapsána", "waste"}
     ]
   end
 
@@ -314,30 +332,45 @@ defmodule CozyCheckoutWeb.BarStockLive do
     end
   end
 
-  defp format_quantity(quantity), do: Decimal.to_string(Decimal.round(quantity, 2), :normal)
+  defp format_quantity(quantity),
+    do: CurrencyHelper.format_number(quantity, precision: 2, decimal_separator: ",")
 
-  defp format_percent(value), do: Decimal.to_string(Decimal.round(value, 1), :normal)
+  defp format_percent(value),
+    do: CurrencyHelper.format_number(value, precision: 1, decimal_separator: ",")
 
   defp format_movement_quantity(quantity, product) do
     quantity =
       if product.unit in ["ml", "L", "cl"], do: Decimal.div(quantity, 1000), else: quantity
 
     sign = if Decimal.compare(quantity, 0) == :gt, do: "+", else: ""
-    unit = if product.unit in ["ml", "L", "cl"], do: "L", else: product.unit || "pcs"
+    unit = if product.unit in ["ml", "L", "cl"], do: "L", else: display_unit(product.unit)
 
-    "#{sign}#{Decimal.to_string(Decimal.round(quantity, 3), :normal)} #{unit}"
+    "#{sign}#{CurrencyHelper.format_number(quantity, precision: 3, decimal_separator: ",")} #{unit}"
   end
 
-  defp movement_label("opening"), do: "Opening stock"
-  defp movement_label("restock"), do: "Restock"
-  defp movement_label("sale"), do: "Account entry"
-  defp movement_label("sale_reversal"), do: "Account correction"
-  defp movement_label("count_adjustment"), do: "Stock count"
-  defp movement_label("waste"), do: "Loss recorded"
-
-  defp non_negative(quantity) do
-    if Decimal.compare(quantity, 0) == :lt, do: Decimal.new("0"), else: quantity
+  defp product_unit(product) do
+    if product.unit in ["ml", "L", "cl"], do: "L", else: display_unit(product.unit)
   end
+
+  defp display_unit(unit) when unit in [nil, "pcs"], do: "ks"
+  defp display_unit(unit), do: unit
+
+  defp waste_reason("spillage"), do: "Rozlití"
+  defp waste_reason("breakage"), do: "Rozbití"
+  defp waste_reason("theft"), do: "Krádež"
+  defp waste_reason("spoilage"), do: "Zkažení"
+  defp waste_reason("expired"), do: "Prošlé zboží"
+  defp waste_reason(_reason), do: "Jiné"
+
+  defp movement_notes(%{movement_type: "waste", reason: reason}), do: waste_reason(reason)
+  defp movement_notes(movement), do: String.replace(movement.notes || "", " pcs", " ks")
+
+  defp movement_label("opening"), do: "Počáteční stav"
+  defp movement_label("restock"), do: "Příjem"
+  defp movement_label("sale"), do: "Zápis na účet"
+  defp movement_label("sale_reversal"), do: "Oprava účtu"
+  defp movement_label("count_adjustment"), do: "Inventura"
+  defp movement_label("waste"), do: "Ztráta zapsána"
 
   @impl true
   def render(assigns) do
@@ -350,28 +383,35 @@ defmodule CozyCheckoutWeb.BarStockLive do
       flash_info_class="alert-success"
     >
       <div id="bar-stock-workspace" class="min-w-0 px-4 py-6 sm:px-6 lg:px-8">
-        <div class="mb-8">
+        <div class="mb-4">
           <.link
             navigate={~p"/admin"}
             class="text-tertiary-600 hover:text-tertiary-800 mb-2 inline-block"
           >
-            ← Back to Dashboard
+            ← Zpět na přehled
           </.link>
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h1 class="text-3xl font-bold text-primary-500 sm:text-4xl">Bar Stock</h1>
+            <h1 class="text-3xl font-bold text-primary-500 sm:text-4xl">Barový sklad</h1>
             <.link
               navigate={~p"/admin/stock"}
               class="inline-flex flex-shrink-0 items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
             >
-              <.icon name="hero-archive-box" class="h-4 w-4" /> Stock Overview
+              <.icon name="hero-archive-box" class="h-4 w-4" /> Celkový sklad
             </.link>
           </div>
         </div>
 
-        <section class="mb-6 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+        <details
+          id="bar-add-product"
+          class="mb-4 rounded-xl border border-gray-200 bg-white p-3"
+          open={@selected_product != nil}
+        >
+          <summary class="min-h-11 cursor-pointer content-center text-sm font-semibold">
+            Přidat nový produkt do evidence
+          </summary>
           <h2 class="mb-3 flex items-center gap-2 text-base font-semibold text-gray-900">
             <.icon name="hero-magnifying-glass" class="h-5 w-5 text-gray-400" />
-            Add product to bar stock
+            Přidat produkt do baru
           </h2>
           <form
             id="bar-stock-search-form"
@@ -380,12 +420,12 @@ defmodule CozyCheckoutWeb.BarStockLive do
           >
             <div class="relative">
               <input
-                aria-label="Search products to add to bar stock"
+                aria-label="Vyhledat produkt pro přidání do baru"
                 id="bar-stock-product-search"
                 type="text"
                 name="search"
                 value={@product_search}
-                placeholder="Type to search..."
+                placeholder="Hledat produkt…"
                 autocomplete="off"
                 phx-debounce="300"
                 class="block w-full rounded-lg border-gray-300 pr-10 text-sm shadow-sm focus:border-tertiary-500 focus:ring-tertiary-500"
@@ -394,7 +434,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <button
                   type="button"
                   phx-click="clear_product_search"
-                  aria-label="Clear product search"
+                  aria-label="Vymazat hledání"
                   class="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
                   <.icon name="hero-x-mark" class="h-4 w-4" />
@@ -404,7 +444,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <div class="absolute z-20 mt-1 max-h-80 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-xl">
                   <%= if @product_search_results == [] do %>
                     <div class="px-4 py-6 text-center text-sm text-gray-400">
-                      No products found for "{@product_search}"
+                      Žádné produkty pro "{@product_search}"
                     </div>
                   <% else %>
                     <ul>
@@ -419,9 +459,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                                 <span class="text-xs text-gray-400">{product.category.name}</span>
                               <% end %>
                               <span class="rounded bg-tertiary-100 px-1.5 py-0.5 text-xs font-semibold text-tertiary-800">
-                                {if product.unit in ["ml", "L", "cl"],
-                                  do: "L",
-                                  else: product.unit || "pcs"}
+                                {product_unit(product)}
                               </span>
                             </div>
                           </div>
@@ -431,7 +469,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                             phx-value-id={product.id}
                             class="ml-4 inline-flex flex-shrink-0 items-center gap-1 rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-200"
                           >
-                            <.icon name="hero-plus" class="h-3.5 w-3.5" /> Select
+                            <.icon name="hero-plus" class="h-3.5 w-3.5" /> Vybrat
                           </button>
                         </li>
                       <% end %>
@@ -451,15 +489,9 @@ defmodule CozyCheckoutWeb.BarStockLive do
                     {@selected_product.name}
                   </div>
                   <div class="text-xs text-gray-500">
-                    {@selected_product.category && @selected_product.category.name} · {if @selected_product.unit in [
-                                                                                            "ml",
-                                                                                            "L",
-                                                                                            "cl"
-                                                                                          ],
-                                                                                          do: "L",
-                                                                                          else:
-                                                                                            @selected_product.unit ||
-                                                                                              "pcs"}
+                    {@selected_product.category && @selected_product.category.name} · {product_unit(
+                      @selected_product
+                    )}
                   </div>
                 </div>
               </div>
@@ -468,7 +500,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 phx-click="clear_product"
                 class="text-sm font-medium text-gray-500 hover:text-gray-800"
               >
-                Change
+                Změna
               </button>
             </div>
 
@@ -481,16 +513,9 @@ defmodule CozyCheckoutWeb.BarStockLive do
             >
               <input type="hidden" name="bar_stock[product_id]" value={@selected_product.id} />
               <div>
-                <label for="bar-stock-initial" class="mb-1 block text-sm font-medium text-gray-700">Current bar amount ({if @selected_product.unit in [
-                                                                                                                              "ml",
-                                                                                                                              "L",
-                                                                                                                              "cl"
-                                                                                                                            ],
-                                                                                                                            do:
-                                                                                                                              "L",
-                                                                                                                            else:
-                                                                                                                              @selected_product.unit ||
-                                                                                                                                "pcs"})</label>
+                <label for="bar-stock-initial" class="mb-1 block text-sm font-medium text-gray-700">Aktuální množství v baru ({product_unit(
+                  @selected_product
+                )})</label>
                 <input
                   id="bar-stock-initial"
                   name="bar_stock[initial_quantity]"
@@ -504,16 +529,9 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 />
               </div>
               <div>
-                <label for="bar-stock-threshold" class="mb-1 block text-sm font-medium text-gray-700">Alert below ({if @selected_product.unit in [
-                                                                                                                         "ml",
-                                                                                                                         "L",
-                                                                                                                         "cl"
-                                                                                                                       ],
-                                                                                                                       do:
-                                                                                                                         "L",
-                                                                                                                       else:
-                                                                                                                         @selected_product.unit ||
-                                                                                                                           "pcs"})</label>
+                <label for="bar-stock-threshold" class="mb-1 block text-sm font-medium text-gray-700">Upozornit pod ({product_unit(
+                  @selected_product
+                )})</label>
                 <input
                   id="bar-stock-threshold"
                   name="bar_stock[threshold]"
@@ -530,282 +548,225 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <button
                   type="submit"
                   class="bar-stock-primary w-full justify-center"
-                  phx-disable-with="Adding…"
+                  phx-disable-with="Přidávám…"
                 >
-                  <.icon name="hero-plus" class="h-4 w-4" /> Add to bar
+                  <.icon name="hero-plus" class="h-4 w-4" /> Přidat do baru
                 </button>
               </div>
             </.form>
           <% end %>
-        </section>
+        </details>
 
         <section id="bar-stock-items" class="mb-10" aria-labelledby="bar-stock-items-heading">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 id="bar-stock-items-heading" class="text-xl font-semibold text-gray-900">
-                In the bar
+                Položky v baru
               </h2>
-              <p class="mt-1 text-sm text-gray-500">Count what is here. Restock only what you add.</p>
             </div>
             <span class="rounded-full bg-white px-3 py-1 text-sm font-medium text-gray-600 ring-1 ring-gray-200">
-              {length(@bar_stock_items)} products
+              {length(@bar_stock_items)} položek
             </span>
           </div>
-          <div class="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+          <div class="mb-3 flex gap-2" role="group" aria-label="Způsob zadávání množství">
+            <button
+              :for={{label, mode} <- [{"Příjem", "restock"}, {"Inventura", "count"}]}
+              id={"bar-mode-#{mode}"}
+              type="button"
+              phx-click="stock_mode"
+              phx-value-mode={mode}
+              aria-pressed={if @stock_mode == mode, do: "true", else: "false"}
+              class={if @stock_mode == mode, do: "bar-stock-primary", else: "bar-stock-secondary"}
+            >
+              {label}
+            </button>
+          </div>
+          <p class="mb-3 text-sm text-gray-600">
+            {if @stock_mode == "restock",
+              do: "Zadej množství, které přidáváš do baru.",
+              else: "Zadej skutečné množství v baru, včetně nuly."}
+          </p>
+          <div class="divide-y divide-gray-200 overflow-hidden rounded-xl border border-gray-200 bg-white">
             <article
               :for={item <- @bar_stock_items}
               id={"bar-stock-item-#{item.product.id}"}
-              class="bar-stock-card min-w-0 rounded-2xl border border-gray-200 bg-white shadow-sm"
+              class="bar-stock-card min-w-0"
             >
-              <div class="flex items-start justify-between gap-3 p-4 sm:p-5">
+              <div class="bar-stock-row">
                 <div class="min-w-0">
-                  <p class="mb-1 text-xs font-medium text-gray-500">
-                    {item.product.category && item.product.category.name}
+                  <h3 class="break-words text-sm font-semibold text-gray-900">{item.product.name}</h3>
+                  <p class="text-xs text-gray-500">
+                    Evidováno:
+                    <strong class="text-gray-800">{format_quantity(item.stock)} {display_unit(
+                      item.display_unit
+                    )}</strong>
                   </p>
-                  <h3 class="break-words text-lg font-semibold leading-snug text-gray-900">
-                    {item.product.name}
-                  </h3>
-                  <span class={[
-                    "mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
-                    item.status == :out_of_stock && "bg-rose-50 text-rose-700",
-                    item.status == :low_stock && "bg-amber-50 text-amber-800",
-                    item.status == :in_stock && "bg-emerald-50 text-emerald-700"
-                  ]}>
-                    <span class="size-1.5 rounded-full bg-current"></span>
-                    {case item.status do
-                      :out_of_stock -> "Out of stock"
-                      :low_stock -> "Low stock"
-                      :in_stock -> "In stock"
-                    end}
-                  </span>
-                </div>
-                <div class="shrink-0 text-right">
-                  <p class="text-xs text-gray-500">Expected</p>
-                  <p class="mt-1 text-2xl font-bold tabular-nums text-gray-900">
-                    {format_quantity(item.stock)}
-                    <span class="text-sm font-normal text-gray-500">{item.display_unit}</span>
+                  <p
+                    :if={item.status != :in_stock}
+                    class={
+                      if item.status == :out_of_stock,
+                        do: "text-xs font-medium text-rose-700",
+                        else: "text-xs font-medium text-amber-800"
+                    }
+                  >
+                    {if item.status == :out_of_stock, do: "Není skladem", else: "Dochází"}
                   </p>
                 </div>
-              </div>
-              <div class="space-y-2 border-t border-gray-100 p-4 sm:p-5">
-                <details
-                  id={"bar-action-count-#{item.product.id}"}
-                  name={"bar-action-#{item.product.id}"}
-                  class="bar-stock-action bar-stock-action--count"
+                <.form
+                  for={%{}}
+                  id={"bar-entry-#{item.product.id}-#{@stock_mode}-#{Map.get(@entry_versions, item.product.id, 0)}"}
+                  phx-submit={@stock_mode}
+                  class="bar-stock-entry"
                 >
-                  <summary>
-                    <span class="bar-stock-action-icon"><.icon
-                      name="hero-clipboard-document-check"
-                      class="size-5"
-                    /></span>
-                    <span class="min-w-0 flex-1">
-                      <span class="block text-sm font-semibold">Count stock</span>
-                      <span class="mt-0.5 block text-xs font-normal text-gray-500">Enter what is actually in the bar</span>
-                    </span>
-                    <.icon name="hero-chevron-down" class="bar-stock-action-chevron size-5 shrink-0" />
+                  <input type="hidden" name="product_id" value={item.product.id} />
+                  <label
+                    for={"bar-quantity-#{item.product.id}-#{@stock_mode}-#{Map.get(@entry_versions, item.product.id, 0)}"}
+                    class="sr-only"
+                  >
+                    {if @stock_mode == "restock", do: "Přidat", else: "Skutečný stav"}: {item.product.name} ({display_unit(
+                      item.display_unit
+                    )})
+                  </label>
+                  <input
+                    id={"bar-quantity-#{item.product.id}-#{@stock_mode}-#{Map.get(@entry_versions, item.product.id, 0)}"}
+                    name="quantity"
+                    type="number"
+                    inputmode="decimal"
+                    min={
+                      if @stock_mode == "count",
+                        do: "0",
+                        else: if(item.display_unit == "L", do: "0.01", else: "1")
+                    }
+                    step={if item.display_unit == "L", do: "0.01", else: "1"}
+                    placeholder={display_unit(item.display_unit)}
+                    required
+                  />
+                  <button
+                    type="submit"
+                    class="bar-stock-primary"
+                    phx-disable-with="…"
+                    aria-label={"#{if @stock_mode == "restock", do: "Přidat zásobu", else: "Uložit skutečný stav"}: #{item.product.name}"}
+                  >
+                    {if @stock_mode == "restock", do: "+", else: "Uložit"}
+                  </button>
+                </.form>
+                <details id={"bar-options-#{item.product.id}"} class="bar-stock-settings">
+                  <summary
+                    class="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm text-gray-600"
+                    aria-label={"Další možnosti: #{item.product.name}"}
+                  >
+                    Více <.icon name="hero-chevron-down" class="bar-stock-settings-chevron size-4" />
                   </summary>
-                  <div class="bar-stock-action-panel">
+                  <div class="bar-stock-options space-y-4">
+                    <details
+                      id={"bar-action-loss-#{item.product.id}"}
+                      name={"bar-action-#{item.product.id}"}
+                      class="bar-stock-action bar-stock-action--loss"
+                    >
+                      <summary>
+                        <span class="bar-stock-action-icon"><.icon
+                          name="hero-exclamation-triangle"
+                          class="size-5"
+                        /></span>
+                        <span class="min-w-0 flex-1">
+                          <span class="block text-sm font-semibold">Zapsat ztrátu</span>
+                          <span class="mt-0.5 block text-xs font-normal text-gray-500">Rozlití, rozbití nebo jiná ztráta</span>
+                        </span>
+                        <.icon
+                          name="hero-chevron-down"
+                          class="bar-stock-action-chevron size-5 shrink-0"
+                        />
+                      </summary>
+                      <div class="bar-stock-action-panel">
+                        <.form
+                          for={%{}}
+                          as={:waste}
+                          id={"bar-loss-#{item.product.id}"}
+                          phx-submit="log_waste"
+                          class="space-y-2"
+                        >
+                          <input type="hidden" name="product_id" value={item.product.id} />
+                          <label
+                            for={"loss-#{item.product.id}"}
+                            class="block text-sm font-semibold text-gray-800"
+                          >Zapsat ztrátu ({display_unit(item.display_unit)})</label>
+                          <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
+                            <input
+                              id={"loss-#{item.product.id}"}
+                              aria-label={"Ztracené množství pro #{item.product.name}"}
+                              name="quantity"
+                              type="number"
+                              inputmode="decimal"
+                              min="0.01"
+                              step="0.01"
+                              placeholder="0"
+                              required
+                            />
+                            <select
+                              aria-label={"Důvod ztráty pro #{item.product.name}"}
+                              name="reason"
+                              required
+                            >
+                              <option value="">Vyber důvod</option>
+                              <option :for={reason <- @waste_reasons} value={reason}>
+                                {waste_reason(reason)}
+                              </option>
+                            </select>
+                          </div>
+                          <button
+                            type="submit"
+                            aria-label={"Zapsat ztrátu pro #{item.product.name}"}
+                            phx-disable-with="Ukládám…"
+                            class="bar-stock-loss-submit w-full gap-2"
+                          ><.icon name="hero-check" class="size-5" /> Zapsat ztrátu</button>
+                        </.form>
+                      </div>
+                    </details>
                     <.form
                       for={%{}}
-                      as={:count}
-                      id={"bar-count-#{item.product.id}"}
-                      phx-submit="count"
-                      class="min-w-0"
+                      as={:threshold}
+                      id={"bar-threshold-#{item.product.id}"}
+                      phx-submit="update_threshold"
                     >
                       <input type="hidden" name="product_id" value={item.product.id} />
                       <label
-                        for={"count-#{item.product.id}"}
+                        for={"threshold-#{item.product.id}"}
                         class="mb-2 block text-sm font-semibold text-gray-800"
-                      >Actual count
-                      <span class="font-normal text-gray-500">({item.display_unit})</span></label>
+                      >Upozornit pod ({display_unit(item.display_unit)})</label>
                       <div class="flex gap-2">
                         <input
-                          id={"count-#{item.product.id}"}
-                          aria-label={"Counted amount for #{item.product.name}"}
-                          name="quantity"
+                          id={"threshold-#{item.product.id}"}
+                          aria-label={"Hranice nízké zásoby pro #{item.product.name}"}
+                          name="threshold"
                           type="number"
                           inputmode="decimal"
                           min="0"
                           step="0.01"
-                          value={format_quantity(non_negative(item.stock))}
+                          value={Decimal.to_string(item.threshold, :normal)}
                           required
                           class="min-w-0 flex-1"
                         />
                         <button
                           type="submit"
-                          aria-label={"Save count for #{item.product.name}"}
-                          phx-disable-with="Saving…"
-                          class="bar-stock-primary gap-2"
-                        ><.icon name="hero-check" class="size-5" /> Save count</button>
+                          aria-label={"Uložit hranici pro #{item.product.name}"}
+                          phx-disable-with="Ukládám…"
+                          class="bar-stock-secondary"
+                        >Uložit hranici</button>
                       </div>
                     </.form>
-                  </div>
-                </details>
-                <details
-                  id={"bar-action-restock-#{item.product.id}"}
-                  name={"bar-action-#{item.product.id}"}
-                  class="bar-stock-action bar-stock-action--restock"
-                >
-                  <summary>
-                    <span class="bar-stock-action-icon"><.icon name="hero-plus-circle" class="size-5" /></span>
-                    <span class="min-w-0 flex-1">
-                      <span class="block text-sm font-semibold">Add stock</span>
-                      <span class="mt-0.5 block text-xs font-normal text-gray-500">Enter the amount you are adding</span>
-                    </span>
-                    <.icon name="hero-chevron-down" class="bar-stock-action-chevron size-5 shrink-0" />
-                  </summary>
-                  <div class="bar-stock-action-panel">
-                    <.form
-                      for={%{}}
-                      as={:restock}
-                      id={"bar-restock-#{item.product.id}"}
-                      phx-submit="restock"
-                      class="min-w-0"
+                    <button
+                      type="button"
+                      phx-click="untrack_product"
+                      phx-value-product_id={item.product.id}
+                      data-confirm={"Přestat sledovat #{item.product.name} v baru? Aktuální zásoba (#{format_quantity(item.stock)} #{display_unit(item.display_unit)}) se již nebude sledovat. Historie pohybů zůstane zachována."}
+                      aria-label={"Přestat sledovat #{item.product.name}"}
+                      class="flex min-h-11 items-center gap-2 text-sm font-medium text-gray-500 hover:text-rose-700"
                     >
-                      <input type="hidden" name="product_id" value={item.product.id} />
-                      <label
-                        for={"restock-#{item.product.id}"}
-                        class="mb-2 block text-sm font-semibold text-gray-800"
-                      >Add to bar <span class="font-normal text-gray-500">({item.display_unit})</span></label>
-                      <div class="flex gap-2">
-                        <input
-                          id={"restock-#{item.product.id}"}
-                          aria-label={"Amount to add for #{item.product.name}"}
-                          name="quantity"
-                          type="number"
-                          inputmode="decimal"
-                          min="0.01"
-                          step="0.01"
-                          placeholder="0"
-                          required
-                          class="min-w-0 flex-1"
-                        />
-                        <button
-                          type="submit"
-                          aria-label={"Add stock for #{item.product.name}"}
-                          phx-disable-with="Adding…"
-                          class="bar-stock-secondary gap-2"
-                        ><.icon name="hero-plus" class="size-5" /> Add stock</button>
-                      </div>
-                    </.form>
-                  </div>
-                </details>
-                <details
-                  id={"bar-action-loss-#{item.product.id}"}
-                  name={"bar-action-#{item.product.id}"}
-                  class="bar-stock-action bar-stock-action--loss"
-                >
-                  <summary>
-                    <span class="bar-stock-action-icon"><.icon
-                      name="hero-exclamation-triangle"
-                      class="size-5"
-                    /></span>
-                    <span class="min-w-0 flex-1">
-                      <span class="block text-sm font-semibold">Log loss</span>
-                      <span class="mt-0.5 block text-xs font-normal text-gray-500">Record spillage, breakage or other loss</span>
-                    </span>
-                    <.icon name="hero-chevron-down" class="bar-stock-action-chevron size-5 shrink-0" />
-                  </summary>
-                  <div class="bar-stock-action-panel">
-                    <.form
-                      for={%{}}
-                      as={:waste}
-                      id={"bar-loss-#{item.product.id}"}
-                      phx-submit="log_waste"
-                      class="space-y-2"
-                    >
-                      <input type="hidden" name="product_id" value={item.product.id} />
-                      <label
-                        for={"loss-#{item.product.id}"}
-                        class="block text-sm font-semibold text-gray-800"
-                      >Log loss ({item.display_unit})</label>
-                      <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-2">
-                        <input
-                          id={"loss-#{item.product.id}"}
-                          aria-label={"Amount lost for #{item.product.name}"}
-                          name="quantity"
-                          type="number"
-                          inputmode="decimal"
-                          min="0.01"
-                          step="0.01"
-                          placeholder="0"
-                          required
-                        />
-                        <select
-                          aria-label={"Loss reason for #{item.product.name}"}
-                          name="reason"
-                          required
-                        >
-                          <option value="">Select reason</option>
-                          <option :for={reason <- @waste_reasons} value={reason}>
-                            {String.capitalize(reason)}
-                          </option>
-                        </select>
-                      </div>
-                      <button
-                        type="submit"
-                        aria-label={"Log loss for #{item.product.name}"}
-                        phx-disable-with="Saving…"
-                        class="bar-stock-loss-submit w-full gap-2"
-                      ><.icon name="hero-check" class="size-5" /> Record loss</button>
-                    </.form>
+                      <.icon name="hero-eye-slash" class="size-4" /> Přestat sledovat produkt
+                    </button>
                   </div>
                 </details>
               </div>
-              <details
-                id={"bar-options-#{item.product.id}"}
-                class="bar-stock-settings border-t border-gray-100"
-              >
-                <summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm font-semibold text-gray-600 hover:bg-gray-50 hover:text-gray-900 sm:px-5">
-                  <.icon name="hero-cog-6-tooth" class="size-5 shrink-0" />
-                  <span class="flex-1">Stock settings</span>
-                  <.icon name="hero-chevron-down" class="bar-stock-settings-chevron size-5 shrink-0" />
-                </summary>
-                <div class="space-y-5 px-4 pb-5 sm:px-5">
-                  <.form
-                    for={%{}}
-                    as={:threshold}
-                    id={"bar-threshold-#{item.product.id}"}
-                    phx-submit="update_threshold"
-                  >
-                    <input type="hidden" name="product_id" value={item.product.id} />
-                    <label
-                      for={"threshold-#{item.product.id}"}
-                      class="mb-2 block text-sm font-semibold text-gray-800"
-                    >Alert below ({item.display_unit})</label>
-                    <div class="flex gap-2">
-                      <input
-                        id={"threshold-#{item.product.id}"}
-                        aria-label={"Low stock threshold for #{item.product.name}"}
-                        name="threshold"
-                        type="number"
-                        inputmode="decimal"
-                        min="0"
-                        step="0.01"
-                        value={format_quantity(item.threshold)}
-                        required
-                        class="min-w-0 flex-1"
-                      />
-                      <button
-                        type="submit"
-                        aria-label={"Save threshold for #{item.product.name}"}
-                        phx-disable-with="Saving…"
-                        class="bar-stock-secondary"
-                      >Save alert</button>
-                    </div>
-                  </.form>
-                  <button
-                    type="button"
-                    phx-click="untrack_product"
-                    phx-value-product_id={item.product.id}
-                    data-confirm={"Stop tracking #{item.product.name} in the bar? Current stock (#{format_quantity(item.stock)} #{item.display_unit}) will no longer be monitored, but past movements are kept."}
-                    aria-label={"Stop tracking #{item.product.name}"}
-                    class="flex min-h-11 items-center gap-2 text-sm font-medium text-gray-500 hover:text-rose-700"
-                  >
-                    <.icon name="hero-eye-slash" class="size-4" /> Stop tracking product
-                  </button>
-                </div>
-              </details>
             </article>
           </div>
           <div
@@ -813,9 +774,9 @@ defmodule CozyCheckoutWeb.BarStockLive do
             class="rounded-2xl border border-dashed border-gray-300 bg-white px-5 py-10 text-center"
           >
             <.icon name="hero-archive-box" class="mx-auto mb-3 size-8 text-gray-400" />
-            <h3 class="text-base font-semibold text-gray-900">Your bar stock starts here</h3>
+            <h3 class="text-base font-semibold text-gray-900">Barový sklad je prázdný</h3>
             <p class="mt-2 text-sm text-gray-500">
-              Search for a product above and enter how much is in the bar.
+              Vyhledej produkt výše a zadej jeho množství v baru.
             </p>
           </div>
         </section>
@@ -823,20 +784,21 @@ defmodule CozyCheckoutWeb.BarStockLive do
         <section class="mb-10">
           <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-lg font-semibold text-gray-900">
-              Loss overview
+              Přehled ztrát
               <span class="font-normal text-gray-500">
                 {if @loss_start_date == "" and @loss_end_date == "",
-                  do: "(all-time)",
-                  else: "(selected period)"}
+                  do: "(celé období)",
+                  else: "(vybrané období)"}
               </span>
             </h2>
             <form
+              id="bar-loss-filter"
               phx-change="filter_loss_summary"
               class="bar-stock-filters grid w-full grid-cols-2 items-end gap-2 sm:w-auto sm:grid-cols-3"
             >
               <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600" for="loss-start-date">
-                  From
+                  Od
                 </label>
                 <input
                   id="loss-start-date"
@@ -848,7 +810,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
               </div>
               <div>
                 <label class="mb-1 block text-xs font-medium text-gray-600" for="loss-end-date">
-                  To
+                  Do
                 </label>
                 <input
                   id="loss-end-date"
@@ -863,7 +825,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 phx-click="clear_loss_filter"
                 class="rounded-md bg-gray-100 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
               >
-                Clear
+                Vymazat
               </button>
             </form>
           </div>
@@ -871,26 +833,26 @@ defmodule CozyCheckoutWeb.BarStockLive do
             <table class="min-w-full divide-y divide-gray-200 text-sm">
               <thead class="bg-gray-50 text-left text-xs font-semibold uppercase text-gray-500">
                 <tr>
-                  <th class="px-4 py-3">Product</th>
-                  <th class="whitespace-nowrap px-4 py-3">Sold</th>
-                  <th class="whitespace-nowrap px-4 py-3">Loss</th>
-                  <th class="whitespace-nowrap px-4 py-3">Loss rate</th>
+                  <th class="px-4 py-3">Produkt</th>
+                  <th class="whitespace-nowrap px-4 py-3">Prodáno</th>
+                  <th class="whitespace-nowrap px-4 py-3">Ztráta</th>
+                  <th class="whitespace-nowrap px-4 py-3">Podíl ztrát</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-200 bg-white">
                 <%= for row <- @loss_summary do %>
                   <tr class={Decimal.compare(row.loss_rate, 5) == :gt && "bg-rose-50"}>
-                    <td data-label="Product" class="px-4 py-3 font-medium text-gray-900">
+                    <td data-label="Produkt" class="px-4 py-3 font-medium text-gray-900">
                       {row.product.name}
                     </td>
-                    <td data-label="Sold" class="whitespace-nowrap px-4 py-3 text-gray-700">
-                      {format_quantity(row.sold)} {row.display_unit}
+                    <td data-label="Prodáno" class="whitespace-nowrap px-4 py-3 text-gray-700">
+                      {format_quantity(row.sold)} {display_unit(row.display_unit)}
                     </td>
-                    <td data-label="Loss" class="whitespace-nowrap px-4 py-3 text-gray-700">
-                      {format_quantity(row.loss)} {row.display_unit}
+                    <td data-label="Ztráta" class="whitespace-nowrap px-4 py-3 text-gray-700">
+                      {format_quantity(row.loss)} {display_unit(row.display_unit)}
                     </td>
                     <td
-                      data-label="Loss rate"
+                      data-label="Podíl ztrát"
                       class={[
                         "whitespace-nowrap px-4 py-3 font-semibold",
                         Decimal.compare(row.loss_rate, 5) == :gt && "text-rose-700"
@@ -903,7 +865,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <%= if @loss_summary == [] do %>
                   <tr>
                     <td colspan="4" class="px-4 py-8 text-center text-gray-500">
-                      No products are being tracked in the bar yet.
+                      V baru zatím nejsou sledovány žádné produkty.
                     </td>
                   </tr>
                 <% end %>
@@ -913,7 +875,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
         </section>
 
         <section class="mt-10">
-          <h2 class="mb-3 text-lg font-semibold text-gray-900">Recent movements</h2>
+          <h2 class="mb-3 text-lg font-semibold text-gray-900">Historie pohybů</h2>
 
           <.form
             for={%{}}
@@ -923,20 +885,20 @@ defmodule CozyCheckoutWeb.BarStockLive do
           >
             <div>
               <label for="movement-search" class="mb-1 block text-xs font-medium text-gray-600">
-                Product
+                Produkt
               </label>
               <input
                 id="movement-search"
                 type="text"
                 name="search"
                 value={@movement_search}
-                placeholder="Search by product name..."
+                placeholder="Hledat podle názvu produktu…"
                 class="w-full rounded-md border-gray-300 text-sm shadow-sm"
               />
             </div>
             <div>
               <label for="movement-type" class="mb-1 block text-xs font-medium text-gray-600">
-                Movement type
+                Typ pohybu
               </label>
               <select
                 id="movement-type"
@@ -950,7 +912,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
             </div>
             <div>
               <label for="movement-start-date" class="mb-1 block text-xs font-medium text-gray-600">
-                From
+                Od
               </label>
               <input
                 id="movement-start-date"
@@ -962,7 +924,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
             </div>
             <div>
               <label for="movement-end-date" class="mb-1 block text-xs font-medium text-gray-600">
-                To
+                Do
               </label>
               <input
                 id="movement-end-date"
@@ -976,14 +938,14 @@ defmodule CozyCheckoutWeb.BarStockLive do
               type="submit"
               class="inline-flex items-center gap-2 rounded-lg bg-tertiary-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-tertiary-700"
             >
-              <.icon name="hero-magnifying-glass" class="h-4 w-4" /> Search
+              <.icon name="hero-magnifying-glass" class="h-4 w-4" /> Hledat
             </button>
             <button
               type="button"
               phx-click="clear_movement_filter"
               class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-200"
             >
-              Clear
+              Vymazat
             </button>
           </.form>
 
@@ -991,40 +953,40 @@ defmodule CozyCheckoutWeb.BarStockLive do
             <table class="min-w-full divide-y divide-gray-200 text-sm">
               <thead class="bg-gray-50 text-left text-xs font-semibold uppercase text-gray-500">
                 <tr>
-                  <th class="px-4 py-3">When</th>
-                  <th class="px-4 py-3">Product</th>
-                  <th class="px-4 py-3">Change</th>
-                  <th class="px-4 py-3">Movement</th>
-                  <th class="px-4 py-3">Details</th>
+                  <th class="px-4 py-3">Kdy</th>
+                  <th class="px-4 py-3">Produkt</th>
+                  <th class="px-4 py-3">Změna</th>
+                  <th class="px-4 py-3">Pohyb</th>
+                  <th class="px-4 py-3">Podrobnosti</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-200 bg-white">
                 <%= for movement <- @recent_movements do %>
                   <tr>
-                    <td data-label="When" class="whitespace-nowrap px-4 py-3 text-gray-500">
+                    <td data-label="Kdy" class="whitespace-nowrap px-4 py-3 text-gray-500">
                       {Calendar.strftime(movement.inserted_at, "%d.%m. %Y %H:%M")}
                     </td>
                     <td
-                      data-label="Product"
+                      data-label="Produkt"
                       class="whitespace-nowrap px-4 py-3 font-medium text-gray-900"
                     >
                       {movement.product.name}
                     </td>
-                    <td data-label="Change" class="whitespace-nowrap px-4 py-3 font-semibold">
+                    <td data-label="Změna" class="whitespace-nowrap px-4 py-3 font-semibold">
                       {format_movement_quantity(movement.quantity, movement.product)}
                     </td>
-                    <td data-label="Movement" class="whitespace-nowrap px-4 py-3 text-gray-700">
+                    <td data-label="Pohyb" class="whitespace-nowrap px-4 py-3 text-gray-700">
                       {movement_label(movement.movement_type)}
                     </td>
-                    <td data-label="Details" class="px-4 py-3 text-gray-500">
+                    <td data-label="Podrobnosti" class="px-4 py-3 text-gray-500">
                       <%= if order = movement.order_item && movement.order_item.order do %>
                         <%= if String.trim(order.name || "") == "" do %>
-                          Order {order.order_number}
+                          Účet {order.order_number}
                         <% else %>
-                          <span title={"Order #{order.order_number}"}>{order.name}</span>
+                          <span title={"Účet #{order.order_number}"}>{order.name}</span>
                         <% end %>
                       <% else %>
-                        {movement.notes}
+                        {movement_notes(movement)}
                       <% end %>
                     </td>
                   </tr>
@@ -1032,7 +994,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <%= if @recent_movements == [] do %>
                   <tr>
                     <td colspan="5" class="px-4 py-8 text-center text-gray-500">
-                      No bar stock movements found.
+                      Žádné pohyby barového skladu.
                     </td>
                   </tr>
                 <% end %>
@@ -1042,7 +1004,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
           <div class="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600">
             <span>
-              Page {@movement_page} of {@movement_total_pages} · {@movement_total_count} movements
+              Strana {@movement_page} z {@movement_total_pages} · Pohybů: {@movement_total_count}
             </span>
             <div class="flex gap-2">
               <button
@@ -1052,7 +1014,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 disabled={@movement_page <= 1}
                 class="rounded-lg bg-gray-100 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                ← Previous
+                ← Předchozí
               </button>
               <button
                 type="button"
@@ -1061,7 +1023,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 disabled={@movement_page >= @movement_total_pages}
                 class="rounded-lg bg-gray-100 px-3 py-1.5 font-medium text-gray-700 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Next →
+                Další →
               </button>
             </div>
           </div>

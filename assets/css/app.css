@@ -432,7 +432,30 @@ h1, h2, h3, h4, h5, h6,
   .bar-stock-history td[data-label]::before { content: attr(data-label); color: var(--color-gray-500); font-size: .75rem; font-weight: 500; }
 }
 
-/* Each bar action opens one focused form; loss is available without opening settings. */
+/* Daily bar work stays in one row; secondary controls expand below it. */
+.bar-stock-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8.5rem 2.75rem;
+  align-items: center;
+  gap: .5rem;
+  padding: .625rem .75rem;
+}
+.bar-stock-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem;
+}
+#bar-stock-workspace .bar-stock-entry input { padding: .5rem .375rem; }
+.bar-stock-entry button { min-width: 2.75rem; padding: .5rem; }
+.bar-stock-settings[open] { grid-column: 1 / -1; }
+.bar-stock-options { padding-top: .5rem; }
+@media (min-width: 640px) {
+  .bar-stock-row { grid-template-columns: minmax(0, 1fr) 12rem 3.5rem; gap: 1rem; }
+}
+
+
+/* Secondary loss form inside the bar row options. */
 .bar-stock-action {
   border: 1px solid var(--color-gray-200);
   border-radius: .75rem;
@@ -461,10 +484,6 @@ h1, h2, h3, h4, h5, h6,
   background: var(--color-gray-100);
   color: var(--color-gray-600);
 }
-.bar-stock-action--count { border-color: var(--color-emerald-200); }
-.bar-stock-action--count > summary { color: var(--color-emerald-800); background: var(--color-emerald-50); }
-.bar-stock-action--count > summary:hover { background: var(--color-emerald-100); }
-.bar-stock-action--count .bar-stock-action-icon { background: var(--color-emerald-700); color: white; }
 .bar-stock-action--loss .bar-stock-action-icon { background: var(--color-rose-50); color: var(--color-rose-700); }
 .bar-stock-action[open] > summary { border-bottom: 1px solid var(--color-gray-200); border-radius: .75rem .75rem 0 0; }
 .bar-stock-action-panel { padding: 1rem .75rem; }
