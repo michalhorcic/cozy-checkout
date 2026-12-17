@@ -575,7 +575,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
               type="button"
               phx-click="stock_mode"
               phx-value-mode={mode}
-              aria-pressed={@stock_mode == mode}
+              aria-pressed={if @stock_mode == mode, do: "true", else: "false"}
               class={if @stock_mode == mode, do: "bar-stock-primary", else: "bar-stock-secondary"}
             >
               {label}
@@ -792,6 +792,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
               </span>
             </h2>
             <form
+              id="bar-loss-filter"
               phx-change="filter_loss_summary"
               class="bar-stock-filters grid w-full grid-cols-2 items-end gap-2 sm:w-auto sm:grid-cols-3"
             >

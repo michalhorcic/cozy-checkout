@@ -38,6 +38,7 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     assert html =~ "Barový sklad"
     assert has_element?(view, "#bar-entry-#{product.id}-restock-0 input[min='1'][step='1']")
     assert has_element?(view, "#bar-mode-restock[aria-pressed=true]")
+    assert has_element?(view, "#bar-mode-count[aria-pressed=false]")
     refute has_element?(view, "#bar-add-product[open]")
     assert has_element?(view, "#bar-options-#{product.id}:not([open])")
     assert has_element?(view, "#bar-stock-item-#{product.id}", "ks")
@@ -64,6 +65,7 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     {:ok, view, _} = live(conn, "/admin/bar-stock")
     view |> element("#bar-mode-count") |> render_click()
     assert has_element?(view, "#bar-mode-count[aria-pressed=true]")
+    assert has_element?(view, "#bar-mode-restock[aria-pressed=false]")
 
     assert has_element?(
              view,
@@ -77,6 +79,10 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     view |> form("#bar-entry-#{product.id}-count-1", %{quantity: "0"}) |> render_submit()
     assert Decimal.equal?(Inventory.get_bar_stock_level(product.id), 0)
     assert has_element?(view, "#bar-stock-item-#{product.id}", "Není skladem")
+
+    view |> element("#bar-mode-restock") |> render_click()
+    assert has_element?(view, "#bar-mode-restock[aria-pressed=true]")
+    assert has_element?(view, "#bar-mode-count[aria-pressed=false]")
   end
 
   test "volume entries use litres and allow decimal amounts", %{conn: conn} do
