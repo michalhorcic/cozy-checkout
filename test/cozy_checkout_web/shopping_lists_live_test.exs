@@ -208,7 +208,8 @@ defmodule CozyCheckoutWeb.ShoppingListsLiveTest do
     assert has_element?(view, "#saved-item-#{item.id}", added.name)
     assert has_element?(view, "#saved-shopping-filter input[name=search][value='']")
     assert has_element?(view, "#saved-shopping-filter option[value=pending][selected]")
-    assert_push_event(view, "shopping-item-saved", %{id: item.id})
+    item_id = item.id
+    assert_push_event(view, "shopping-item-saved", %{id: ^item_id})
   end
 
   test "existing item edits stay inside their row through filtering and cancellation discards the draft",

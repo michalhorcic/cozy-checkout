@@ -380,8 +380,12 @@ by zničilo uložené nákupy. Nasazení implementace vyžaduje uvedenou migraci
   neuloží, nezruší nebo řádek neodebere.
 - Doplněné LiveView a mobilní browser regrese pokrývají umístění formulářů,
   popisek, zavření, filtr, duplicitu, fokus a přesun k přidanému řádku.
-  Lokální testy této následné změny podle výchozího pravidla nespouštíme;
-  předchozích 22 prošlých testů se týká opravy v PR #245, nikoli této úpravy.
+  Při původním předání nebyly lokální testy této změny spuštěny;
+  předchozích 22 prošlých testů se týká opravy v PR #245. CI běh `50100086671`
+  následně skončil při kompilaci nového testu: `assert_push_event` vyžaduje vzor,
+  proto nyní porovnává předem uložené a připnuté ID místo výrazu `item.id`.
+  Po lokální reprodukci a opravě prošlo všech 12 testů `shopping_lists_live_test.exs`.
+  Celá sada a mobilní browser scénář této změny zůstávají na CI.
 - Ověření následné změny: formátování celého projektu, kompilace s
   `--warnings-as-errors`, build assetů, kontroly syntaxe JS/Python a
   `git diff --check` prošly. Na nový běh CI se nečeká.
