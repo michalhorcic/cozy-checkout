@@ -39,6 +39,7 @@ import {ReservationDisclosure} from "./hooks/reservation_disclosure"
 import {CalculationEditor} from "./hooks/calculation_editor"
 import {MenuEditor, MenuPreview} from "./hooks/menu_editor"
 import {ShoppingChecklist, ShoppingExclusions} from "./hooks/shopping_checklist"
+import {SavedShoppingList} from "./hooks/saved_shopping_list"
 import {IncomingActionBar} from "./hooks/incoming_action_bar"
 import {IngredientPriceChart} from "./hooks/ingredient_price_chart"
 import {KitchenPricePhoto} from "./hooks/kitchen_price_photo"
@@ -101,6 +102,7 @@ const Hooks = {
   BillingPopover,
   ShoppingChecklist,
   ShoppingExclusions,
+  SavedShoppingList,
   SwipeToDelete: {
     mounted() {
       let startX = 0

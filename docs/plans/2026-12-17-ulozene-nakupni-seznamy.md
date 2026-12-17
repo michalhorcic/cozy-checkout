@@ -115,8 +115,8 @@ pro přejmenování a archivaci do nabídky. Nad řádky hledání a přepnutí
 
 Každý řádek zobrazuje checkbox, název, množství a případnou poznámku.
 Checkbox znamená **Vyřízeno** — máme nebo už jsme koupili; lze jej vrátit.
-Kliknutí na množství či ikonu tužky otevře kompaktní editor množství a poznámky
-s akcí **Uložit**. Checkbox se ukládá okamžitě, formulář potvrzením; není zde
+Kliknutí na množství či ikonu tužky otevře přímo v daném řádku kompaktní editor
+množství a poznámky s akcí **Uložit**, bez modalu. Checkbox se ukládá okamžitě, formulář potvrzením; není zde
 další tlačítko pro ukládání celého seznamu.
 
 **Odebrat** schová řádek a nabídne **Vrátit**. Sekce **Odebrané** zůstává
@@ -140,13 +140,14 @@ Automatický převod kg/l/ks mezi sebou ani řízení nákupních balení nepři
 
 ### 3. Přidání existující nebo nové suroviny
 
-**Přidat položku** otevře jeden formulář: hledaná surovina, množství,
-jednotka a volitelná poznámka. Použít stávající vyhledávací komponentu;
+**Přidat položku** otevře jeden formulář přímo v seznamu pod hledáním a přepínačem
+pohledu: hledaná surovina, množství, jednotka a volitelná poznámka. Po úspěšném
+přidání se formulář zavře, zruší hledání, přepne na **K nákupu** a ukáže novou položku. Použít stávající vyhledávací komponentu;
 nepřidávat dlouhý obyčejný select. Hledání ignoruje diakritiku a nabízí
 aktivní suroviny s jednotkou a kategorií. Po výběru přesunout fokus na množství.
 
-Pod výsledky nabídnout **+ Nová surovina „hledaný název“**. Přímo ve stejném
-dialogu předvyplnit název; doplnit základní jednotku a vyhledávatelnou kategorii
+Pod výsledky nabídnout **+ Nová surovina**, bez uvozovek a hledaného názvu.
+Přímo ve stejném formuláři předvyplnit název; doplnit základní jednotku a vyhledávatelnou kategorii
 přes `CategoryPicker`, včetně jeho založení nové kategorie. Nákupní režim,
 velikost balení ani katalogová poznámka nejsou pro tento ruční nákup povinné.
 Tlačítko **Vytvořit a přidat** atomicky založí surovinu a řádek seznamu přes
@@ -238,7 +239,7 @@ Potenciální N+1 vzniká při načítání suroviny/kategorie pro každý řád
 počítání zbývajících položek pro každý seznam nebo dohledávání zdrojů v PDF.
 Navrhuje se hromadné načtení řádků a vazeb, seskupený dotaz pro počty
 a vykreslování zdrojů ze snapshotu. Katalog načíst jednou při otevření
-dialogu, nikoli při každém překreslení řádku. Zápisy jednotlivých řádků
+formuláře, nikoli při každém překreslení řádku. Zápisy jednotlivých řádků
 v transakci jsou odlišná věc od N+1 při čtení.
 
 Přidat kontrolu stálého počtu čtecích dotazů pro malý i větší seznam a stránku
@@ -305,7 +306,7 @@ mimo první verzi.
    HTML v poznámce se escapuje. Neautorizované HTML i PDF vyžadují PIN.
 9. Ověřit hromadné načítání a regresi původního výpočtu, dočasných checkboxů,
    vyřazování receptů a současného tisku. Na mobilu zkontrolovat ovládání
-   jednou rukou, fokus, klávesnici a zavírání dialogu bez ztráty seznamu.
+   jednou rukou, fokus, klávesnici a zavírání formuláře bez ztráty seznamu.
 
 Při implementaci doplnit zejména `shopping_lists_test.exs` a testy nových
 LiveViews; rozšířit existující PDF a browser regrese podle skutečné změny.
@@ -365,3 +366,26 @@ by zničilo uložené nákupy. Nasazení implementace vyžaduje uvedenou migraci
 - Po nasazení zbývá ověřit migraci a reálný víkendový nákup na telefonu:
   uložení po vyřazení receptu, obnovení na druhém zařízení, úpravu poznámky,
   konflikt dvou editorů, novou surovinu a PDF s dlouhými poznámkami.
+
+
+### Následná úprava ovládání po PR #245
+
+- Uživatel upřesnil přidávání pod filtrem, zavření po přidání se zobrazením
+  nové položky a úpravy přímo v řádku. Přidávání i úpravy používají společný
+  formulář bez modalu; katalog, validace, duplicity a souběhové ochrany zůstávají
+  ve stávajícím kontextu. Nové databázové dotazy ani migrace nejsou potřeba.
+- Popisek **+ Nová surovina** je prostý text; hledání dál předvyplní název
+  nové suroviny. Opakované otevření stejného formuláře zachová rozepsaná pole.
+  Rozpracovaná úprava zůstává u řádku i při změně filtru, dokud ji uživatel
+  neuloží, nezruší nebo řádek neodebere.
+- Doplněné LiveView a mobilní browser regrese pokrývají umístění formulářů,
+  popisek, zavření, filtr, duplicitu, fokus a přesun k přidanému řádku.
+  Při původním předání nebyly lokální testy této změny spuštěny;
+  předchozích 22 prošlých testů se týká opravy v PR #245. CI běh `50100086671`
+  následně skončil při kompilaci nového testu: `assert_push_event` vyžaduje vzor,
+  proto nyní porovnává předem uložené a připnuté ID místo výrazu `item.id`.
+  Po lokální reprodukci a opravě prošlo všech 12 testů `shopping_lists_live_test.exs`.
+  Celá sada a mobilní browser scénář této změny zůstávají na CI.
+- Ověření následné změny: formátování celého projektu, kompilace s
+  `--warnings-as-errors`, build assetů, kontroly syntaxe JS/Python a
+  `git diff --check` prošly. Na nový běh CI se nečeká.

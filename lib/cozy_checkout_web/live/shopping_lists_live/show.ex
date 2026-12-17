@@ -39,10 +39,17 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
 
   def handle_event("edit", %{"id" => id}, socket) do
     case find(socket, id) do
-      nil -> {:noreply, socket}
-      item -> {:noreply, edit(socket, item)}
+      nil ->
+        {:noreply, socket}
+
+      item ->
+        if editing?(socket.assigns.editor, item),
+          do: {:noreply, socket},
+          else: {:noreply, edit(socket, item)}
     end
   end
+
+  def handle_event("add", _, %{assigns: %{editor: :new}} = socket), do: {:noreply, socket}
 
   def handle_event("add", _, socket) do
     {:noreply,
@@ -139,8 +146,13 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
       end
 
     case result do
-      {:ok, _} ->
-        {:noreply, socket |> reload() |> assign(editor: nil, error: nil)}
+      {:ok, item} ->
+        socket = socket |> reload() |> assign(editor: nil, error: nil)
+
+        socket =
+          if a.editor == :new, do: assign(socket, search: "", view: "pending"), else: socket
+
+        {:noreply, push_event(socket, "shopping-item-saved", %{id: item.id})}
 
       {:error, reason} ->
         socket =
@@ -208,9 +220,18 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
          case result do
            {:ok, _} ->
              cond do
-               attrs["remove"] -> assign(socket, :last_removed, id)
-               attrs["restore"] -> assign(socket, :last_removed, nil)
-               true -> socket
+               attrs["remove"] ->
+                 socket = assign(socket, :last_removed, id)
+
+                 if editing?(socket.assigns.editor, item),
+                   do: assign(socket, editor: nil, error: nil),
+                   else: socket
+
+               attrs["restore"] ->
+                 assign(socket, :last_removed, nil)
+
+               true ->
+                 socket
              end
 
            {:error, reason} ->
@@ -265,17 +286,21 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
 
   defp error(_), do: "Změnu se nepodařilo uložit. Zkontrolujte formulář a zkuste to znovu."
 
-  defp rows(list, search, view) do
+  defp editing?(%{id: id}, item), do: id == item.id
+  defp editing?(_, _), do: false
+
+  defp rows(list, search, view, editor) do
     Enum.filter(list.items, fn item ->
-      String.contains?(
-        Recipes.normalize(item.name <> " " <> (item.notes || "")),
-        Recipes.normalize(search)
-      ) &&
-        case view do
-          "removed" -> not is_nil(item.deleted_at)
-          "all" -> is_nil(item.deleted_at)
-          _ -> is_nil(item.deleted_at) && is_nil(item.checked_at)
-        end
+      editing?(editor, item) ||
+        (String.contains?(
+           Recipes.normalize(item.name <> " " <> (item.notes || "")),
+           Recipes.normalize(search)
+         ) &&
+           case view do
+             "removed" -> not is_nil(item.deleted_at)
+             "all" -> is_nil(item.deleted_at)
+             _ -> is_nil(item.deleted_at) && is_nil(item.checked_at)
+           end)
     end)
   end
 
@@ -296,4 +321,132 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
   defp current_path(list),
     do:
       ~p"/admin/kitchen-shopping?#{%{from: Date.to_iso8601(list.start_date), to: Date.to_iso8601(list.end_date), booking: list.snapshot["booking_id"] || list.booking_id || ""}}"
+
+  attr :editor, :any, required: true
+  attr :form, :any, required: true
+  attr :error, :any, required: true
+  attr :conflict, :boolean, required: true
+  attr :creating, :boolean, required: true
+  attr :ingredients, :list, required: true
+  attr :query, :any, required: true
+  attr :picker_open, :boolean, required: true
+  attr :duplicate, :any, required: true
+  attr :disabled, :boolean, required: true
+
+  defp item_editor(assigns) do
+    ~H"""
+    <div
+      id="shopping-item-editor"
+      phx-mounted={
+        JS.focus(to: if(@editor == :new, do: "#item_ingredient_id-search", else: "#item_quantity"))
+      }
+    >
+      <h2 id="shopping-item-editor-title" class="mb-3 text-lg font-bold">
+        {if @editor == :new, do: "Přidat položku", else: @editor.name}
+      </h2>
+      <p :if={@error} role="alert" class="mb-3 text-sm text-red-700">{@error}</p>
+      <div :if={@conflict} class="mb-3 rounded-lg bg-amber-50 p-3 text-sm">
+        Aktuálně: {amount(@editor.quantity, @editor.base_unit)} · {@editor.notes}
+      </div>
+      <.form
+        for={@form}
+        id="shopping-item-form"
+        phx-submit="save"
+        phx-change="draft"
+        class="space-y-3"
+      >
+        <div :if={@editor == :new && !@creating}>
+          <.ingredient_picker
+            field={@form[:ingredient_id]}
+            ingredients={@ingredients}
+            index="0"
+            query={@query}
+            open={@picker_open}
+          />
+          <button type="button" phx-click="new_ingredient" class="btn btn-ghost btn-sm mt-2">+ Nová surovina</button>
+        </div>
+        <div :if={@creating} class="space-y-3">
+          <.input field={@form[:name]} label="Název nové suroviny" required maxlength="200" />
+          <div
+            :for={ingredient <- similar(@ingredients, @form[:name].value)}
+            class="rounded-lg bg-amber-50 p-2 text-sm"
+          >
+            {ingredient.name} · {ingredient.base_unit} · {ingredient.category.name}
+            <span :if={ingredient.archived_at}>Archivovaná surovina</span>
+            <button
+              :if={!ingredient.archived_at}
+              type="button"
+              phx-click="select_ingredient"
+              phx-value-id={ingredient.id}
+              class="btn btn-sm"
+            >Použít existující</button>
+          </div>
+          <.input
+            field={@form[:base_unit]}
+            label="Základní jednotka"
+            type="select"
+            options={~w(kg l ks)}
+          />
+          <.live_component
+            module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
+            id="shopping-category"
+            field={@form[:category_id]}
+          />
+        </div>
+        <div :if={@duplicate} class="rounded-lg bg-amber-50 p-3">
+          <p>
+            {@duplicate.name} už v seznamu je: {amount(
+              @duplicate.quantity,
+              @duplicate.base_unit
+            )} · {@duplicate.notes}
+          </p>
+          <button
+            :if={!@duplicate.deleted_at}
+            type="button"
+            phx-click="edit"
+            phx-value-id={@duplicate.id}
+            class="btn btn-sm"
+          >Upravit existující</button>
+          <button
+            :if={@duplicate.deleted_at}
+            type="button"
+            phx-click="restore"
+            phx-value-id={@duplicate.id}
+            class="btn btn-sm"
+          >Vrátit odebranou</button>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <.input field={@form[:quantity]} label="Množství" inputmode="decimal" required />
+          <.input
+            field={@form[:unit]}
+            label="Jednotka"
+            type="select"
+            options={~w(kg g l ml ks)}
+          />
+        </div>
+        <.input
+          field={@form[:notes]}
+          type="textarea"
+          label="Poznámka"
+          maxlength="1000"
+          placeholder="Obchod, akční cena…"
+        />
+        <p class="hidden text-sm text-amber-700 [.phx-disconnected_&]:block">
+          Spojení přerušeno. Změny nejsou uložené.
+        </p>
+        <div class="flex justify-end gap-2">
+          <button type="button" phx-click="cancel" class="btn btn-ghost">Zrušit</button>
+          <button
+            type="submit"
+            disabled={@disabled}
+            phx-disable-with="Ukládám…"
+            class="btn btn-primary"
+          >{if @creating,
+            do: "Vytvořit a přidat",
+            else: "Uložit"}</button>
+        </div>
+      </.form>
+    </div>
+    """
+  end
 end
