@@ -58,7 +58,11 @@
       </p>
       <p :if={@list.snapshot["buffet"]}>Snídaňový bufet používá upravitelné pracovní normy.</p>
     </aside>
-    <form phx-change="filter" class="mb-3 flex flex-wrap items-end gap-3">
+    <form
+      id="saved-shopping-filter"
+      phx-change="filter"
+      class="mb-3 flex flex-wrap items-end gap-3"
+    >
       <.input
         name="search"
         value={@search}

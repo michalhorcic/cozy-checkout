@@ -39,6 +39,44 @@ defmodule CozyCheckoutWeb.ShoppingListsLiveTest do
      ingredient: ingredient}
   end
 
+  test "current calculation link encodes ISO dates and preserves the saved booking scope", %{
+    conn: conn,
+    list: list,
+    item: item
+  } do
+    booking_id = hd(item.snapshot["sources"])["booking_id"]
+    {:ok, result} = ShoppingList.generate(list.start_date, list.end_date, booking_id)
+
+    {:ok, scoped} =
+      ShoppingLists.create(
+        result,
+        booking_id,
+        [],
+        %{},
+        Ecto.UUID.generate(),
+        ShoppingLists.signature(result)
+      )
+
+    for {saved, booking} <- [{list, ""}, {scoped, booking_id}] do
+      {:ok, view, _} = live(conn, "/admin/kitchen-shopping/lists/#{saved.id}")
+
+      [href] =
+        view
+        |> element("a", "Aktuální výpočet")
+        |> render()
+        |> LazyHTML.from_fragment()
+        |> LazyHTML.attribute("href")
+
+      assert URI.decode_query(URI.parse(href).query) == %{
+               "from" => "2027-01-08",
+               "to" => "2027-01-10",
+               "booking" => booking
+             }
+
+      assert {:ok, _, _} = live(conn, href)
+    end
+  end
+
   test "save from filtered calculation includes hidden rows and valid checks", %{
     conn: conn,
     ingredient: ingredient

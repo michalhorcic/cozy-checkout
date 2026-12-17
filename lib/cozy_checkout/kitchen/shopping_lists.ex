@@ -213,7 +213,13 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
     Repo.transaction(fn ->
       list = lock_list!(list_id, false)
       value = fun.()
-      list |> change(updated_at: now()) |> optimistic_lock(:lock_version) |> update!()
+      # Timestamps have second precision. Even when unchanged, every item write
+      # must increment the header version so a stale archive cannot succeed.
+      list
+      |> change(updated_at: now())
+      |> optimistic_lock(:lock_version)
+      |> Repo.update!(force: true)
+
       value
     end)
   rescue

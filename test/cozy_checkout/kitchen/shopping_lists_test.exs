@@ -30,6 +30,32 @@ defmodule CozyCheckout.Kitchen.ShoppingListsTest do
     {list, hd(list.items), ingredient}
   end
 
+  test "every item write advances the header version even within the same timestamp second" do
+    {list, item, _} = saved()
+    quantity = Decimal.to_string(item.quantity, :normal)
+
+    operations = [
+      %{"quantity" => quantity, "unit" => item.base_unit, "notes" => "Obchod"},
+      %{"checked" => true},
+      %{"checked" => false},
+      %{"remove" => true},
+      %{"restore" => true}
+    ]
+
+    Enum.reduce(operations, {list, item}, fn attrs, {previous, item} ->
+      assert {:ok, updated} = ShoppingLists.edit_item(list.id, item, attrs)
+      assert {:ok, current} = ShoppingLists.get(list.id)
+      assert current.lock_version == previous.lock_version + 1
+
+      assert {:error, :stale} =
+               ShoppingLists.update_list(previous, %{
+                 archived_at: DateTime.utc_now() |> DateTime.truncate(:second)
+               })
+
+      {current, updated}
+    end)
+  end
+
   test "snapshot preserves quantities, sources and warnings, valid checks and creation retries" do
     {ingredient, recipe} = shopping_recipe()
     shopping_booking(recipe)

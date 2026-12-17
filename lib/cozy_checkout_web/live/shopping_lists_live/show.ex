@@ -295,5 +295,5 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
 
   defp current_path(list),
     do:
-      ~p"/admin/kitchen-shopping?#{%{from: list.start_date, to: list.end_date, booking: list.snapshot["booking_id"] || list.booking_id || ""}}"
+      ~p"/admin/kitchen-shopping?#{%{from: Date.to_iso8601(list.start_date), to: Date.to_iso8601(list.end_date), booking: list.snapshot["booking_id"] || list.booking_id || ""}}"
 end

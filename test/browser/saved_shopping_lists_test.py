@@ -4,6 +4,11 @@ import shutil
 import fitz
 from playwright.sync_api import sync_playwright, expect
 
+
+def wait_connected(page):
+    page.wait_for_function("document.querySelector('[data-phx-main]')?.classList.contains('phx-connected')")
+
+
 with sync_playwright() as p:
     engine = os.environ.get('COZY_SCROLL_BROWSER', 'webkit')
     options = {}
@@ -17,9 +22,10 @@ with sync_playwright() as p:
     page.locator('#admin-pin-form button').click()
     page.wait_for_url('**/admin')
     page.goto('http://127.0.0.1:4002/admin/kitchen-shopping?from=2027-01-08&to=2027-01-10')
-    page.wait_for_function("document.querySelector('[data-phx-main]').classList.contains('phx-connected')")
+    wait_connected(page)
     page.locator('#save-shopping-list').click()
     page.wait_for_url('**/admin/kitchen-shopping/lists/*')
+    wait_connected(page)
     list_url = page.url
     row = page.locator('article[id^="saved-item-"]').filter(has=page.locator('button[phx-click=edit]', has_text='kg')).first
     row_id = row.get_attribute('id')
@@ -31,6 +37,7 @@ with sync_playwright() as p:
     page.locator('#shopping-item-form button[type=submit]').click()
     expect(page.locator('#shopping-item-dialog')).to_have_count(0)
     page.reload()
+    wait_connected(page)
     row = page.locator('#' + row_id)
     expect(row).to_contain_text('500 g')
     expect(row).to_contain_text(note.strip())
@@ -48,6 +55,7 @@ with sync_playwright() as p:
     row.locator('button[role=checkbox]').click()
     expect(page.locator('#' + row_id)).to_have_count(0)
     page.reload()
+    wait_connected(page)
     expect(page.locator('#' + row_id)).to_have_count(0)
     page.locator('[name=view]').select_option('all')
     row = page.locator('#' + row_id)
@@ -60,6 +68,7 @@ with sync_playwright() as p:
     other = browser.new_context(viewport={'width': 390, 'height': 844}, storage_state=context.storage_state())
     other_page = other.new_page()
     other_page.goto(list_url)
+    wait_connected(other_page)
     expect(other_page.locator('#' + row_id)).to_have_count(0)
     other_page.locator('[name=view]').select_option('all')
     expect(other_page.locator('#' + row_id)).to_contain_text('Lidl')

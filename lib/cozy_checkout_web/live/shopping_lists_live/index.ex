@@ -33,7 +33,11 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Index do
           <.link navigate={~p"/admin/kitchen-shopping"} class="btn btn-ghost">Aktuální výpočet</.link>
         </:actions>
       </.kitchen_header>
-      <form phx-change="filter" class="mb-4 flex flex-wrap items-center gap-3">
+      <form
+        id="saved-shopping-lists-filter"
+        phx-change="filter"
+        class="mb-4 flex flex-wrap items-center gap-3"
+      >
         <.input
           name="search"
           value={@search}

@@ -347,12 +347,21 @@ by zničilo uložené nákupy. Nasazení implementace vyžaduje uvedenou migraci
 - Doplněné regrese: kontext, skutečný souběh na samostatných DB spojeních,
   LiveView, PIN a PDF, JS token a odškrtnutí, mobilní WebKit včetně PDF poznámek.
   Nová browser regrese je zapojena do stávajícího CI workflow.
-- Lokální testy nebyly spuštěny podle zadání. CI nečekáme ani nepolujeme;
-  výsledky ověří uživatel. Na pinned Erlang/Elixir prošlo formátování změněných
-  souborů, `MIX_ENV=test mix format --check-formatted` napříč projektem,
-  `MIX_ENV=test mix compile --warnings-as-errors`, `MIX_ENV=test mix assets.build`,
-  kontroly syntaxe JS/Python a `git diff --check`. Migrace nebyla lokálně aplikována.
-  Žádný scénář výše není označen jako prošlý test.
+- Původní předání ponechalo testy na CI podle zadání. Následný běh CI
+  `50092242580` odhalil čtyři pády detailu při kódování Date do URL a jeden
+  konflikt archivace, protože při shodném sekundovém čase Ecto vynechalo zápis
+  a zvýšení verze hlavičky. URL nyní používá ISO řetězce; zápis hlavičky je
+  vynucený i při nezměněném čase. Přibyly regrese obou příčin a stabilní ID filtrů.
+- Na navazující žádost o opravu prošlo lokálně všech 22 cílených testů
+  `shopping_lists_test.exs`, `shopping_lists_concurrency_test.exs` a
+  `shopping_lists_live_test.exs`, včetně PDF a původních pěti selhání.
+  Migrace se úspěšně aplikovaly v izolované testovací PostgreSQL 17.
+  Mobilní browser scénář v Chromium prošel včetně uloženého PDF; test nyní
+  po obnovení čeká na připojení LiveView před změnou filtru.
+- Na pinned Erlang/Elixir prošlo formátování a kontrola formátu celého projektu,
+  kompilace s `--warnings-as-errors`, původní build assetů, kontroly syntaxe
+  JS/Python a `git diff --check`. Celou sadu ani lokální WebKit jsme nespouštěli;
+  na nový běh CI nečekáme, jeho výsledky ověří uživatel.
 - Po nasazení zbývá ověřit migraci a reálný víkendový nákup na telefonu:
   uložení po vyřazení receptu, obnovení na druhém zařízení, úpravu poznámky,
   konflikt dvou editorů, novou surovinu a PDF s dlouhými poznámkami.
