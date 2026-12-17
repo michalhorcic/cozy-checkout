@@ -57,6 +57,7 @@ defmodule CozyCheckoutWeb.Router do
     get "/billing/documents/:id/pdf", BillingDocumentController, :show
     get "/correspondence/attachments/:id", MailAttachmentController, :show
     get "/kitchen-costs/imports/:id/original", KitchenPriceImportController, :show
+    get "/kitchen-shopping/lists/:id/pdf", ShoppingPrintController, :saved
     get "/kitchen-shopping/pdf", ShoppingPrintController, :show
 
     # A disconnected snapshot with its own assets: printing must not mutate the
@@ -197,6 +198,8 @@ defmodule CozyCheckoutWeb.Router do
 
       live "/freezer", FreezerLive.Index
 
+      live "/kitchen-shopping/lists", ShoppingListsLive.Index, :index
+      live "/kitchen-shopping/lists/:id", ShoppingListsLive.Show, :show
       live "/kitchen-shopping", ShoppingLive.Index, :index
       live "/kitchen-costs", KitchenCostsLive.Index, :index
       live "/kitchen-costs/new", KitchenCostsLive.Index, :new

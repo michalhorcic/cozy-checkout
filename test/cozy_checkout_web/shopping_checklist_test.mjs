@@ -15,7 +15,8 @@ function checklist() {
   }
   const count = {}
   const el = {
-    dataset: {scope: 'week:group-a', signatures: JSON.stringify({flour: 'calculation-a'})},
+    dataset: {creationToken: 'creation-token', scope: 'week:group-a', signatures: JSON.stringify({flour: 'calculation-a'})},
+    closest: () => ({addEventListener() {}, removeEventListener() {}}),
     addEventListener() {}, removeEventListener() {},
     querySelector: () => null,
     querySelectorAll: selector => ({
@@ -90,4 +91,38 @@ test('all print links capture recipe exclusions without losing checks or filters
   hook.el.dataset.excludedRecipes = '[]'
   hook.updated()
   assert.deepEqual(JSON.parse(new URL(links[0].href).searchParams.get('excluded')), [])
+})
+
+test('saving carries only valid checks and does not depend on visible rows', () => {
+  const c = checklist()
+  c.toggle(true)
+  let saved
+  c.hook.pushEvent = (name, payload) => { saved = {name, payload} }
+  c.hook.onSave()
+  assert.deepEqual(saved, {name: 'save_list', payload: {checks: {flour: 'calculation-a'}, creation_token: 'creation-token'}})
+  c.hook.el.dataset.signatures = JSON.stringify({flour: 'changed'})
+  c.hook.updated()
+  c.hook.onSave()
+  assert.deepEqual(saved.payload.checks, {})
+})
+
+test('creation retry keeps the original token across server patches', () => {
+  const c = checklist()
+  c.hook.el.dataset.creationToken = 'new-server-mount-token'
+  c.hook.updated()
+  let payload
+  c.hook.pushEvent = (_name, value) => { payload = value }
+  c.hook.onSave()
+  assert.equal(payload.creation_token, 'creation-token')
+})
+
+test('removing the checklist releases its save listener even after DOM detachment', () => {
+  const c = checklist()
+  let removed = false
+  c.hook.saveHost = {removeEventListener(name, callback) {
+    removed = name === 'shopping-save' && callback === c.hook.onSave
+  }}
+  c.hook.el.closest = () => null
+  c.hook.destroyed()
+  assert.equal(removed, true)
 })

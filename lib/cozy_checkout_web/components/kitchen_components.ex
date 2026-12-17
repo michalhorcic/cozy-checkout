@@ -109,7 +109,7 @@ defmodule CozyCheckoutWeb.KitchenComponents do
         %{
           id: ingredient.id,
           name: ingredient.name,
-          hint: ingredient.base_unit,
+          hint: "#{ingredient.base_unit} · #{ingredient.category.name}",
           search_text:
             Enum.join([ingredient.name, ingredient.category.name, ingredient.notes || ""], " ")
         }

@@ -1,0 +1,265 @@
+<Layouts.app flash={@flash} food_section={:shopping} show_header={false}>
+  <div id="saved-shopping-list" class="food-page">
+    <.kitchen_header
+      title={@list.name}
+      subtitle={"Uložený seznam · #{@list.inserted_at |> DateTime.to_date()}"}
+    >
+      <:actions>
+        <button :if={!@list.archived_at} phx-click="add" class="btn btn-primary">Přidat položku</button>
+        <.link
+          href={~p"/admin/kitchen-shopping/lists/#{@list.id}/pdf"}
+          target="_blank"
+          class="btn btn-ghost"
+        >Tisk</.link>
+        <.link navigate={~p"/admin/kitchen-shopping/lists"} class="btn btn-ghost">Uložené seznamy</.link>
+      </:actions>
+    </.kitchen_header>
+    <p :if={@list.archived_at} class="mb-3 rounded-lg bg-secondary-100 p-3">
+      Archivovaný seznam <button phx-click="unarchive" class="btn btn-sm">Obnovit</button>
+    </p>
+    <details class="mb-3 rounded-lg border border-secondary-200 bg-white p-3">
+      <summary class="cursor-pointer font-semibold">Podklady a další akce</summary>
+      <div class="mt-3 space-y-3">
+        <p>{@list.start_date} – {@list.end_date} · {@list.snapshot["booking_label"]}</p>
+        <p :if={@list.snapshot["excluded_recipes"] != []}>
+          Vyřazené recepty: {Enum.map_join(@list.snapshot["excluded_recipes"], ", ", & &1["name"])}
+        </p>
+        <.link navigate={current_path(@list)} class="btn btn-ghost btn-sm">Aktuální výpočet</.link>
+        <.link
+          href={~p"/admin/kitchen-shopping/lists/#{@list.id}/pdf?all=true"}
+          target="_blank"
+          class="btn btn-ghost btn-sm"
+        >Tisk celého seznamu</.link>
+        <form :if={!@list.archived_at} phx-submit="rename" class="flex flex-wrap gap-2">
+          <.input name="name" value={@rename_name} label="Název" maxlength="200" required />
+          <button class="btn btn-sm">Přejmenovat</button>
+        </form>
+        <button
+          :if={!@list.archived_at}
+          phx-click="archive"
+          data-confirm="Archivovat seznam?"
+          class="btn btn-ghost btn-sm"
+        >Archivovat</button>
+      </div>
+    </details>
+    <aside
+      :if={@list.snapshot["issues"] != [] || @list.snapshot["buffet"]}
+      class="mb-3 rounded-lg border border-amber-300 bg-amber-50 p-3"
+    >
+      <strong :if={@list.snapshot["issues"] != []}>Seznam zatím není úplný</strong>
+      <p :for={issue <- @list.snapshot["issues"]}>
+        {Enum.join(
+          Enum.reject(
+            [issue["booking"], issue["date"], issue["ingredient"], issue["message"]],
+            &is_nil/1
+          ),
+          ": "
+        )}
+      </p>
+      <p :if={@list.snapshot["buffet"]}>Snídaňový bufet používá upravitelné pracovní normy.</p>
+    </aside>
+    <form phx-change="filter" class="mb-3 flex flex-wrap items-end gap-3">
+      <.input
+        name="search"
+        value={@search}
+        type="search"
+        placeholder="Hledat položku…"
+        phx-debounce="200"
+      />
+      <.input
+        name="view"
+        value={@view}
+        type="select"
+        options={[
+          {"K nákupu (#{remaining(@list)})", "pending"},
+          {"Vše", "all"},
+          {"Odebrané", "removed"}
+        ]}
+      />
+    </form>
+    <div
+      :if={@last_removed && !@list.archived_at}
+      role="status"
+      class="mb-3 flex items-center justify-between rounded-lg bg-secondary-100 p-3"
+    >
+      Položka odebrána.
+      <button phx-click="restore" phx-value-id={@last_removed} class="btn btn-sm">Vrátit</button>
+    </div>
+    <p :if={rows(@list, @search, @view) == []} class="p-4">
+      Žádné položky.
+      <button :if={!@list.archived_at} phx-click="add" class="btn btn-sm">Přidat položku</button>
+    </p>
+    <section
+      :for={items <- Enum.chunk_by(rows(@list, @search, @view), & &1.category)}
+      class="mb-4"
+    >
+      <h2 class="mb-2 text-sm font-semibold uppercase">{hd(items).category}</h2>
+      <article
+        :for={item <- items}
+        id={"saved-item-#{item.id}"}
+        class="mb-2 rounded-lg border border-secondary-200 bg-white p-3"
+      >
+        <div class="flex items-center gap-3">
+          <button
+            :if={!item.deleted_at}
+            type="button"
+            phx-click="check"
+            phx-value-id={item.id}
+            phx-value-checked={to_string(is_nil(item.checked_at))}
+            disabled={is_nil(item.quantity) || not is_nil(@list.archived_at)}
+            role="checkbox"
+            aria-checked={to_string(not is_nil(item.checked_at))}
+            aria-label={"Vyřízeno: #{item.name}"}
+            class="btn btn-square btn-ghost shrink-0"
+          >
+            <.icon
+              name={if item.checked_at, do: "hero-check-circle-solid", else: "hero-stop"}
+              class="h-7 w-7"
+            />
+          </button>
+          <div class="min-w-0 flex-1">
+            <strong>{item.name}</strong>
+            <p :if={item.notes not in [nil, ""]} class="whitespace-pre-wrap break-words text-sm">
+              {item.notes}
+            </p>
+          </div>
+          <button
+            type="button"
+            phx-click="edit"
+            phx-value-id={item.id}
+            disabled={not is_nil(@list.archived_at) || not is_nil(item.deleted_at)}
+            class="btn btn-ghost h-auto min-h-12 whitespace-normal text-right"
+          >{amount(item.quantity, item.base_unit)} <.icon name="hero-pencil" class="h-4 w-4" /></button>
+        </div>
+        <details class="mt-2 text-sm">
+          <summary class="cursor-pointer">Použití a úpravy</summary>
+          <p :if={item.snapshot["recommended"]}>
+            Původní doporučení: {amount(Decimal.new(item.snapshot["recommended"]), item.base_unit)}
+          </p>
+          <p :for={source <- item.snapshot["sources"] || []}>
+            {source["recipe"]} · {source["booking"]} · {source["date"]} · {CozyCheckout.Kitchen.ShoppingList.label(
+              source["meal_type"]
+            )}: {amount(Decimal.new(source["quantity"]), item.base_unit)}
+          </p>
+          <button
+            :if={!@list.archived_at && !item.deleted_at}
+            phx-click="remove"
+            phx-value-id={item.id}
+            class="btn btn-ghost btn-sm"
+          >Odebrat</button>
+          <button
+            :if={!@list.archived_at && item.deleted_at}
+            phx-click="restore"
+            phx-value-id={item.id}
+            class="btn btn-sm"
+          >Vrátit</button>
+        </details>
+      </article>
+    </section>
+    <.modal :if={@editor} id="shopping-item-dialog" show on_cancel={JS.push("cancel")}>
+      <div class="mx-auto max-w-lg">
+        <h2 id="shopping-item-dialog-title" class="mb-3 pr-8 text-lg font-bold">
+          {if @editor == :new, do: "Přidat položku", else: @editor.name}
+        </h2>
+        <p :if={@error} role="alert" class="mb-3 text-sm text-red-700">{@error}</p>
+        <div :if={@conflict} class="mb-3 rounded-lg bg-amber-50 p-3 text-sm">
+          Aktuálně: {amount(@editor.quantity, @editor.base_unit)} · {@editor.notes}
+        </div>
+        <.form
+          for={@form}
+          id="shopping-item-form"
+          phx-submit="save"
+          phx-change="draft"
+          class="space-y-3"
+        >
+          <div :if={@editor == :new && !@creating}>
+            <.ingredient_picker
+              field={@form[:ingredient_id]}
+              ingredients={@ingredients}
+              index="0"
+              query={@query}
+              open={@picker_open}
+            />
+            <button type="button" phx-click="new_ingredient" class="btn btn-ghost btn-sm mt-2">+ Nová surovina „{@query ||
+              ""}“</button>
+          </div>
+          <div :if={@creating} class="space-y-3">
+            <.input field={@form[:name]} label="Název nové suroviny" required maxlength="200" />
+            <div
+              :for={ingredient <- similar(@ingredients, @form[:name].value)}
+              class="rounded-lg bg-amber-50 p-2 text-sm"
+            >
+              {ingredient.name} · {ingredient.base_unit} · {ingredient.category.name}
+              <span :if={ingredient.archived_at}>Archivovaná surovina</span>
+              <button
+                :if={!ingredient.archived_at}
+                type="button"
+                phx-click="select_ingredient"
+                phx-value-id={ingredient.id}
+                class="btn btn-sm"
+              >Použít existující</button>
+            </div>
+            <.input
+              field={@form[:base_unit]}
+              label="Základní jednotka"
+              type="select"
+              options={~w(kg l ks)}
+            />
+            <.live_component
+              module={CozyCheckoutWeb.RecipeLive.CategoryPicker}
+              id="shopping-category"
+              field={@form[:category_id]}
+            />
+          </div>
+          <div :if={@duplicate} class="rounded-lg bg-amber-50 p-3">
+            <p>
+              {@duplicate.name} už v seznamu je: {amount(
+                @duplicate.quantity,
+                @duplicate.base_unit
+              )} · {@duplicate.notes}
+            </p>
+            <button
+              :if={!@duplicate.deleted_at}
+              type="button"
+              phx-click="edit"
+              phx-value-id={@duplicate.id}
+              class="btn btn-sm"
+            >Upravit existující</button>
+            <button
+              :if={@duplicate.deleted_at}
+              type="button"
+              phx-click="restore"
+              phx-value-id={@duplicate.id}
+              class="btn btn-sm"
+            >Vrátit odebranou</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <.input field={@form[:quantity]} label="Množství" inputmode="decimal" required />
+            <.input
+              field={@form[:unit]}
+              label="Jednotka"
+              type="select"
+              options={~w(kg g l ml ks)}
+            />
+          </div>
+          <.input
+            field={@form[:notes]}
+            type="textarea"
+            label="Poznámka"
+            maxlength="1000"
+            placeholder="Obchod, akční cena…"
+          />
+          <p class="hidden text-sm text-amber-700 [.phx-disconnected_&]:block">
+            Spojení přerušeno. Změny nejsou uložené.
+          </p>
+          <div class="flex justify-end gap-2">
+            <button type="button" phx-click="cancel" class="btn btn-ghost">Zrušit</button>
+            <button type="submit" phx-disable-with="Ukládám…" class="btn btn-primary">{if @creating,
+              do: "Vytvořit a přidat",
+              else: "Uložit"}</button>
+          </div>
+        </.form>
+      </div>
+    </.modal>
+  </div>
+</Layouts.app>

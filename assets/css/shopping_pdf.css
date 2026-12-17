@@ -21,3 +21,5 @@ td { vertical-align: top; padding: 0; }
 .warnings h2 { margin: 0; font-size: 10pt; }
 .warnings ul { padding-left: 5mm; margin: 1mm 0; }
 .note, footer { margin: 3mm 0; font-size: 8pt; }
+
+.item-notes { white-space: normal; overflow-wrap: anywhere; font-size: 8pt; }

@@ -12,6 +12,10 @@ export const ShoppingChecklist = {
       this.writeChecks(checks)
       this.reconcile()
     }
+    this.creationToken = this.el.dataset.creationToken
+    this.onSave = () => this.pushEvent('save_list', {checks: this.readChecks(), creation_token: this.creationToken})
+    this.saveHost = this.el.closest('#kitchen-shopping-page')
+    this.saveHost?.addEventListener('shopping-save', this.onSave)
     this.onClick = event => {
       if (!event.target.closest('[data-hide-checked]')) return
       this.hideChecked = !this.hideChecked
@@ -25,6 +29,7 @@ export const ShoppingChecklist = {
   destroyed() {
     this.el.removeEventListener('change', this.onChange)
     this.el.removeEventListener('click', this.onClick)
+    this.saveHost?.removeEventListener('shopping-save', this.onSave)
   },
   key() { return `cozy:kitchen-shopping:v1:${this.el.dataset.scope}` },
   readChecks() {
@@ -66,6 +71,10 @@ export const ShoppingChecklist = {
 // Recipe exclusions apply to every range, including the dedicated print view.
 export const ShoppingExclusions = {
   mounted() {
+    this.onSaveClick = event => {
+      if (event.target.closest('[data-save-shopping-list]')) this.el.dispatchEvent(new CustomEvent('shopping-save'))
+    }
+    this.el.addEventListener('click', this.onSaveClick)
     this.storageKey = 'cozy:kitchen-shopping:excluded-recipes:v1'
     this.restoreExclusions()
     this.handleEvent('shopping-exclusions-saved', ({ids}) => {
@@ -101,5 +110,8 @@ export const ShoppingExclusions = {
       option.style.display = option.dataset.recipeOption.includes(query) ? '' : 'none'
     })
   },
-  destroyed() { this.el.removeEventListener('input', this.onRecipeSearch) }
+  destroyed() {
+    this.el.removeEventListener('input', this.onRecipeSearch)
+    this.el.removeEventListener('click', this.onSaveClick)
+  }
 }

@@ -2,8 +2,27 @@ defmodule CozyCheckoutWeb.ShoppingPrintController do
   use CozyCheckoutWeb, :controller
   alias CozyCheckout.Kitchen.ShoppingPrint
 
-  def show(conn, params) do
-    with {:ok, selection} <- ShoppingPrint.selection(params),
+  def saved(conn, %{"id" => id} = params) do
+    case CozyCheckout.Kitchen.ShoppingLists.get(id) do
+      {:ok, list} ->
+        selection =
+          CozyCheckout.Kitchen.ShoppingLists.print_selection(list, params["all"] == "true")
+
+        respond(conn, {:ok, selection})
+
+      _ ->
+        conn
+        |> put_resp_header("cache-control", "private, no-store")
+        |> send_resp(404, "Seznam není dostupný.")
+    end
+  end
+
+  def show(conn, params), do: respond(conn, ShoppingPrint.selection(params))
+
+  defp respond(conn, selection) do
+    conn = put_resp_header(conn, "cache-control", "private, no-store")
+
+    with {:ok, selection} <- selection,
          {:ok, bytes} <- ShoppingPrint.pdf(selection) do
       conn
       |> put_resp_content_type("application/pdf")
