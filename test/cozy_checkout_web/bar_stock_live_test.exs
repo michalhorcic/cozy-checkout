@@ -40,7 +40,7 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     assert has_element?(view, "#bar-mode-restock[aria-pressed=true]")
     assert has_element?(view, "#bar-mode-count[aria-pressed=false]")
     refute has_element?(view, "#bar-add-product[open]")
-    assert has_element?(view, "#bar-options-#{product.id}:not([open])")
+    assert has_element?(view, "#bar-options-#{product.id}[hidden]")
     assert has_element?(view, "#bar-stock-item-#{product.id}", "ks")
 
     view |> form("#bar-entry-#{product.id}-restock-0", %{quantity: "3"}) |> render_submit()
@@ -105,6 +105,34 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     view |> form("#bar-entry-#{product.id}-count-1", %{quantity: "2.25"}) |> render_submit()
     assert Decimal.equal?(Inventory.get_bar_stock_level(product.id), 2250)
     assert render(view) =~ "Inventura uložena: chybí 0,50 L"
+  end
+
+  test "reports have separate panels, preserve filters and leave product setup last", %{
+    conn: conn
+  } do
+    {:ok, view, _} = live(conn, "/admin/bar-stock")
+    assert has_element?(view, "#bar-stock-items")
+    refute has_element?(view, "#bar-loss-summary")
+    refute has_element?(view, "#bar-movements")
+    assert has_element?(view, "#bar-stock-items + #bar-add-product")
+
+    view |> element("#bar-mode-loss_summary") |> render_click()
+    assert has_element?(view, "#bar-loss-summary")
+    refute has_element?(view, "#bar-stock-items")
+    assert has_element?(view, "#bar-loss-summary + #bar-add-product")
+
+    view |> element("#bar-mode-movements") |> render_click()
+    assert has_element?(view, "#bar-movements")
+    refute has_element?(view, "#bar-loss-summary")
+    assert has_element?(view, "#bar-movements + #bar-add-product")
+    view |> form("#bar-movement-filter", %{search: "Limonáda"}) |> render_submit()
+    assert has_element?(view, "#bar-movements", "Limonáda")
+
+    view |> element("#bar-mode-count") |> render_click()
+    assert has_element?(view, "#bar-stock-items")
+    refute has_element?(view, "#bar-movements")
+    view |> element("#bar-mode-movements") |> render_click()
+    assert has_element?(view, "#movement-search[value='Limonáda']")
   end
 
   test "invalid receipt keeps entry and stock; losses show Czech reasons", %{
