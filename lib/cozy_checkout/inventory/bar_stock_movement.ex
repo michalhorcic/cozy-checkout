@@ -13,6 +13,7 @@ defmodule CozyCheckout.Inventory.BarStockMovement do
     field :movement_type, :string
     field :notes, :string
     field :reason, :string
+    field :local_time, :naive_datetime, virtual: true
 
     belongs_to :product, CozyCheckout.Catalog.Product
     belongs_to :order_item, CozyCheckout.Sales.OrderItem
