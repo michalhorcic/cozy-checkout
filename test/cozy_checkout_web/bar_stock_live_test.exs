@@ -66,7 +66,7 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
 
     # LiveViewTest does not apply browser patches, so also guard the client command
     # that preserves the user's open/closed choice without ignoring form updates.
-    [disclosure] = html |> LazyHTML.from_fragment() |> LazyHTML.query("#bar-add-product")
+    disclosure = html |> LazyHTML.from_fragment() |> LazyHTML.query("#bar-add-product")
     [mounted] = LazyHTML.attribute(disclosure, "phx-mounted")
     assert Jason.decode!(mounted) == [["ignore_attrs", %{"attrs" => ["open"]}]]
     assert LazyHTML.attribute(disclosure, "phx-update") == []

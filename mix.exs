@@ -60,7 +60,7 @@ defmodule CozyCheckout.MixProject do
        compile: false,
        depth: 1},
       {:swoosh, "~> 1.29"},
-      {:mail, "~> 0.5.2"},
+      {:mail, "~> 0.5.3"},
       {:gen_smtp, "~> 1.3.0"},
       {:codepagex, "~> 0.3.0"},
       {:html_entities, "~> 0.5"},
