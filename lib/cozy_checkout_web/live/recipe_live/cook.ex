@@ -993,7 +993,9 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                 phx-click="inspect"
                 phx-value-id={step["id"]}
               >Otevřít krok</button>
-              <p class="cooking-instruction">{step["instruction"]}</p>
+              <p class="cooking-instruction">
+                {CozyCheckout.Cooking.StepText.scale(step["instruction"], @session.snapshot, step)}
+              </p>
               <p
                 :for={
                   {key, label} <- [
@@ -1008,13 +1010,19 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                 {label}: {step["parameters"][key]}
               </p>
               <p :if={get_in(step, ["parameters", "tip"])} class="rounded bg-sky-50 p-3">
-                {step["parameters"]["tip"]}
+                {CozyCheckout.Cooking.StepText.scale(
+                  step["parameters"]["tip"],
+                  @session.snapshot,
+                  step
+                )}
               </p>
               <div :for={row <- step["ingredients"]} class="font-medium">
                 <p>
-                  {row["name"]} · {amount_label(row)}<span :if={row["preparation"] != ""}> · {row[
-                    "preparation"
-                  ]}</span>
+                  {row["name"]} · {amount_label(row)}<span :if={row["preparation"] != ""}> · {CozyCheckout.Cooking.StepText.scale(
+                    row["preparation"],
+                    @session.snapshot,
+                    step
+                  )}</span>
                 </p>
                 <span
                   :if={
@@ -1024,7 +1032,9 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
                   class="text-sm font-normal"
                 >{row["notes"]}</span>
               </div>
-              <p :if={step["result"] != ""}>Cíl: {step["result"]}</p>
+              <p :if={step["result"] != ""}>
+                Cíl: {CozyCheckout.Cooking.StepText.scale(step["result"], @session.snapshot, step)}
+              </p>
               <p :if={step["equipment"] != []}>{Enum.join(step["equipment"], ", ")}</p>
 
               <.modal id={step_dialog_id(step)}>
@@ -1201,13 +1211,15 @@ defmodule CozyCheckoutWeb.RecipeLive.Cook do
               <h2 class="font-bold">
                 {step["recipe"]} · {phase_label(step["phase"])} · {step["title"]}
               </h2>
-              <p>{step["instruction"]}</p>
+              <p>
+                {CozyCheckout.Cooking.StepText.scale(step["instruction"], @session.snapshot, step)}
+              </p>
               <p :for={row <- step["ingredients"]}>
                 {row["name"]} · {amount_label(row)} · {row[
                   "preparation"
                 ]}
               </p>
-              <p>{step["result"]}</p>
+              <p>{CozyCheckout.Cooking.StepText.scale(step["result"], @session.snapshot, step)}</p>
             </article>
           </section>
 
