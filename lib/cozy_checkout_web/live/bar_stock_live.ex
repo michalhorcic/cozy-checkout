@@ -896,7 +896,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
         <details
           id="bar-add-product"
           class="mb-4 rounded-xl border border-gray-200 bg-white p-3"
-          open={@selected_product != nil}
+          phx-mounted={JS.ignore_attributes("open")}
         >
           <summary class="min-h-11 cursor-pointer content-center text-sm font-semibold">
             Přidat nový produkt do evidence

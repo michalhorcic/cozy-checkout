@@ -58,6 +58,51 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     assert Decimal.equal?(Inventory.get_bar_stock_level(other.id), 5)
   end
 
+  test "product setup preserves native disclosure state while searching and adding a product", %{
+    conn: conn
+  } do
+    product = Repo.insert!(Product.changeset(%Product{}, %{name: "Tonic", unit: "pcs"}))
+    {:ok, view, html} = live(conn, "/admin/bar-stock")
+
+    # LiveViewTest does not apply browser patches, so also guard the client command
+    # that preserves the user's open/closed choice without ignoring form updates.
+    disclosure = html |> LazyHTML.from_fragment() |> LazyHTML.query("#bar-add-product")
+    [mounted] = LazyHTML.attribute(disclosure, "phx-mounted")
+    assert Jason.decode!(mounted) == [["ignore_attrs", %{"attrs" => ["open"]}]]
+    assert LazyHTML.attribute(disclosure, "phx-update") == []
+    refute has_element?(view, "#bar-add-product[open]")
+
+    view |> form("#bar-stock-search-form", %{search: "Ton"}) |> render_change()
+    assert has_element?(view, "#bar-add-product button[phx-value-id='#{product.id}']")
+
+    view |> form("#bar-stock-search-form", %{search: "missing product"}) |> render_change()
+    assert has_element?(view, "#bar-add-product", "Žádné produkty")
+
+    view |> element("#bar-add-product button[phx-click=clear_product_search]") |> render_click()
+    assert has_element?(view, "#bar-stock-product-search[value='']")
+
+    view |> form("#bar-stock-search-form", %{search: "Tonic"}) |> render_change()
+    view |> element("#bar-add-product button[phx-value-id='#{product.id}']") |> render_click()
+    assert has_element?(view, "#bar-stock-add-form")
+
+    view |> element("#bar-add-product button[phx-click=clear_product]") |> render_click()
+    refute has_element?(view, "#bar-stock-add-form")
+
+    view |> form("#bar-stock-search-form", %{search: "Tonic"}) |> render_change()
+    view |> element("#bar-add-product button[phx-value-id='#{product.id}']") |> render_click()
+
+    view
+    |> form("#bar-stock-add-form", %{
+      bar_stock: %{initial_quantity: "6", threshold: "2"}
+    })
+    |> render_submit()
+
+    assert has_element?(view, "#bar-stock-item-#{product.id}", "Tonic")
+    refute has_element?(view, "#bar-stock-add-form")
+    assert Decimal.equal?(Inventory.get_bar_stock_level(product.id), 6)
+    assert Decimal.equal?(Repo.get!(Product, product.id).bar_stock_threshold, 2)
+  end
+
   test "inventory sets the actual amount including zero and reports differences in Czech", %{
     conn: conn,
     product: product
