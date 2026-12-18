@@ -8,6 +8,7 @@
 @import "./adventure/game-interface.css";
 @import "./noir.css";
 @import "./noir-workspaces.css";
+@import "./pos-workspace.css";
 @import "./mail-workspace.css";
 @import "./mail-rich-text.css";
 @source "../css";

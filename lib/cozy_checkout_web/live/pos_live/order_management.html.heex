@@ -4,84 +4,56 @@
     id="pos-keep-alive"
     class="pos-workspace pos-order-workspace h-screen flex flex-col bg-slate-50"
   >
-    <!-- Fixed Header -->
-    <div class="pos-order-header bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between shadow-sm">
-      <div class="pos-order-identity flex items-center gap-4">
-        <button
-          phx-click="back_to_guests"
-          aria-label="Zpět na účty"
-          class="p-3 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all"
+    <!-- Compact account identity; amounts and maintenance stay with the cart. -->
+    <div class="pos-order-header bg-white border-b border-slate-200 px-4 py-2 flex items-center gap-3">
+      <button
+        phx-click="back_to_guests"
+        aria-label="Zpět na účty"
+        class="shrink-0 min-h-11 min-w-11 flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 transition-all"
+      >
+        <.icon name="hero-arrow-left" class="w-5 h-5 text-slate-700" />
+      </button>
+      <.account_stamp stamp={CozyCheckout.Sales.AccountStamps.key(@order)} class="h-11 w-11" />
+      <div class="pos-order-name flex-1 min-w-0 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="text-xl font-bold text-slate-900 break-words">
+          {Sales.get_order_display_name(@order)}
+          <span :if={@order.booking && @order.booking.room_number} class="text-slate-500">
+            - Pokoj {@order.booking.room_number}
+          </span>
+        </h1>
+        <span class="text-xs text-slate-500">Účet #{@order.order_number}</span>
+        <span
+          :if={@order.is_service_order}
+          class="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-semibold rounded-full"
         >
-          <.icon name="hero-arrow-left" class="w-6 h-6 text-slate-700" />
-        </button>
-        <div class="pos-order-name">
-          <p class="mb-1 text-xs font-semibold text-primary-400">Jindřichův dům</p>
-          <div class="flex items-center gap-3">
-            <.account_stamp stamp={CozyCheckout.Sales.AccountStamps.key(@order)} />
-            <h1 class="text-2xl font-bold text-slate-900">
-              {Sales.get_order_display_name(@order)}
-              <span :if={@order.booking && @order.booking.room_number} class="text-slate-500">
-                - Pokoj {@order.booking.room_number}
-              </span>
-            </h1>
-          </div>
-          <div class="flex items-center gap-3">
-            <p class="text-sm text-slate-600">Účet #{@order.order_number}</p>
-            <%= if @order.is_service_order do %>
-              <span class="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-semibold rounded-full">
-                Účet obsluhy
-              </span>
-            <% end %>
-            <%= if @order.status != "paid" do %>
-              <button
-                phx-click="toggle_service_order"
-                class="text-xs text-purple-600 hover:text-purple-800 underline"
-              >
-                {if @order.is_service_order,
-                  do: "Přepnout na běžný účet",
-                  else: "Přepnout na účet obsluhy"}
-              </button>
-            <% end %>
-          </div>
-        </div>
+          Účet obsluhy
+        </span>
       </div>
-
-      <!-- Order Total -->
-      <div class="pos-order-total text-right">
-        <div class="flex items-center justify-end gap-2 mb-1">
-          <p class="text-sm text-slate-600">Celkem</p>
-          <%= if total_out_of_sync?(@order) do %>
-            <span class="px-2 py-1 bg-error-light text-red-700 text-xs font-semibold rounded-full">
-              Částky nesouhlasí
-            </span>
-          <% end %>
-        </div>
-        <p class="text-3xl font-bold text-success-dark">
-          {format_currency(@order.total_amount || Decimal.new("0"))}
-        </p>
-        <button
-          phx-click="open_recalculate_modal"
-          class="text-xs text-tertiary-600 hover:text-tertiary-800 underline mt-1"
-        >
-          Přepočítat částku
-        </button>
-        <a href="#pos-cart-summary" class="pos-cart-jump hidden">Zobrazit účet</a>
-      </div>
+      <button
+        :if={@order.status != "paid"}
+        phx-click="toggle_service_order"
+        class="pos-service-switch min-h-11 px-2 text-xs text-purple-600 hover:text-purple-800 underline"
+      >
+        {if @order.is_service_order,
+          do: "Přepnout na běžný účet",
+          else: "Přepnout na účet obsluhy"}
+      </button>
+      <a href="#pos-cart-summary" class="pos-cart-jump hidden">Zobrazit účet</a>
     </div>
 
     <!-- Main Content Area with Two Columns -->
-    <div class="pos-order-columns flex-1 flex overflow-hidden">
+    <div class="pos-order-columns flex-1 min-h-0 min-w-0 flex overflow-hidden">
       <!-- Left Column: Products -->
-      <div class="pos-catalog flex-1 flex flex-col overflow-hidden">
+      <div class="pos-catalog flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden">
         <!-- Category Filter Tabs -->
-        <div class="pos-categories bg-white border-b border-slate-200 px-6 py-4 overflow-x-auto">
-          <div class="flex gap-3 min-w-max">
+        <div class="pos-categories shrink-0 bg-white border-b border-slate-200 px-4 py-2 overflow-y-auto">
+          <div class="flex flex-wrap gap-2">
             <button
               phx-click="select_category"
               phx-value-category-id="all"
               aria-pressed={to_string(is_nil(@selected_category_id))}
               class={[
-                "pos-category px-6 py-3 rounded-xl font-semibold text-base transition-all active:scale-95",
+                "pos-category min-h-11 px-3 py-2 rounded-lg font-semibold text-sm transition-all active:scale-95",
                 if(is_nil(@selected_category_id),
                   do: "bg-tertiary-600 text-white shadow-lg",
                   else: "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -96,7 +68,7 @@
               phx-value-category-id={category.id}
               aria-pressed={to_string(@selected_category_id == category.id)}
               class={[
-                "pos-category px-6 py-3 rounded-xl font-semibold text-base transition-all active:scale-95",
+                "pos-category min-h-11 px-3 py-2 rounded-lg font-semibold text-sm transition-all active:scale-95",
                 if(@selected_category_id == category.id,
                   do: "bg-tertiary-600 text-white shadow-lg",
                   else: "bg-slate-100 text-slate-700 hover:bg-slate-200"
@@ -109,7 +81,7 @@
         </div>
 
         <!-- Product Grid -->
-        <div class="pos-products-scroll flex-1 overflow-y-auto p-6">
+        <div class="pos-products-scroll flex-1 min-h-0 overflow-y-auto p-4">
           <div class="pos-product-grid grid grid-cols-2 lg:grid-cols-3 gap-4">
             <%= if is_nil(@selected_category_id) do %>
               <!-- Show Popular Products -->
@@ -265,11 +237,14 @@
       </div>
 
       <!-- Right Column: Order Cart -->
-      <div class="pos-cart w-[450px] bg-white border-l border-slate-200 flex flex-col">
-        <div class={["px-6 py-4 border-b border-slate-200", @split_mode && "bg-amber-50"]}>
+      <div class="pos-cart w-[400px] min-h-0 shrink-0 bg-white border-l border-slate-200 flex flex-col">
+        <div class={[
+          "pos-cart-heading shrink-0 px-4 py-2 border-b border-slate-200",
+          @split_mode && "bg-amber-50"
+        ]}>
           <div class="flex items-center justify-between">
-            <div>
-              <h2 class="text-xl font-bold text-slate-900">
+            <div class="flex flex-wrap items-baseline gap-x-2">
+              <h2 class="text-base font-bold text-slate-900">
                 <%= if @split_mode do %>
                   Rozdělit účet
                 <% else %>
@@ -295,14 +270,14 @@
 
         <!-- Cart Items / Split Mode -->
         <%= if @split_mode do %>
-          <div class="flex-1 overflow-y-auto p-4">
+          <div class="pos-cart-items flex-1 min-h-0 overflow-y-auto p-3">
             <p class="text-xs font-semibold text-amber-700 uppercase tracking-wide px-1 mb-3">
               Vyberte položky pro tuto osobu
             </p>
-            <div class="space-y-3">
+            <div class="space-y-2">
               <div
                 :for={group <- @grouped_items}
-                class="bg-slate-50 rounded-xl p-4 border border-slate-200"
+                class="bg-slate-50 rounded-xl p-3 border border-slate-200"
               >
                 <% group_key = {group.product.id, group.unit_amount}
                 allocated_qty = Map.get(@split_allocated, group_key, 0)
@@ -312,7 +287,7 @@
                 item_total = Decimal.mult(group.price_per_unit, Decimal.new(selected_qty)) %>
                 <div class="flex justify-between items-start mb-3">
                   <div class="flex-1 min-w-0 pr-2">
-                    <h3 class="font-semibold text-slate-900 truncate">{group.product.name}</h3>
+                    <h3 class="font-semibold text-slate-900 break-words">{group.product.name}</h3>
                     <p class="text-sm text-slate-500">
                       <%= if group.unit_amount do %>
                         {Decimal.round(group.unit_amount, 0)}{group.unit} ·
@@ -333,7 +308,7 @@
                     {format_currency(item_total)}
                   </p>
                 </div>
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-2 shrink-0">
                   <button
                     phx-click="split_adjust"
                     aria-label={"Snížit množství: #{group.product.name}"}
@@ -341,7 +316,7 @@
                     phx-value-unit-amount={group.unit_amount || ""}
                     phx-value-delta="-1"
                     disabled={selected_qty == 0}
-                    class="w-10 h-10 rounded-full bg-slate-200 hover:bg-slate-300 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl text-slate-800 flex items-center justify-center active:scale-95 transition-all"
+                    class="w-11 h-11 rounded-full bg-slate-200 hover:bg-slate-300 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl text-slate-800 flex items-center justify-center active:scale-95 transition-all"
                   >
                     –
                   </button>
@@ -355,7 +330,7 @@
                     phx-value-unit-amount={group.unit_amount || ""}
                     phx-value-delta="1"
                     disabled={selected_qty >= available_qty}
-                    class="w-10 h-10 rounded-full bg-tertiary-600 hover:bg-tertiary-700 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl text-white flex items-center justify-center active:scale-95 transition-all"
+                    class="w-11 h-11 rounded-full bg-tertiary-600 hover:bg-tertiary-700 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-xl text-white flex items-center justify-center active:scale-95 transition-all"
                   >
                     +
                   </button>
@@ -366,7 +341,7 @@
           </div>
         <% else %>
           <!-- Cart Items -->
-          <div class="flex-1 overflow-y-auto p-6">
+          <div class="pos-cart-items flex-1 min-h-0 overflow-y-auto p-3">
             <%= if @grouped_items == [] do %>
               <div class="text-center py-12">
                 <.icon name="hero-shopping-cart" class="w-16 h-16 text-slate-300 mx-auto mb-4" />
@@ -374,60 +349,66 @@
                 <p class="text-sm text-slate-400">Tap products to add</p>
               </div>
             <% else %>
-              <div class="space-y-3">
+              <div class="space-y-2">
                 <div :for={group <- @grouped_items} class="bg-slate-50 rounded-xl overflow-hidden">
                   <%= if group.grouped? do %>
                     <!-- Grouped Item Display -->
                     <div
                       id={"cart-group-#{Enum.join(group.item_ids, "-")}"}
-                      class="p-4"
+                      class="p-3"
                     >
                       <div class="flex justify-between items-start">
-                        <div class="flex-1">
-                          <h3 class="font-semibold text-slate-900 mb-1">
+                        <div class="flex-1 min-w-0 break-words">
+                          <h3 class="font-semibold text-slate-900">
                             {group.product.name}
                           </h3>
-                          <p class="text-sm text-slate-600">
+                          <p class="inline text-sm text-slate-600">
                             <%= if group.unit_amount do %>
                               {Decimal.round(group.unit_amount, 2)}{group.unit} × {Decimal.round(
                                 group.total_quantity,
                                 2
                               )}
                             <% else %>
-                              Počet: {Decimal.round(group.total_quantity, 2)}
+                              Počet: {format_number(
+                                Decimal.normalize(Decimal.round(group.total_quantity, 2))
+                              )}
                             <% end %>
-                            <span class="ml-2 text-xs bg-tertiary-100 text-tertiary-800 px-2 py-1 rounded-full">
-                              {length(group.items)} položek
-                            </span>
                           </p>
-                          <p class="text-xs text-slate-500 mt-1">
-                            Přidáno: {format_item_timestamp(
+                          <p
+                            class="inline ml-2 whitespace-nowrap text-xs text-slate-500"
+                            title="Čas přidání"
+                          >
+                            · {format_item_timestamp(
                               Enum.max_by(group.items, & &1.inserted_at).inserted_at
                             )}
                           </p>
                         </div>
-                        <div class="text-right">
+                        <div class="flex items-center gap-2 shrink-0 ml-2">
                           <p class="font-bold text-slate-900">
                             {format_currency(group.total_price)}
                           </p>
+                          <!-- Expand/Collapse Button for Grouped Items -->
+                          <button
+                            phx-click={
+                              if group.expanded?, do: "collapse_group", else: "expand_group"
+                            }
+                            phx-value-product-id={group.product.id}
+                            phx-value-unit-amount={group.unit_amount || ""}
+                            aria-expanded={to_string(group.expanded?)}
+                            class="min-h-11 min-w-11 text-tertiary-600 hover:text-tertiary-800 flex items-center justify-center"
+                          >
+                            <%= if group.expanded? do %>
+                              <.icon name="hero-chevron-up" class="w-4 h-4" />
+                              <span class="sr-only">Skrýt jednotlivé položky: {group.product.name}</span>
+                            <% else %>
+                              <.icon name="hero-chevron-down" class="w-4 h-4" />
+                              <span class="sr-only">Zobrazit jednotlivé položky ({length(
+                                group.items
+                              )}): {group.product.name}</span>
+                            <% end %>
+                          </button>
                         </div>
                       </div>
-
-                      <!-- Expand/Collapse Button for Grouped Items -->
-                      <button
-                        phx-click={if group.expanded?, do: "collapse_group", else: "expand_group"}
-                        phx-value-product-id={group.product.id}
-                        phx-value-unit-amount={group.unit_amount || ""}
-                        class="mt-3 w-full text-sm text-tertiary-600 hover:text-tertiary-800 font-medium flex items-center justify-center gap-1"
-                      >
-                        <%= if group.expanded? do %>
-                          <.icon name="hero-chevron-up" class="w-4 h-4" />
-                          Skrýt jednotlivé položky
-                        <% else %>
-                          <.icon name="hero-chevron-down" class="w-4 h-4" />
-                          Zobrazit jednotlivé položky ({length(group.items)})
-                        <% end %>
-                      </button>
                     </div>
                   <% else %>
                     <!-- Single Item Display (not grouped) with delete functionality -->
@@ -443,27 +424,32 @@
                       </div>
 
                       <!-- Item Content -->
-                      <div class="swipe-content relative bg-slate-50 p-4">
+                      <div class="swipe-content relative bg-slate-50 p-3">
                         <div class="flex justify-between items-start">
-                          <div class="flex-1">
-                            <h3 class="font-semibold text-slate-900 mb-1">
+                          <div class="flex-1 min-w-0 break-words">
+                            <h3 class="font-semibold text-slate-900">
                               {group.product.name}
                             </h3>
-                            <p class="text-sm text-slate-600">
+                            <p class="inline text-sm text-slate-600">
                               <%= if group.unit_amount do %>
                                 {Decimal.round(group.unit_amount, 2)}{group.unit} × {Decimal.round(
                                   group.total_quantity,
                                   2
                                 )}
                               <% else %>
-                                Počet: {Decimal.round(group.total_quantity, 2)}
+                                Počet: {format_number(
+                                  Decimal.normalize(Decimal.round(group.total_quantity, 2))
+                                )}
                               <% end %>
                             </p>
-                            <p class="text-xs text-slate-500 mt-1">
-                              Přidáno: {format_item_timestamp(hd(group.items).inserted_at)}
+                            <p
+                              class="inline ml-2 whitespace-nowrap text-xs text-slate-500"
+                              title="Čas přidání"
+                            >
+                              · {format_item_timestamp(hd(group.items).inserted_at)}
                             </p>
                           </div>
-                          <div class="flex items-center gap-3">
+                          <div class="flex items-center gap-2 shrink-0">
                             <p class="font-bold text-slate-900">
                               {format_currency(group.total_price)}
                             </p>
@@ -471,7 +457,7 @@
                               phx-click="delete_item"
                               aria-label={"Odebrat položku: #{group.product.name}"}
                               phx-value-item-id={hd(group.items).id}
-                              class="text-error hover:text-error-dark active:scale-95"
+                              class="min-h-11 min-w-11 flex items-center justify-center text-error hover:text-error-dark active:scale-95"
                             >
                               <.icon name="hero-x-mark" class="w-5 h-5" />
                             </button>
@@ -499,7 +485,7 @@
                         <!-- Item Content -->
                         <div class="swipe-content relative bg-white p-3 border-b border-slate-100 last:border-b-0">
                           <div class="flex justify-between items-start text-sm">
-                            <div class="flex-1">
+                            <div class="flex-1 min-w-0 break-words">
                               <p class="text-slate-600">
                                 <%= if item.unit_amount do %>
                                   {Decimal.round(item.unit_amount, 2)}{item.product.unit} × {item.quantity}
@@ -511,7 +497,7 @@
                                 {format_item_timestamp(item.inserted_at)}
                               </p>
                             </div>
-                            <div class="flex items-center gap-3">
+                            <div class="flex items-center gap-2 shrink-0">
                               <p class="text-slate-700 font-medium">
                                 {format_currency(item.subtotal)}
                               </p>
@@ -519,7 +505,7 @@
                                 phx-click="delete_item"
                                 aria-label={"Odebrat položku: #{group.product.name}"}
                                 phx-value-item-id={item.id}
-                                class="text-error hover:text-error-dark active:scale-95"
+                                class="min-h-11 min-w-11 flex items-center justify-center text-error hover:text-error-dark active:scale-95"
                               >
                                 <.icon name="hero-x-mark" class="w-5 h-5" />
                               </button>
@@ -539,7 +525,7 @@
         <!-- Cart Summary -->
         <div
           id="pos-cart-summary"
-          class="pos-cart-summary border-t border-slate-200 p-6 bg-slate-50"
+          class="pos-cart-summary shrink-0 border-t border-slate-200 p-4 bg-slate-50"
         >
           <% order_total = @order.total_amount || Decimal.new("0")
 
@@ -549,8 +535,8 @@
             end)
 
           remaining = Decimal.sub(order_total, total_paid) %>
-          <div class="space-y-2 mb-4">
-            <div class="flex justify-between text-slate-700">
+          <div class="space-y-1 text-sm">
+            <div :if={Decimal.gt?(total_paid, 0)} class="flex justify-between text-slate-700">
               <span>Celková částka</span>
               <span class="font-semibold">{format_currency(order_total)}</span>
             </div>
@@ -568,17 +554,31 @@
               </div>
             <% end %>
           </div>
-          <div class={[
-            "flex justify-between items-center text-xl font-bold text-slate-900 pt-4 border-t border-slate-300 mb-4"
-          ]}>
-            <span>{if Decimal.gt?(total_paid, 0), do: "Zbývá uhradit", else: "Celkem"}</span>
+          <div class="flex justify-between items-center gap-2 text-lg font-bold text-slate-900 mb-2">
+            <div class="flex items-center gap-1">
+              <span>{if Decimal.gt?(total_paid, 0), do: "Zbývá uhradit", else: "Celkem"}</span>
+              <button
+                phx-click="open_recalculate_modal"
+                title="Přepočítat částku"
+                aria-label="Přepočítat částku"
+                class="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-tertiary-600 hover:bg-slate-200 hover:text-tertiary-800"
+              >
+                <.icon name="hero-arrow-path" class="w-4 h-4" />
+              </button>
+            </div>
             <span class={[
-              "text-2xl",
+              "text-2xl whitespace-nowrap",
               if(Decimal.gt?(total_paid, 0), do: "text-amber-600", else: "text-success-dark")
             ]}>
               {format_currency(if Decimal.gt?(total_paid, 0), do: remaining, else: order_total)}
             </span>
           </div>
+          <p
+            :if={total_out_of_sync?(@order)}
+            class="mb-2 px-2 py-1 bg-error-light text-red-700 text-xs font-semibold rounded-lg"
+          >
+            Částky nesouhlasí
+          </p>
 
           <!-- Payment Button -->
           <%= cond do %>
@@ -588,7 +588,7 @@
               <button
                 phx-click="open_split_payment_modal"
                 disabled={!has_selection}
-                class="w-full bg-success hover:bg-success-dark text-white font-bold py-5 px-6 rounded-2xl text-xl active:scale-95 transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed mb-2"
+                class="w-full bg-success hover:bg-success-dark text-white font-bold min-h-12 py-3 px-6 rounded-xl text-lg active:scale-95 transition-all shadow-lg disabled:opacity-40 disabled:cursor-not-allowed mb-2"
               >
                 <.icon name="hero-credit-card" class="w-6 h-6 inline-block mr-2" />
                 Zaplatit {format_currency(split_amount)}
@@ -597,20 +597,20 @@
               <div class="grid grid-cols-5 gap-2">
                 <button
                   phx-click="open_payment_modal"
-                  class="col-span-3 bg-success hover:bg-success-dark text-white font-bold py-5 px-4 rounded-2xl text-lg active:scale-95 transition-all shadow-lg"
+                  class="col-span-3 inline-flex items-center justify-center gap-1 bg-success hover:bg-success-dark text-white font-bold min-h-12 py-3 px-2 rounded-xl text-base active:scale-95 transition-all shadow-lg"
                 >
                   <.icon name="hero-credit-card" class="w-5 h-5 inline-block mr-1" />
                   Zaplatit účet
                 </button>
                 <button
                   phx-click="enter_split_mode"
-                  class="col-span-2 bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-900 font-bold py-5 px-4 rounded-2xl text-base active:scale-95 transition-all"
+                  class="col-span-2 inline-flex items-center justify-center gap-1 bg-amber-100 hover:bg-amber-200 border-2 border-amber-400 text-amber-900 font-bold min-h-12 py-3 px-2 rounded-xl text-sm active:scale-95 transition-all"
                 >
                   <.icon name="hero-users" class="w-5 h-5 inline-block" /> Rozdělit
                 </button>
               </div>
             <% @order.status == "paid" -> %>
-              <div class="bg-success-light border-2 border-green-600 text-success-dark font-bold py-4 px-6 rounded-2xl text-center">
+              <div class="bg-success-light border-2 border-green-600 text-success-dark font-bold py-4 px-6 rounded-xl text-center">
                 <.icon name="hero-check-circle" class="w-6 h-6 inline-block mr-2" /> Zaplaceno
               </div>
             <% true -> %>
@@ -619,7 +619,7 @@
             :if={deletable_empty_order?(@order)}
             id="delete-empty-order-button"
             phx-click="request_delete_empty_order"
-            class="mt-3 w-full rounded-2xl border-2 border-rose-300 bg-white px-5 py-4 text-lg font-bold text-rose-700 transition-colors hover:bg-rose-50 active:scale-95"
+            class="mt-3 w-full rounded-xl border-2 border-rose-300 bg-white px-5 py-4 text-lg font-bold text-rose-700 transition-colors hover:bg-rose-50 active:scale-95"
           >
             <.icon name="hero-trash" class="mr-2 inline-block h-5 w-5" /> Delete empty account
           </button>

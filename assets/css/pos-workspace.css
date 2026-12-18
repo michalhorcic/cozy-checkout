@@ -1,0 +1,128 @@
+/* Shared POS geometry for both light designs. */
+@media screen {
+  .pos-order-header {
+    flex-shrink: 0;
+  }
+
+  .pos-order-name h1 {
+    overflow-wrap: anywhere;
+  }
+
+  .pos-categories {
+    /* Three touch-sized rows; long catalogs scroll without consuming the grid. */
+    max-height: 10.5rem;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .pos-category {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .pos-product-tile {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .pos-product-actions {
+    margin-top: auto;
+  }
+
+  .pos-product-actions button {
+    min-height: 2.75rem;
+    padding-block: 0.5rem;
+  }
+
+  .pos-product-tile > div:first-child {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .pos-product-tile > div:first-child > .flex-1 {
+    flex-basis: 8rem;
+  }
+
+  .pos-product-tile [phx-hook="ProductIllustration"] {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  @media (min-width: 1024px) {
+    .pos-product-grid {
+      grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    }
+  }
+
+  .pos-cart-items {
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .pos-cart-summary {
+    font-variant-numeric: tabular-nums;
+    scroll-margin-top: 6rem;
+  }
+
+  .pos-order-workspace :is(button, a[href]):focus-visible {
+    outline: 2px solid var(--color-tertiary-600);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 1023px) {
+    .pos-order-workspace {
+      height: auto;
+      min-height: calc(100dvh - var(--pos-brand-height));
+    }
+
+    .pos-order-columns {
+      display: block;
+      overflow: visible;
+    }
+
+    .pos-catalog,
+    .pos-products-scroll {
+      overflow: visible;
+    }
+
+    .pos-order-header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      flex-wrap: wrap;
+    }
+
+    .pos-order-name {
+      flex-basis: calc(100% - 8rem);
+    }
+
+    .pos-cart,
+    [data-theme="noir"] .pos-cart {
+      width: 100%;
+      border-left: 0;
+      border-top: 1px solid var(--color-secondary-200);
+    }
+
+    .pos-cart-jump {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.75rem;
+      padding: 0.5rem 0.75rem;
+      border: 1px solid var(--color-secondary-300);
+      border-radius: 0.5rem;
+      font-size: 0.875rem;
+      font-weight: 600;
+    }
+
+    .pos-cart-summary {
+      scroll-margin-top: 12rem;
+    }
+
+    .pos-service-switch {
+      margin-right: auto;
+    }
+  }
+}
