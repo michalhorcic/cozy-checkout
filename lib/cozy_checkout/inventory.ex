@@ -456,6 +456,9 @@ defmodule CozyCheckout.Inventory do
     |> order_by([m], desc: m.inserted_at)
     |> limit(^page_size)
     |> offset(^movement_offset)
+    |> select_merge([m], %{
+      local_time: fragment("timezone('Europe/Prague', ? AT TIME ZONE 'UTC')", m.inserted_at)
+    })
     |> preload([:product, order_item: :order])
     |> Repo.all()
   end

@@ -25,6 +25,44 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     {:ok, conn: conn, product: product}
   end
 
+  test "movement history displays Prague time across summer time transitions", %{
+    conn: conn,
+    product: product
+  } do
+    examples = [
+      {~U[2026-01-15 23:30:00.000000Z], "16.01. 2026 00:30"},
+      {~U[2026-07-15 23:30:00.000000Z], "16.07. 2026 01:30"},
+      {~U[2026-03-29 00:30:00.000000Z], "29.03. 2026 01:30"},
+      {~U[2026-03-29 01:30:00.000000Z], "29.03. 2026 03:30"},
+      {~U[2026-10-25 00:30:00.000000Z], "25.10. 2026 02:30"},
+      {~U[2026-10-25 01:30:00.000000Z], "25.10. 2026 02:30"}
+    ]
+
+    for {utc, _local} <- examples do
+      Repo.insert!(%Inventory.BarStockMovement{
+        product_id: product.id,
+        quantity: Decimal.new(1),
+        movement_type: "restock",
+        inserted_at: utc,
+        updated_at: utc
+      })
+    end
+
+    {:ok, view, _} = live(conn, "/admin/bar-stock")
+    view |> element("#bar-mode-movements") |> render_click()
+
+    view
+    |> form("#bar-movement-filter", %{start_date: "2026-01-01", end_date: "2026-12-31"})
+    |> render_submit()
+
+    for {utc, local} <- examples do
+      assert has_element?(view, "#bar-movements td[data-label=Kdy]", local)
+
+      assert Repo.get_by!(Inventory.BarStockMovement, product_id: product.id, inserted_at: utc).inserted_at ==
+               utc
+    end
+  end
+
   test "inline receipts add quantities and clear only the saved entry", %{
     conn: conn,
     product: product

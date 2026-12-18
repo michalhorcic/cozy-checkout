@@ -829,7 +829,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <%= for movement <- @recent_movements do %>
                   <tr>
                     <td data-label="Kdy" class="whitespace-nowrap px-4 py-3 text-gray-500">
-                      {Calendar.strftime(movement.inserted_at, "%d.%m. %Y %H:%M")}
+                      {Calendar.strftime(movement.local_time, "%d.%m. %Y %H:%M")}
                     </td>
                     <td
                       data-label="Produkt"
