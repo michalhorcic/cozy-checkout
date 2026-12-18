@@ -7,44 +7,6 @@
   .pos-order-workspace {
     height: calc(100dvh - var(--pos-brand-height));
   }
-  /* Share mobile geometry, not colors, so either design remains usable in POS. */
-  @media (max-width: 1023px) {
-    .pos-order-workspace {
-      height: auto;
-      min-height: calc(100dvh - var(--pos-brand-height));
-    }
-    .pos-order-columns {
-      display: block;
-      overflow: visible;
-    }
-    .pos-catalog,
-    .pos-products-scroll {
-      overflow: visible;
-    }
-    .pos-cart {
-      width: 100%;
-      border-left: 0;
-    }
-    .pos-order-header,
-    .pos-order-identity,
-    .pos-order-name {
-      flex-wrap: wrap;
-      min-width: 0;
-    }
-    .pos-order-identity,
-    .pos-order-name,
-    .pos-order-total {
-      width: 100%;
-    }
-    .pos-order-name h1 {
-      min-width: 0;
-      flex: 1;
-      overflow-wrap: anywhere;
-    }
-    .pos-order-total {
-      text-align: left;
-    }
-  }
   [data-theme="noir"] {
     color-scheme: light;
     --noir-charcoal: #171918;
