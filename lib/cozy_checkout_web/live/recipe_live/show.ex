@@ -37,7 +37,6 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
      |> assign(:page_title, recipe.name)
      |> assign(:recipe, recipe)
      |> assign(:timings, Map.new(recipe.methods, &{&1.id, Recipes.method_timing(&1)}))
-     |> assign_costs(recipe)
      |> assign(:error, nil)
      |> assign(
        :calculator,
@@ -47,18 +46,6 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
        )
      )
      |> assign(:result, Consumption.calculate([recipe], adults, children, factor))}
-  end
-
-  defp assign_costs(socket, recipe) do
-    settings = Recipes.settings()
-    today = Date.utc_today()
-
-    assign(socket, :portion_costs, [
-      {"Teplé jídlo",
-       CozyCheckout.KitchenCosts.recipe_cost(recipe, today, settings.hot_child_factor)},
-      {"Snídaně",
-       CozyCheckout.KitchenCosts.recipe_cost(recipe, today, settings.breakfast_child_factor)}
-    ])
   end
 
   @impl true

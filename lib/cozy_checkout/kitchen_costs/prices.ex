@@ -180,7 +180,7 @@ defmodule CozyCheckout.KitchenCosts.Prices do
       warnings: ["Chybí cena: #{i.name}"]
     }
 
-  defp manual(m, i),
+  defp manual(m, _i),
     do: %{
       unit_price: m.unit_price,
       unit: m.base_unit,
@@ -188,7 +188,7 @@ defmodule CozyCheckout.KitchenCosts.Prices do
       valid_from: m.valid_from,
       manual_price_id: m.id,
       lines: [],
-      warnings: ["Ruční odhad ceny: #{i.name}"]
+      warnings: []
     }
 
   defp purchase(sources, source, warnings) do

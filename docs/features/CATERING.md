@@ -456,11 +456,21 @@ Bez nákupu v tomto okně se použije poslední starší nákupní den s upozorn
 při více nákupech v tomto dni se ceny opět váží množstvím. Bez předchozího
 nákupu lze doplnit datovaný ruční odhad s poznámkou. Bez něj cena chybí.
 
-U receptu se zobrazují aktuální kalkulované náklady na jednu dospělou a dětskou
-porci pro koeficient teplého jídla i snídaně. Jde o současnou recepturu, ne
-průměr skutečně vydaných porcí. Nulové normy spotřeby nepotřebují smyšlenou
-nulovou cenu. Chybějící cena při kladné spotřebě znamená neúplnou kalkulaci;
-částka je pouze známý mezisoučet. Starší a odhadované ceny mají upozornění.
+Z detailu receptu otevře tlačítko **Nákladovost** samostatnou stránku
+`/admin/recipes/:id/costs`. Ukazuje aktuální náklady na jednu dospělou porci
+a dětské porce pro koeficient teplého jídla i snídaně. Rozpad surovin obsahuje
+množství na porci, jednotkovou cenu, zdroj, náklad a procentní podíl na součtu;
+řadí se od nejdražší suroviny a název vede do cenové historie.
+Jde o současnou recepturu, ne průměr skutečně vydaných porcí.
+
+Pod rozpadem jsou chybějící ceny s možností ihned zadat odhad včetně DPH
+za základní jednotku (kg, l nebo ks). Ukládá se s platností od dneška ke
+surovině pro všechny recepty, s automatickou poznámkou o zdrojovém receptu.
+Nákupní cena má vždy přednost. Po uložení se součty ihned přepočítají.
+Ruční odhad je označen jen jako zdroj ceny, bez upozornění. U staršího nákupu
+upozornění zůstává. Nulové normy spotřeby nepotřebují smyšlenou nulovou cenu.
+Chybějící cena při kladné spotřebě znamená neúplnou kalkulaci;
+částka je pouze známý mezisoučet a procentní podíly se vztahují k němu.
 
 ### Nákladové reporty
 

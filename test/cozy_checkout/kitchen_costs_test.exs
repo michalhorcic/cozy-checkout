@@ -318,7 +318,7 @@ defmodule CozyCheckout.KitchenCostsTest do
     price = KitchenCosts.price_for(ingredient.id, ~D[2026-10-27])
     assert price.source == "manual_estimate"
     assert price.manual_price_id == manual.id
-    assert price.warnings == ["Ruční odhad ceny: #{ingredient.name}"]
+    assert price.warnings == []
     assert Decimal.equal?(price.unit_price, "120.123456789")
     assert KitchenCosts.price_for(ingredient.id, ~D[2026-10-26]).unit_price == nil
 
@@ -361,7 +361,7 @@ defmodule CozyCheckout.KitchenCostsTest do
 
     estimated = KitchenCosts.cost_consumption(consumption, ~D[2026-10-27])
     assert estimated.complete?
-    assert estimated.issues != []
+    assert estimated.issues == []
     assert Decimal.equal?(estimated.known_total, "93.663")
   end
 
