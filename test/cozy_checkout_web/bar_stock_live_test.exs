@@ -25,6 +25,54 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     {:ok, conn: conn, product: product}
   end
 
+  test "one searchable category filter applies to every tab and can be cleared", %{
+    conn: conn,
+    product: product
+  } do
+    category =
+      Repo.insert!(
+        CozyCheckout.Catalog.Category.changeset(%CozyCheckout.Catalog.Category{}, %{
+          name: "Nápoje"
+        })
+      )
+
+    product |> Product.changeset(%{category_id: category.id}) |> Repo.update!()
+    other = Repo.insert!(Product.changeset(%Product{}, %{name: "Sušenky", unit: "pcs"}))
+
+    {:ok, _} =
+      Inventory.add_product_to_bar(other.id, %{"initial_quantity" => "5", "threshold" => "0"})
+
+    {:ok, view, _} = live(conn, "/admin/bar-stock")
+    assert has_element?(view, "#bar-stock-item-#{other.id}")
+
+    view
+    |> element("#bar_category_category_id-search")
+    |> render_change(%{"category_search" => %{"0" => "Nápo"}})
+
+    view |> element("#bar_category_category_id-option-#{category.id}") |> render_click()
+
+    for mode <- ["restock", "count", "loss_summary", "movements"] do
+      view |> element("#bar-mode-#{mode}") |> render_click()
+      assert has_element?(view, "#bar_category_category_id-search[value='Nápoje']")
+
+      panel =
+        if mode in ["restock", "count"],
+          do: "#bar-stock-items",
+          else: if(mode == "loss_summary", do: "#bar-loss-summary", else: "#bar-movements")
+
+      assert has_element?(view, panel, "Limonáda")
+      refute has_element?(view, panel, "Sušenky")
+    end
+
+    view |> element("button[phx-click=clear_movement_filter]") |> render_click()
+    refute has_element?(view, "#bar-movements", "Sušenky")
+    view |> element("#bar_category_category_id-search") |> render_focus()
+    view |> element("#bar_category_category_id-option-") |> render_click()
+    assert has_element?(view, "#bar-movements", "Sušenky")
+    view |> element("#bar-mode-restock") |> render_click()
+    assert has_element?(view, "#bar-stock-item-#{other.id}")
+  end
+
   test "movement history displays Prague time across summer time transitions", %{
     conn: conn,
     product: product

@@ -1,7 +1,9 @@
 defmodule CozyCheckoutWeb.BarStockLive do
   use CozyCheckoutWeb, :live_view
 
-  alias CozyCheckout.Inventory
+  import CozyCheckoutWeb.KitchenComponents, only: [searchable_picker: 1]
+
+  alias CozyCheckout.{Catalog, Inventory}
   alias CozyCheckoutWeb.CurrencyHelper
 
   @impl true
@@ -12,6 +14,13 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
     {:ok,
      socket
+     |> assign(:category_id, "")
+     |> assign(:category_query, nil)
+     |> assign(:category_open, false)
+     |> assign(:category_options, [
+       %{id: "", name: "Všechny kategorie", hint: ""}
+       | Enum.map(Catalog.list_categories(), &%{id: &1.id, name: &1.name, hint: ""})
+     ])
      |> assign(:stock_mode, "restock")
      |> assign(:entry_versions, %{})
      |> assign(:product_search, "")
@@ -37,6 +46,32 @@ defmodule CozyCheckoutWeb.BarStockLive do
   def handle_event("stock_mode", %{"mode" => mode}, socket)
       when mode in ["restock", "count", "loss_summary", "movements"] do
     {:noreply, assign(socket, :stock_mode, mode)}
+  end
+
+  def handle_event("open_category", _params, socket),
+    do: {:noreply, assign(socket, :category_open, true)}
+
+  def handle_event("close_category", _params, socket),
+    do: {:noreply, assign(socket, category_open: false, category_query: nil)}
+
+  def handle_event("search_category", %{"category_search" => %{"0" => query}}, socket),
+    do: {:noreply, assign(socket, category_query: query, category_open: true)}
+
+  def handle_event("filter_category", %{"id" => id}, socket) do
+    if Enum.any?(socket.assigns.category_options, &(&1.id == id)) do
+      {:noreply,
+       socket
+       |> assign(category_id: id, category_query: nil, category_open: false, movement_page: 1)
+       |> assign(
+         product_search: "",
+         product_search_results: [],
+         selected_product: nil,
+         show_product_results: false
+       )
+       |> load_stock()}
+    else
+      {:noreply, socket}
+    end
   end
 
   def handle_event("add_product", %{"bar_stock" => params}, socket) do
@@ -270,8 +305,16 @@ defmodule CozyCheckoutWeb.BarStockLive do
     movement_page = clamp(socket.assigns[:movement_page] || 1, 1, movement_total_pages)
 
     socket
-    |> assign(:bar_stock_items, Inventory.list_bar_stock_products())
-    |> assign(:bar_stock_candidates, Inventory.list_bar_stock_candidates())
+    |> assign(
+      :bar_stock_items,
+      Inventory.list_bar_stock_products(%{category_id: socket.assigns.category_id})
+    )
+    |> assign(
+      :bar_stock_candidates,
+      Enum.filter(Inventory.list_bar_stock_candidates(), fn product ->
+        socket.assigns.category_id == "" or product.category_id == socket.assigns.category_id
+      end)
+    )
     |> assign(:movement_page, movement_page)
     |> assign(:movement_total_pages, movement_total_pages)
     |> assign(:movement_total_count, movement_total_count)
@@ -287,13 +330,13 @@ defmodule CozyCheckoutWeb.BarStockLive do
   end
 
   defp loss_filters(socket) do
-    %{}
+    %{category_id: socket.assigns.category_id}
     |> maybe_put_filter(:start_date, parse_filter_date(socket.assigns[:loss_start_date]))
     |> maybe_put_filter(:end_date, parse_filter_date(socket.assigns[:loss_end_date]))
   end
 
   defp movement_filters(socket) do
-    %{}
+    %{category_id: socket.assigns.category_id}
     |> maybe_put_filter(:product_search, String.trim(socket.assigns[:movement_search] || ""))
     |> maybe_put_filter(:movement_type, socket.assigns[:movement_type] || "")
     |> maybe_put_filter(:start_date, parse_filter_date(socket.assigns[:movement_start_date]))
@@ -401,6 +444,29 @@ defmodule CozyCheckoutWeb.BarStockLive do
             </.link>
           </div>
         </div>
+
+        <.form
+          for={to_form(%{"category_id" => @category_id}, as: :bar_category)}
+          id="bar-category-filter"
+          class="mb-4 max-w-sm"
+        >
+          <.searchable_picker
+            field={to_form(%{"category_id" => @category_id}, as: :bar_category)[:category_id]}
+            options={@category_options}
+            query={@category_query}
+            open={@category_open}
+            required={false}
+            label="Kategorie produktů"
+            prompt="Všechny kategorie"
+            count_label="kategorií"
+            empty_message="Žádná kategorie nenalezena."
+            search_name="category_search"
+            search_event="search_category"
+            open_event="open_category"
+            close_event="close_category"
+            select_event="filter_category"
+          />
+        </.form>
 
         <nav id="bar-stock-tabs" class="bar-stock-tabs" aria-label="Panely barového skladu">
           <button
@@ -638,9 +704,15 @@ defmodule CozyCheckoutWeb.BarStockLive do
             class="rounded-2xl border border-dashed border-gray-300 bg-white px-5 py-10 text-center"
           >
             <.icon name="hero-archive-box" class="mx-auto mb-3 size-8 text-gray-400" />
-            <h3 class="text-base font-semibold text-gray-900">Barový sklad je prázdný</h3>
+            <h3 class="text-base font-semibold text-gray-900">
+              {if @category_id == "",
+                do: "Barový sklad je prázdný",
+                else: "V této kategorii nejsou žádné produkty"}
+            </h3>
             <p class="mt-2 text-sm text-gray-500">
-              Přidej produkt do evidence níže a zadej jeho množství v baru.
+              {if @category_id == "",
+                do: "Přidej produkt do evidence níže a zadej jeho množství v baru.",
+                else: "Vyber jinou kategorii nebo zobraz všechny kategorie."}
             </p>
           </div>
         </section>
@@ -729,7 +801,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
                 <%= if @loss_summary == [] do %>
                   <tr>
                     <td colspan="4" class="px-4 py-8 text-center text-gray-500">
-                      V baru zatím nejsou sledovány žádné produkty.
+                      Pro zvolené filtry nebyly nalezeny žádné produkty.
                     </td>
                   </tr>
                 <% end %>

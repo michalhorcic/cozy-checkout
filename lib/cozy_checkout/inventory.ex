@@ -192,8 +192,9 @@ defmodule CozyCheckout.Inventory do
 
   ## Bar Stock
 
-  def list_bar_stock_products do
+  def list_bar_stock_products(filters \\ %{}) do
     bar_stock_products_query()
+    |> apply_bar_category_filter(filters)
     |> join(:left, [p], m in BarStockMovement, on: m.product_id == p.id)
     |> group_by([p], p.id)
     |> select([p, m], {p, coalesce(sum(m.quantity), 0)})
@@ -239,12 +240,13 @@ defmodule CozyCheckout.Inventory do
   Returns per-product totals of net sold vs. lost quantity for all bar-tracked
   products, so staff can see which products lose the most relative to sales.
   Loss only counts negative count adjustments and recorded waste, not overages.
-  Accepts optional `:start_date` / `:end_date` (`Date`) to scope to a period.
+  Accepts optional `:start_date` / `:end_date` (`Date`) and `:category_id` filters.
   """
   def get_bar_stock_loss_summary(filters \\ %{}) do
     movements = apply_movement_date_filter(BarStockMovement, filters)
 
     bar_stock_products_query()
+    |> apply_bar_category_filter(filters)
     |> join(:left, [p], m in subquery(movements), on: m.product_id == p.id)
     |> group_by([p], p.id)
     |> select([p, m], {
@@ -476,6 +478,14 @@ defmodule CozyCheckout.Inventory do
     |> apply_movement_date_filter(filters)
     |> apply_movement_type_filter(filters)
     |> apply_product_search_filter(filters)
+    |> apply_bar_category_filter(filters)
+  end
+
+  defp apply_bar_category_filter(query, filters) do
+    case Map.get(filters, :category_id) do
+      value when value in [nil, ""] -> query
+      category_id -> where(query, [product: p], p.category_id == ^category_id)
+    end
   end
 
   defp apply_movement_type_filter(query, filters) do
@@ -589,7 +599,7 @@ defmodule CozyCheckout.Inventory do
   end
 
   defp bar_stock_products_query do
-    Product
+    from(p in Product, as: :product)
     |> where([p], is_nil(p.deleted_at) and p.track_bar_stock == true)
     |> preload(:category)
     |> order_by([p], asc: p.name)
