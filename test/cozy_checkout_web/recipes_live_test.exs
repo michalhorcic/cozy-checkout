@@ -112,7 +112,7 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
     end
 
     {:ok, view, _} = live(conn, "/admin/recipes/#{recipe.id}/costs")
-    assert has_element?(view, "#adult-cost", "110 CZK")
+    assert has_element?(view, "#adult-cost", "110.00 CZK")
     assert has_element?(view, "#incomplete-costs")
 
     assert has_element?(
