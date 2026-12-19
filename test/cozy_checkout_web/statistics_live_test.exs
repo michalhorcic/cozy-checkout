@@ -18,7 +18,7 @@ defmodule CozyCheckoutWeb.StatisticsLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
-  test "compact filters expose their selection and update all three charts", %{conn: conn} do
+  test "compact filters expose their selection and update all four charts", %{conn: conn} do
     {:ok, view, html} = live(conn, "/admin/statistics")
     assert html =~ "Statistiky prodeje"
     assert has_element?(view, "#statistics-timeline-chart", "Vývoj tržeb objednávek")
@@ -37,6 +37,7 @@ defmodule CozyCheckoutWeb.StatisticsLiveTest do
     |> render_submit()
 
     assert has_element?(view, "#statistics-period", "01. 01. 2026 – 31. 01. 2026")
+    assert has_element?(view, "#statistics-timeline-chart", "31. 01. 2026")
 
     view
     |> form("#statistics-status", status: %{paid: "true", open: "false", partially_paid: "false"})
@@ -87,6 +88,7 @@ defmodule CozyCheckoutWeb.StatisticsLiveTest do
     assert has_element?(view, "#statistics-category-chart", "Nápoje")
     assert has_element?(view, "#statistics-revenue-chart", "Čaj")
     assert has_element?(view, "#statistics-quantity-chart", "Čaj")
+    assert has_element?(view, "#statistics-timeline-chart", "50.00 CZK")
     view |> element("#download-statistics-csv") |> render_click()
     assert_push_event(view, "download_csv", %{content: csv})
     assert csv =~ "Čaj"
@@ -95,5 +97,6 @@ defmodule CozyCheckoutWeb.StatisticsLiveTest do
     view |> form("#statistics-service", service_filter: "service") |> render_change()
     refute has_element?(view, "#statistics-revenue-chart", "Čaj")
     assert has_element?(view, "#statistics-revenue-chart", "Pro zvolené filtry")
+    assert has_element?(view, "#statistics-timeline-chart", "0.00 CZK")
   end
 end

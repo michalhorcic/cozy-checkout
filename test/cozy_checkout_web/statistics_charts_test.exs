@@ -30,7 +30,7 @@ defmodule CozyCheckoutWeb.StatisticsChartsTest do
         ]
       )
 
-    assert html =~ "width: 0%"
+    assert html =~ ~r/width: 0(?:\.0+)?%/
     assert html =~ "left: 50%; width: 50.00%"
     assert html =~ "right: 50%; width: 25.00%"
     assert html =~ "-50.00 CZK"
@@ -72,7 +72,7 @@ defmodule CozyCheckoutWeb.StatisticsChartsTest do
     assert html =~ "100.00 CZK"
     assert html =~ "01. 01. 2026"
     assert html =~ "04. 01. 2026"
-    assert html =~ "height: 0%"
+    assert html =~ ~r/height: 0(?:\.0+)?%/
     assert html =~ "height: 100.00%"
   end
 end

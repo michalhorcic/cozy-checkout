@@ -437,6 +437,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
         </div>
 
         <div id="statistics-charts" class="mb-6 space-y-4">
+          <Charts.timeline report={@revenue_timeline} />
           <p class="text-sm text-primary-400">
             Grafy zobrazují prodej položek ve zvolených filtrech podle data vytvoření objednávky.
             Tržby položek se mohou lišit od celkové částky objednávek po slevách a zaokrouhlení.
