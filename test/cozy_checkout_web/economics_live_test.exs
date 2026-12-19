@@ -88,13 +88,20 @@ defmodule CozyCheckoutWeb.EconomicsLiveTest do
 
     assert has_element?(
              view,
-             "#admin-desktop > a[href='/admin/economics'][aria-current='page']",
+             "#admin-desktop-more a[href='/admin/economics'][aria-current='page']",
              "Ekonomika firmy"
            )
 
-    refute has_element?(view, "#admin-desktop-more a[href='/admin/economics']")
-    refute has_element?(view, "#admin-desktop-more[open]")
-    assert has_element?(view, "#admin-mobile-navigation a[href='/admin/economics']")
+    refute has_element?(view, "#admin-desktop > a[href='/admin/economics']")
+    assert has_element?(view, "#admin-desktop-more[open]")
+
+    assert has_element?(
+             view,
+             "#admin-mobile-more a[href='/admin/economics'][aria-current='page']"
+           )
+
+    assert has_element?(view, "#admin-mobile-more[open]")
+    refute has_element?(view, "#admin-mobile > a[href='/admin/economics']")
     view |> element("#economics-import") |> render_click()
     assert_enqueued(worker: SyncWorker, args: %{period: "current"})
     assert has_element?(view, "#economics-report")
@@ -127,7 +134,7 @@ defmodule CozyCheckoutWeb.EconomicsLiveTest do
 
     assert has_element?(
              detail,
-             "#admin-desktop > a[href='/admin/economics'][aria-current='page']"
+             "#admin-desktop-more a[href='/admin/economics'][aria-current='page']"
            )
 
     expected_amount = CurrencyHelper.format_currency(Decimal.new("120"))
