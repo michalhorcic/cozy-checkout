@@ -86,6 +86,8 @@ defmodule CozyCheckoutWeb.StatisticsLiveTest do
 
     {:ok, view, _} = live(conn, "/admin/statistics")
     assert has_element?(view, "#statistics-category-chart", "Nápoje")
+    assert has_element?(view, "#statistics-category-chart-pie[role=img]")
+    assert has_element?(view, "#statistics-category-chart-legend", "100,0 %")
     assert has_element?(view, "#statistics-revenue-chart", "Čaj")
     assert has_element?(view, "#statistics-quantity-chart", "Čaj")
     assert has_element?(view, "#statistics-timeline-chart", "50.00 CZK")

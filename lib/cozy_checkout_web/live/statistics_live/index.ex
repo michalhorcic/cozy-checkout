@@ -442,10 +442,10 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
             Grafy zobrazují prodej položek ve zvolených filtrech podle data vytvoření objednávky.
             Tržby položek se mohou lišit od celkové částky objednávek po slevách a zaokrouhlení.
           </p>
-          <Charts.bars
+          <Charts.pie
             id="statistics-category-chart"
             title="Tržby podle kategorií"
-            description="Součet tržeb položek v každé kategorii, od nejvyšší hodnoty."
+            description="Podíl kategorií na tržbách položek ve zvoleném období."
             rows={Charts.category_rows(@categories_with_products)}
           />
           <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
