@@ -19,15 +19,11 @@ defmodule CozyCheckoutWeb.AdminNavigation do
       {"Obsazenost pokojů", "/admin/bookings/occupancy", "hero-table-cells"},
       {"Kalendář", "/admin/bookings/calendar", "hero-calendar-days"},
       {"Stravování", "/admin/meal-planner", "hero-clipboard-document-list"},
+      {"Recepty", "/admin/recipes", "hero-book-open"},
       {"Doklady", "/admin/incoming-documents", "hero-document-text"},
-      if(CozyCheckout.Economics.enabled?(),
-        do: {"Ekonomika firmy", "/admin/economics", "hero-chart-bar"}
-      ),
       {"Barový sklad", "/admin/bar-stock", "hero-beaker"},
-      {"Emaily hostům", "/admin/emails", "hero-envelope"},
-      {"Barové účty a platby", "/admin/orders", "hero-banknotes"}
+      {"Emaily hostům", "/admin/emails", "hero-envelope"}
     ]
-    |> Enum.reject(&is_nil/1)
   end
 
   def groups do
@@ -51,11 +47,15 @@ defmodule CozyCheckoutWeb.AdminNavigation do
       {"Finance a přehledy",
        [
          {"Přijaté doklady", "/admin/incoming-documents"},
+         {"Barové účty a platby", "/admin/orders"},
          {"Barové platby", "/admin/payments"},
+         if(CozyCheckout.Economics.enabled?(),
+           do: {"Ekonomika firmy", "/admin/economics"}
+         ),
          {"Ekonomika pobytů", "/admin/economy"},
-         {"Statistiky prodeje", "/admin/statistics"},
-         {"Export POHODA", "/admin/pohoda-export"}
-       ]},
+         {"Statistiky prodeje", "/admin/statistics"}
+       ]
+       |> Enum.reject(&is_nil/1)},
       {"Další agenda",
        if(CozyCheckout.Adventure.enabled?(),
          do: [{"Cozy Adventure", "/admin/adventure"}],
@@ -86,7 +86,6 @@ defmodule CozyCheckoutWeb.AdminNavigation do
         "/admin/freezer",
         "/admin/kitchen-shopping",
         "/admin/kitchen-costs",
-        "/admin/recipes",
         "/admin/ingredients"
       ],
       &within?(path, &1)
