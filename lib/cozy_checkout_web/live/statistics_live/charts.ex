@@ -64,6 +64,146 @@ defmodule CozyCheckoutWeb.StatisticsLive.Charts do
     """
   end
 
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :description, :string, required: true
+  attr :rows, :list, required: true
+
+  def pie(assigns) do
+    total = Enum.reduce(assigns.rows, Decimal.new(0), &Decimal.add(decimal(&1.value), &2))
+    slices = pie_slices(assigns.rows, total)
+
+    assigns =
+      assign(assigns,
+        total: total,
+        slices: slices,
+        signed: signed?(assigns.rows),
+        background: pie_background(slices)
+      )
+
+    ~H"""
+    <%= if @signed do %>
+      <.bars
+        id={@id}
+        title={@title}
+        description={@description <> " Záporné tržby nelze zobrazit jako podíly koláče; přehled proto zobrazuje sloupce se znaménkem."}
+        rows={@rows}
+      />
+    <% else %>
+      <section
+        id={@id}
+        class="min-w-0 rounded-xl bg-white p-5 shadow-sm ring-1 ring-secondary-200"
+        aria-labelledby={@id <> "-title"}
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id={@id <> "-title"} class="text-lg font-semibold text-primary-500">{@title}</h2>
+            <p class="mt-1 text-sm text-primary-400">{@description}</p>
+          </div>
+          <p :if={@rows != []} class="text-right text-sm text-primary-400">
+            Tržby položek celkem
+            <span class="mt-1 block text-lg font-semibold tabular-nums text-primary-500">{CurrencyHelper.format_currency(
+              @total
+            )}</span>
+          </p>
+        </div>
+        <p :if={@rows == []} class="mt-6 rounded-lg bg-secondary-50 p-4 text-sm text-primary-400">
+          Pro zvolené filtry nejsou k dispozici žádné prodeje.
+        </p>
+        <div
+          :if={@rows != []}
+          class="mt-6 grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"
+        >
+          <div class="flex flex-col items-center gap-4 py-2">
+            <div
+              id={@id <> "-pie"}
+              class="aspect-square w-64 max-w-full rounded-full bg-secondary-100 shadow-sm ring-8 ring-secondary-50"
+              style={@background}
+              role="img"
+              aria-label={
+                if Decimal.equal?(@total, 0),
+                  do: "Nulové tržby – koláč nemá žádné výseče",
+                  else: "Koláčový graf podílů tržeb kategorií"
+              }
+              aria-describedby={@id <> "-legend"}
+            >
+            </div>
+            <p :if={Decimal.equal?(@total, 0)} class="text-center text-sm text-primary-400">
+              Při nulových tržbách nelze určit procentní podíly.
+            </p>
+          </div>
+          <ul id={@id <> "-legend"} class="divide-y divide-secondary-100">
+            <li :for={slice <- @slices} class="flex items-start gap-3 py-3 text-sm">
+              <span
+                class="mt-1 h-3 w-3 shrink-0 rounded-full"
+                style={"background-color: #{slice.color}"}
+                aria-hidden="true"
+              ></span>
+              <span class="min-w-0 flex-1 break-words font-medium text-primary-500">{slice.label}</span>
+              <span class="shrink-0 text-right tabular-nums text-primary-500">
+                {CurrencyHelper.format_currency(slice.value)}
+                <span class="mt-1 block text-xs text-primary-400">{if Decimal.equal?(@total, 0),
+                  do: "—",
+                  else:
+                    CurrencyHelper.format_number(slice.share, precision: 1, decimal_separator: ",") <>
+                      " %"}</span>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </section>
+    <% end %>
+    """
+  end
+
+  defp pie_slices(rows, total) do
+    {slices, _} =
+      rows
+      |> Enum.with_index()
+      |> Enum.map_reduce(Decimal.new(0), fn {row, index}, cumulative ->
+        value = decimal(row.value)
+        next = Decimal.add(cumulative, value)
+
+        share = percentage(value, total)
+        finish = percentage(next, total)
+        start = percentage(cumulative, total)
+
+        {%{
+           label: row.label,
+           value: value,
+           share: share,
+           color: "hsl(#{rem(150 + index * 137, 360)} 65% 43%)",
+           start: start,
+           finish: finish
+         }, next}
+      end)
+
+    slices
+  end
+
+  defp percentage(value, total) do
+    if Decimal.compare(total, 0) == :gt,
+      do: Decimal.mult(Decimal.div(value, total), 100),
+      else: Decimal.new(0)
+  end
+
+  defp pie_background([]), do: nil
+
+  defp pie_background(slices) do
+    if Enum.all?(slices, &Decimal.equal?(&1.value, 0)) do
+      nil
+    else
+      stops =
+        Enum.map_join(slices, ", ", fn slice ->
+          start = slice.start |> Decimal.round(4) |> Decimal.to_string(:normal)
+          finish = slice.finish |> Decimal.round(4) |> Decimal.to_string(:normal)
+          "#{slice.color} #{start}% #{finish}%"
+        end)
+
+      "background: conic-gradient(#{stops})"
+    end
+  end
+
   attr :report, :map, required: true
 
   def timeline(assigns) do
