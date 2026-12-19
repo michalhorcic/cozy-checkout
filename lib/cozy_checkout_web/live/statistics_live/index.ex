@@ -2,6 +2,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
   use CozyCheckoutWeb, :live_view
 
   alias CozyCheckout.Sales
+  alias CozyCheckoutWeb.StatisticsLive.Charts
 
   @impl true
   def mount(_params, _session, socket) do
@@ -22,6 +23,10 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
   end
 
   @impl true
+  def handle_event("apply_preset", %{"preset" => "custom"}, socket) do
+    {:noreply, assign(socket, :preset, "custom")}
+  end
+
   def handle_event("apply_preset", %{"preset" => preset}, socket) do
     date_to = Date.utc_today()
 
@@ -66,7 +71,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
       {:noreply, socket}
     else
       _ ->
-        {:noreply, put_flash(socket, :error, "Invalid date format")}
+        {:noreply, put_flash(socket, :error, "Neplatný formát data")}
     end
   end
 
@@ -141,6 +146,33 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
     |> assign(:most_popular, most_popular)
     |> assign(:top_revenue, top_revenue)
     |> assign(:overall, overall)
+    |> assign(
+      :revenue_timeline,
+      Sales.get_revenue_timeline(datetime_from, datetime_to, status_filter, service_filter)
+    )
+  end
+
+  defp status_options do
+    [{"paid", "Zaplacené"}, {"open", "Otevřené"}, {"partially_paid", "Částečně zaplacené"}]
+  end
+
+  defp service_options do
+    [{"Všechny typy", "all"}, {"Pouze běžné", "standard"}, {"Pouze servisní", "service"}]
+  end
+
+  defp filter_summary(statuses, service) do
+    status =
+      if statuses == [],
+        do: "Všechny stavy",
+        else:
+          status_options()
+          |> Enum.filter(fn {value, _} -> value in statuses end)
+          |> Enum.map_join(", ", &elem(&1, 1))
+
+    type =
+      Enum.find_value(service_options(), fn {label, value} -> if value == service, do: label end)
+
+    status <> " · " <> type
   end
 
   defp format_unit_display(nil, _), do: "—"
@@ -169,7 +201,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
             "#{CozyCheckoutWeb.CurrencyHelper.format_number(Decimal.to_float(total_amount))} L"
 
           "pcs" ->
-            "#{CozyCheckoutWeb.CurrencyHelper.format_number(Decimal.to_float(total_amount))} pcs"
+            "#{CozyCheckoutWeb.CurrencyHelper.format_number(Decimal.to_float(total_amount))} ks"
 
           _ ->
             "#{CozyCheckoutWeb.CurrencyHelper.format_number(Decimal.to_float(total_amount))} #{unit}"
@@ -230,253 +262,146 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
       <div class="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
         <!-- Header -->
         <div class="mb-8">
-          <div class="flex items-center justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div class="flex items-center gap-3">
-                <h1 class="text-3xl font-bold text-primary-500">Sales Statistics</h1>
+              <div class="flex flex-wrap items-center gap-3">
+                <h1 class="text-3xl font-bold text-primary-500">Statistiky prodeje</h1>
                 <%= if @service_filter == "service" do %>
                   <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
-                    <.icon name="hero-wrench-screwdriver" class="w-4 h-4 mr-1" /> Service Orders Only
+                    <.icon name="hero-wrench-screwdriver" class="w-4 h-4 mr-1" />
+                    Pouze servisní objednávky
                   </span>
                 <% end %>
                 <%= if @service_filter == "standard" do %>
                   <span class="px-3 py-1 inline-flex text-sm leading-5 font-semibold rounded-full bg-gray-100 text-gray-800">
-                    Standard Orders Only
+                    Pouze běžné objednávky
                   </span>
                 <% end %>
               </div>
               <p class="mt-2 text-sm text-primary-400">
-                Product sales analysis and reports
+                Přehled prodeje produktů za zvolené období
               </p>
             </div>
             <.link
               navigate={~p"/admin"}
               class="px-4 py-2 bg-gray-800 text-white rounded-md hover:bg-gray-700 transition-colors"
             >
-              <.icon name="hero-arrow-left" class="w-4 h-4 inline mr-2" /> Back to Dashboard
+              <.icon name="hero-arrow-left" class="w-4 h-4 inline mr-2" /> Zpět na přehled
             </.link>
             <button
               id="download-statistics-csv"
               phx-click="download_csv"
               class="px-4 py-2 bg-emerald-600 text-white rounded-md hover:bg-emerald-700 transition-colors"
             >
-              <.icon name="hero-arrow-down-tray" class="w-4 h-4 inline mr-2" /> Download CSV
+              <.icon name="hero-arrow-down-tray" class="w-4 h-4 inline mr-2" /> Stáhnout CSV
             </button>
           </div>
         </div>
 
-        <!-- Date Range & Filters -->
-        <div class="bg-white shadow rounded-lg p-6 mb-6">
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <!-- Date Range Selection -->
-            <div>
-              <h3 class="text-lg font-medium text-primary-500 mb-4">Date Range</h3>
-              <!-- Preset Buttons -->
-              <div class="flex flex-wrap gap-2 mb-4">
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="last_7_days"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "last_7_days" && "bg-emerald-600 text-white",
-                    @preset != "last_7_days" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  Last 7 days
-                </button>
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="last_30_days"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "last_30_days" && "bg-emerald-600 text-white",
-                    @preset != "last_30_days" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  Last 30 days
-                </button>
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="last_90_days"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "last_90_days" && "bg-emerald-600 text-white",
-                    @preset != "last_90_days" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  Last 90 days
-                </button>
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="this_month"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "this_month" && "bg-emerald-600 text-white",
-                    @preset != "this_month" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  This month
-                </button>
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="last_month"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "last_month" && "bg-emerald-600 text-white",
-                    @preset != "last_month" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  Last month
-                </button>
-                <button
-                  phx-click="apply_preset"
-                  phx-value-preset="this_year"
-                  class={[
-                    "px-3 py-2 text-sm font-medium rounded-md",
-                    @preset == "this_year" && "bg-emerald-600 text-white",
-                    @preset != "this_year" &&
-                      "bg-secondary-100 text-primary-500 hover:bg-secondary-200"
-                  ]}
-                >
-                  This year
-                </button>
-              </div>
-
-              <!-- Custom Date Range -->
-              <form phx-submit="update_dates" class="flex gap-3 items-end">
-                <div class="flex-1">
-                  <label class="block text-sm font-medium text-primary-500 mb-1">From</label>
-                  <input
+        <section
+          id="statistics-filters"
+          class="mb-6 rounded-xl bg-white p-4 shadow-sm ring-1 ring-secondary-200"
+          aria-label="Filtry statistik"
+        >
+          <form
+            id="statistics-period"
+            phx-change="apply_preset"
+            class="flex flex-wrap items-end gap-3"
+          >
+            <div class="w-full sm:w-56">
+              <.input
+                type="select"
+                id="statistics-preset"
+                name="preset"
+                label="Období"
+                value={@preset}
+                options={[
+                  {"Posledních 7 dní", "last_7_days"},
+                  {"Posledních 30 dní", "last_30_days"},
+                  {"Posledních 90 dní", "last_90_days"},
+                  {"Tento měsíc", "this_month"},
+                  {"Minulý měsíc", "last_month"},
+                  {"Tento rok", "this_year"},
+                  {"Vlastní období", "custom"}
+                ]}
+              />
+            </div>
+            <p class="pb-3 text-sm tabular-nums text-primary-400">
+              {Calendar.strftime(@date_from, "%d. %m. %Y")} – {Calendar.strftime(
+                @date_to,
+                "%d. %m. %Y"
+              )}
+            </p>
+          </form>
+          <details
+            id="statistics-more-filters"
+            class="mt-2 border-t border-secondary-200 pt-3"
+            open={@preset == "custom"}
+          >
+            <summary class="cursor-pointer rounded text-sm text-primary-500 focus-visible:outline-2 focus-visible:outline-emerald-600">
+              <span class="font-semibold">Další filtry a vlastní období</span>
+              <span id="statistics-filter-summary" class="ml-2 text-primary-400">{filter_summary(
+                @status_filter,
+                @service_filter
+              )}</span>
+            </summary>
+            <div class="mt-4 grid gap-5 lg:grid-cols-3">
+              <form
+                id="statistics-dates"
+                phx-submit="update_dates"
+                class="flex flex-wrap items-end gap-2"
+              >
+                <div class="min-w-0 flex-1">
+                  <.input
                     type="date"
+                    id="statistics-date-from"
                     name="date_from"
+                    label="Od"
                     value={@date_from}
-                    class="block w-full rounded-md border-secondary-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm"
+                    required
                   />
                 </div>
-                <div class="flex-1">
-                  <label class="block text-sm font-medium text-primary-500 mb-1">To</label>
-                  <input
+                <div class="min-w-0 flex-1">
+                  <.input
                     type="date"
+                    id="statistics-date-to"
                     name="date_to"
+                    label="Do"
                     value={@date_to}
-                    class="block w-full rounded-md border-secondary-300 shadow-sm focus:border-emerald-500 focus:ring-emerald-500 sm:text-sm"
+                    required
                   />
                 </div>
                 <button
                   type="submit"
-                  class="px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-md hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-emerald-500"
-                >
-                  Apply
-                </button>
+                  class="mb-2 rounded-md bg-emerald-600 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+                >Použít</button>
+              </form>
+              <form id="statistics-status" phx-change="update_status_filter">
+                <fieldset class="space-y-2">
+                  <legend class="mb-2 text-sm font-semibold text-primary-500">Stav objednávek</legend>
+                  <.input
+                    :for={{value, label} <- status_options()}
+                    type="checkbox"
+                    id={"status_" <> value}
+                    name={"status[#{value}]"}
+                    label={label}
+                    checked={value in @status_filter}
+                  />
+                </fieldset>
+              </form>
+              <form id="statistics-service" phx-change="update_service_filter">
+                <.input
+                  type="select"
+                  id="statistics-service-select"
+                  name="service_filter"
+                  label="Typ objednávek"
+                  value={@service_filter}
+                  options={service_options()}
+                />
               </form>
             </div>
-
-            <!-- Status Filter -->
-            <div>
-              <h3 class="text-lg font-medium text-primary-500 mb-4">Filters</h3>
-
-              <!-- Order Status -->
-              <div class="mb-4">
-                <h4 class="text-sm font-medium text-primary-500 mb-2">Order Status</h4>
-                <form phx-change="update_status_filter" class="space-y-2">
-                  <div class="flex items-center">
-                    <input
-                      type="checkbox"
-                      id="status_paid"
-                      name="status[paid]"
-                      value="true"
-                      checked={@status_filter && "paid" in @status_filter}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300 rounded"
-                    />
-                    <label for="status_paid" class="ml-2 block text-sm text-primary-500">
-                      Paid orders
-                    </label>
-                  </div>
-                  <div class="flex items-center">
-                    <input
-                      type="checkbox"
-                      id="status_open"
-                      name="status[open]"
-                      value="true"
-                      checked={@status_filter && "open" in @status_filter}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300 rounded"
-                    />
-                    <label for="status_open" class="ml-2 block text-sm text-primary-500">
-                      Open orders
-                    </label>
-                  </div>
-                  <div class="flex items-center">
-                    <input
-                      type="checkbox"
-                      id="status_partially_paid"
-                      name="status[partially_paid]"
-                      value="true"
-                      checked={@status_filter && "partially_paid" in @status_filter}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300 rounded"
-                    />
-                    <label for="status_partially_paid" class="ml-2 block text-sm text-primary-500">
-                      Partially paid orders
-                    </label>
-                  </div>
-                </form>
-              </div>
-
-              <!-- Service Order Filter -->
-              <div class="border-t border-secondary-200 pt-4">
-                <h4 class="text-sm font-medium text-primary-500 mb-2">Order Type</h4>
-                <form phx-change="update_service_filter" class="space-y-2">
-                  <div class="flex items-center">
-                    <input
-                      type="radio"
-                      id="service_all"
-                      name="service_filter"
-                      value="all"
-                      checked={@service_filter == "all"}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300"
-                    />
-                    <label for="service_all" class="ml-2 block text-sm text-primary-500">
-                      All Orders
-                    </label>
-                  </div>
-                  <div class="flex items-center">
-                    <input
-                      type="radio"
-                      id="service_standard"
-                      name="service_filter"
-                      value="standard"
-                      checked={@service_filter == "standard"}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300"
-                    />
-                    <label for="service_standard" class="ml-2 block text-sm text-primary-500">
-                      Standard Only
-                    </label>
-                  </div>
-                  <div class="flex items-center">
-                    <input
-                      type="radio"
-                      id="service_service"
-                      name="service_filter"
-                      value="service"
-                      checked={@service_filter == "service"}
-                      class="h-4 w-4 text-emerald-600 focus:ring-emerald-500 border-secondary-300"
-                    />
-                    <label for="service_service" class="ml-2 block text-sm text-primary-500">
-                      <span>Service Only</span>
-                      <span class="ml-1 px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-purple-100 text-purple-800">
-                        Service
-                      </span>
-                    </label>
-                  </div>
-                </form>
-              </div>
-            </div>
-          </div>
-        </div>
+          </details>
+        </section>
 
         <!-- Overall Statistics -->
         <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
@@ -486,7 +411,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
                 <.icon name="hero-shopping-bag" class="h-8 w-8 text-emerald-600" />
               </div>
               <div class="ml-4">
-                <p class="text-sm font-medium text-primary-400">Total Orders</p>
+                <p class="text-sm font-medium text-primary-400">Počet objednávek</p>
                 <p class="text-2xl font-semibold text-primary-500">
                   {CozyCheckoutWeb.CurrencyHelper.format_number(@overall.total_orders)}
                 </p>
@@ -500,7 +425,7 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
                 <.icon name="hero-currency-dollar" class="h-8 w-8 text-emerald-600" />
               </div>
               <div class="ml-4">
-                <p class="text-sm font-medium text-primary-400">Total Revenue</p>
+                <p class="text-sm font-medium text-primary-400">Celkové tržby</p>
                 <p class="text-2xl font-semibold text-primary-500">
                   {CozyCheckoutWeb.CurrencyHelper.format_currency(
                     @overall.total_revenue || Decimal.new("0")
@@ -511,26 +436,55 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
           </div>
         </div>
 
+        <div id="statistics-charts" class="mb-6 space-y-4">
+          <p class="text-sm text-primary-400">
+            Grafy zobrazují prodej položek ve zvolených filtrech podle data vytvoření objednávky.
+            Tržby položek se mohou lišit od celkové částky objednávek po slevách a zaokrouhlení.
+          </p>
+          <Charts.bars
+            id="statistics-category-chart"
+            title="Tržby podle kategorií"
+            description="Součet tržeb položek v každé kategorii, od nejvyšší hodnoty."
+            rows={Charts.category_rows(@categories_with_products)}
+          />
+          <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <Charts.bars
+              id="statistics-revenue-chart"
+              title="10 produktů s nejvyššími tržbami"
+              description="Které produkty přinášejí nejvyšší tržby z položek."
+              rows={Enum.map(@top_revenue, &%{label: &1.product_name, value: &1.total_revenue})}
+            />
+            <Charts.bars
+              id="statistics-quantity-chart"
+              title="10 nejprodávanějších produktů"
+              description="Počet prodaných porcí / kusů, nikoli součet litrů a kusů."
+              rows={Enum.map(@most_popular, &%{label: &1.product_name, value: &1.total_quantity})}
+              money={false}
+              color="bg-sky-500"
+            />
+          </div>
+        </div>
+
         <!-- Top Products -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          <!-- Most Popular Products -->
+          <!-- Nejprodávanější produkty -->
           <div class="bg-white shadow rounded-lg overflow-hidden">
             <div class="px-6 py-4 border-b border-secondary-200">
-              <h3 class="text-lg font-medium text-primary-500">Most Popular Products</h3>
-              <p class="mt-1 text-sm text-primary-400">By quantity sold</p>
+              <h3 class="text-lg font-medium text-primary-500">Nejprodávanější produkty</h3>
+              <p class="mt-1 text-sm text-primary-400">Podle počtu prodaných porcí / kusů</p>
             </div>
             <div class="overflow-x-auto">
               <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-secondary-50">
                   <tr>
                     <th class="px-6 py-3 text-left text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Product
+                      Produkt
                     </th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Category
+                      Kategorie
                     </th>
                     <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Quantity
+                      Porce / kusy
                     </th>
                   </tr>
                 </thead>
@@ -553,24 +507,24 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
             </div>
           </div>
 
-          <!-- Top Revenue Products -->
+          <!-- Produkty s nejvyššími tržbami -->
           <div class="bg-white shadow rounded-lg overflow-hidden">
             <div class="px-6 py-4 border-b border-secondary-200">
-              <h3 class="text-lg font-medium text-primary-500">Top Revenue Products</h3>
-              <p class="mt-1 text-sm text-primary-400">By total revenue</p>
+              <h3 class="text-lg font-medium text-primary-500">Produkty s nejvyššími tržbami</h3>
+              <p class="mt-1 text-sm text-primary-400">Podle tržeb z položek</p>
             </div>
             <div class="overflow-x-auto">
               <table class="min-w-full divide-y divide-gray-200">
                 <thead class="bg-secondary-50">
                   <tr>
                     <th class="px-6 py-3 text-left text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Product
+                      Produkt
                     </th>
                     <th class="px-6 py-3 text-left text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Category
+                      Kategorie
                     </th>
                     <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                      Revenue
+                      Tržby
                     </th>
                   </tr>
                 </thead>
@@ -597,8 +551,10 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
         <!-- Products by Category -->
         <div class="bg-white shadow rounded-lg overflow-hidden">
           <div class="px-6 py-4 border-b border-secondary-200">
-            <h3 class="text-lg font-medium text-primary-500">All Products - Sales Details</h3>
-            <p class="mt-1 text-sm text-primary-400">Grouped by category</p>
+            <h3 class="text-lg font-medium text-primary-500">
+              Všechny produkty – podrobnosti prodeje
+            </h3>
+            <p class="mt-1 text-sm text-primary-400">Rozděleno podle kategorií</p>
           </div>
 
           <%= for category <- @categories_with_products do %>
@@ -613,19 +569,19 @@ defmodule CozyCheckoutWeb.StatisticsLive.Index do
                   <thead class="bg-secondary-50">
                     <tr>
                       <th class="px-6 py-3 text-left text-xs font-medium text-primary-400 uppercase tracking-wider">
-                        Product
+                        Produkt
                       </th>
                       <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                        Quantity Sold
+                        Prodáno porcí / kusů
                       </th>
                       <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                        Total Amount
+                        Celkové množství
                       </th>
                       <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                        Total Revenue
+                        Celkové tržby
                       </th>
                       <th class="px-6 py-3 text-right text-xs font-medium text-primary-400 uppercase tracking-wider">
-                        Orders
+                        Objednávky
                       </th>
                     </tr>
                   </thead>

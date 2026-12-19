@@ -1176,6 +1176,74 @@ defmodule CozyCheckout.Sales do
   end
 
   @doc """
+  Order revenue over time, using the same dates, statuses and order types as the summary.
+  Empty periods are filled with zero; edge periods only include the requested date range.
+  """
+  def get_revenue_timeline(
+        date_from,
+        date_to,
+        status_filter \\ ["paid", "open"],
+        service_filter \\ "all"
+      ) do
+    from_date = DateTime.to_date(date_from)
+    to_date = DateTime.to_date(date_to)
+    days = Date.diff(to_date, from_date)
+
+    interval =
+      cond do
+        days <= 45 -> "day"
+        days <= 180 -> "week"
+        true -> "month"
+      end
+
+    query =
+      from(o in Order,
+        where: is_nil(o.deleted_at) and o.status != "cancelled",
+        where: o.inserted_at >= ^date_from and o.inserted_at <= ^date_to,
+        group_by: selected_as(:period),
+        select:
+          {selected_as(
+             type(fragment("date_trunc(?, ?)", ^interval, o.inserted_at), :date),
+             :period
+           ), sum(o.total_amount)}
+      )
+
+    query =
+      if status_filter && status_filter != [],
+        do: where(query, [o], o.status in ^status_filter),
+        else: query
+
+    query =
+      case service_filter do
+        "standard" -> where(query, [o], o.is_service_order == false)
+        "service" -> where(query, [o], o.is_service_order == true)
+        _ -> query
+      end
+
+    totals = Map.new(Repo.all(query))
+
+    points =
+      period_start(from_date, interval)
+      |> Stream.iterate(&next_period(&1, interval))
+      |> Enum.take_while(&(Date.compare(&1, to_date) != :gt))
+      |> Enum.map(fn date ->
+        first = if Date.compare(date, from_date) == :lt, do: from_date, else: date
+        last = Date.add(next_period(date, interval), -1)
+        last = if Date.compare(last, to_date) == :gt, do: to_date, else: last
+        %{date: date, from: first, to: last, value: Map.get(totals, date) || Decimal.new(0)}
+      end)
+
+    %{interval: interval, points: points}
+  end
+
+  defp period_start(date, "day"), do: date
+  defp period_start(date, "week"), do: Date.beginning_of_week(date)
+  defp period_start(date, "month"), do: Date.beginning_of_month(date)
+  defp next_period(date, "day"), do: Date.add(date, 1)
+  defp next_period(date, "week"), do: Date.add(date, 7)
+  defp next_period(date, "month"), do: Date.shift(date, month: 1)
+
+  @doc """
   Gets overall statistics for a date range.
   """
   def get_overall_statistics(
