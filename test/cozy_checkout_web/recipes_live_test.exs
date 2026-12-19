@@ -22,6 +22,117 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
        Plug.Test.init_test_session(conn, %{AdminAuth.session_key() => System.system_time(:second)})}
   end
 
+  test "recipe costing saves a shared estimate and recalculates adult and child portions", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture(%{name: "Mouka pro kalkulaci"})
+    recipe = recipe_fixture(ingredient)
+    other = recipe_fixture(ingredient)
+
+    {:ok, _} =
+      Recipes.update_settings(Recipes.settings(), %{
+        hot_child_factor: "0.5",
+        breakfast_child_factor: "0.8"
+      })
+
+    {:ok, detail, _} = live(conn, "/admin/recipes/#{recipe.id}")
+    assert has_element?(detail, "#recipe-costs[href='/admin/recipes/#{recipe.id}/costs']")
+    refute has_element?(detail, "#recipe-portion-costs")
+
+    {:ok, view, _} = live(conn, "/admin/recipes/#{recipe.id}/costs")
+    assert has_element?(view, "#incomplete-costs")
+    assert has_element?(view, "#missing-price-#{ingredient.id}")
+
+    view |> form("#estimate-#{ingredient.id}", price: %{unit_price: "100,50"}) |> render_submit()
+    refute has_element?(view, "#incomplete-costs")
+    refute has_element?(view, "#missing-price-#{ingredient.id}")
+    assert has_element?(view, "#adult-cost", "20.10 CZK")
+    assert has_element?(view, "#recipe-portion-costs", "10.05 CZK")
+    assert has_element?(view, "#recipe-portion-costs", "16.08 CZK")
+    assert has_element?(view, "#ingredient-cost-#{ingredient.id}", "Ruční odhad")
+    refute render(view) =~ "Ruční odhad ceny:"
+
+    price = CozyCheckout.KitchenCosts.price_for(ingredient.id, Date.utc_today())
+    assert Decimal.equal?(price.unit_price, "100.50")
+    assert price.valid_from == Date.utc_today()
+    assert price.warnings == []
+    {:ok, shared, _} = live(conn, "/admin/recipes/#{other.id}/costs")
+    assert has_element?(shared, "#adult-cost", "20.10 CZK")
+  end
+
+  test "recipe costing preserves invalid drafts and rejects prices for unrelated ingredients", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture()
+    unrelated = ingredient_fixture()
+    recipe = recipe_fixture(ingredient)
+    {:ok, view, _} = live(conn, "/admin/recipes/#{recipe.id}/costs")
+
+    for value <- ["0", "-10", "není cena"] do
+      view |> form("#estimate-#{ingredient.id}", price: %{unit_price: value}) |> render_submit()
+      assert has_element?(view, "#estimate-error-#{ingredient.id}")
+      assert has_element?(view, "#estimate-value-#{ingredient.id}[value='#{value}']")
+      assert has_element?(view, "#incomplete-costs")
+    end
+
+    render_submit(view, "save_estimate", %{
+      "price" => %{"ingredient_id" => unrelated.id, "unit_price" => "100"}
+    })
+
+    assert CozyCheckout.KitchenCosts.price_for(unrelated.id, Date.utc_today()).source == "missing"
+  end
+
+  test "recipe costing separates missing prices, ignores zero quantities and orders costs", %{
+    conn: conn
+  } do
+    expensive = ingredient_fixture(%{name: "Drahá surovina"})
+    cheap = ingredient_fixture(%{name: "Levná surovina"})
+    missing = ingredient_fixture()
+    unused = ingredient_fixture()
+
+    recipe =
+      recipe_fixture(expensive, %{
+        base_servings: "1",
+        lines: [
+          %{ingredient_id: cheap.id, quantity: "1", unit: "kg"},
+          %{ingredient_id: expensive.id, quantity: "1", unit: "kg"},
+          %{ingredient_id: missing.id, quantity: "1", unit: "kg"},
+          %{ingredient_id: unused.id, quantity: "0", unit: "kg"}
+        ]
+      })
+
+    for {ingredient, price} <- [{cheap, "10"}, {expensive, "100"}] do
+      {:ok, _} =
+        CozyCheckout.KitchenCosts.create_manual_price(%{
+          ingredient_id: ingredient.id,
+          unit_price: price,
+          valid_from: Date.utc_today(),
+          note: "Test"
+        })
+    end
+
+    {:ok, view, _} = live(conn, "/admin/recipes/#{recipe.id}/costs")
+    assert has_element?(view, "#adult-cost", "110 CZK")
+    assert has_element?(view, "#incomplete-costs")
+
+    assert has_element?(
+             view,
+             "#ingredient-costs tbody tr:first-child#ingredient-cost-#{expensive.id}"
+           )
+
+    assert has_element?(view, "#missing-price-#{missing.id}")
+    refute has_element?(view, "#missing-price-#{unused.id}")
+    assert has_element?(view, "#ingredient-cost-#{unused.id}", "Nulové množství")
+  end
+
+  test "recipe costing requires the admin session", %{conn: conn} do
+    recipe = recipe_fixture()
+    conn = Plug.Conn.clear_session(conn)
+
+    assert {:error, {:redirect, %{to: "/admin/login"}}} =
+             live(conn, "/admin/recipes/#{recipe.id}/costs")
+  end
+
   test "library searches without accents and recipe detail recalculates adults and children", %{
     conn: conn
   } do

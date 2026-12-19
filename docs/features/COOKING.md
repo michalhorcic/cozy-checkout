@@ -6,8 +6,9 @@ Knihovna vyhledává recepty a pod dostupným filtrem rozlišuje stav postupů.
 Počet metod a počet vyzkoušených metod jsou oddělené: vyzkoušená metoda
 nepotvrzuje ostatní metody téhož receptu. Název otevře čtecí detail;
 **Upravit recept** a **Upravit postup** vedou do editorů.
-Dávka je kompaktní rozbalovací panel. Suroviny, postup, poznámky a náklady
-zůstávají dostupné. Varianty jsou samostatné recepty, metody jsou alternativy
+Dávka je kompaktní rozbalovací panel. Suroviny, postup a poznámky
+zůstávají dostupné; **Nákladovost** otevírá samostatnou stránku s cenami porcí
+a rozpadem surovin. Varianty jsou samostatné recepty, metody jsou alternativy
 nad stejnými stabilními řádky surovin.
 
 Editor postupu zadává použité množství v jednotce řádku pro základní dávku,
