@@ -7,6 +7,44 @@ defmodule CozyCheckout.InventoryBarStockTest do
   alias CozyCheckout.Sales
   alias CozyCheckout.Sales.{Order, OrderItem}
 
+  test "category filters stock, losses and movement counts before pagination" do
+    category =
+      Repo.insert!(
+        CozyCheckout.Catalog.Category.changeset(%CozyCheckout.Catalog.Category{}, %{
+          name: "Drinks"
+        })
+      )
+
+    product = create_product("Filtered drink", "pcs")
+    product |> Product.changeset(%{category_id: category.id}) |> Repo.update!()
+    other = create_product("Uncategorized", "pcs")
+
+    for item <- [product, other] do
+      {:ok, _} =
+        Inventory.add_product_to_bar(item.id, %{"initial_quantity" => "10", "threshold" => "0"})
+
+      {:ok, _} = Inventory.record_bar_stock_waste(item.id, "2", "breakage")
+    end
+
+    filters = %{category_id: category.id}
+    assert [%{product: %{id: id}}] = Inventory.list_bar_stock_products(filters)
+    assert id == product.id
+    assert [%{product: %{id: ^id}, loss: loss}] = Inventory.get_bar_stock_loss_summary(filters)
+    assert Decimal.equal?(loss, 2)
+    assert Inventory.count_bar_stock_movements(filters) == 2
+
+    assert [%{product_id: ^id}] =
+             Inventory.list_recent_bar_stock_movements(filters, page_size: 1, page: 2)
+
+    assert Inventory.list_recent_bar_stock_movements(filters, page_size: 1, page: 3) == []
+    assert Inventory.count_bar_stock_movements(Map.put(filters, :movement_type, "waste")) == 1
+
+    assert Inventory.count_bar_stock_movements(Map.put(filters, :product_search, "Uncategorized")) ==
+             0
+
+    assert length(Inventory.list_bar_stock_products(%{category_id: ""})) == 2
+  end
+
   test "bar stock is tracked independently from total stock and reconciled by count" do
     product = create_product("Draft beer", "ml")
 
