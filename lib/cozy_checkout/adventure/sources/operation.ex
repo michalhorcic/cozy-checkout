@@ -2,20 +2,7 @@ defmodule CozyCheckout.Adventure.Sources.Operation do
   @moduledoc "Ephemeral, PII-free projection of the shared operational dashboard."
   alias CozyCheckout.{Adventure, Dashboard}
 
-  # Europe/Prague follows EU summer time: last Sunday in March/October at 01:00 UTC.
-  # Keep the clock in memory: a SQL timezone lookup would exceed the source budget.
-  def today(now \\ DateTime.utc_now()) do
-    boundary = fn month ->
-      last = Date.new!(now.year, month, 1) |> Date.end_of_month()
-      sunday = Date.add(last, -rem(Date.day_of_week(last), 7))
-      DateTime.new!(sunday, ~T[01:00:00], "Etc/UTC")
-    end
-
-    summer =
-      DateTime.compare(now, boundary.(3)) != :lt and DateTime.compare(now, boundary.(10)) == :lt
-
-    now |> DateTime.add(if(summer, do: 7200, else: 3600), :second) |> DateTime.to_date()
-  end
+  def today(now \\ DateTime.utc_now()), do: CozyCheckout.LocalClock.today(now)
 
   def load do
     if Adventure.enabled?() do

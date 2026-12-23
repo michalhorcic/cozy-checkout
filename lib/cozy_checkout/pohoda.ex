@@ -29,7 +29,7 @@ defmodule CozyCheckout.Pohoda do
   end
 
   defp order_to_xml(order) do
-    date = format_date(order.inserted_at)
+    date = Sales.receipt_dates(order, order.payments).date |> Date.to_iso8601()
     {account_no, bank_code} = parse_bank_account()
     {payment_ids, payment_type} = payment_type_to_pohoda(order.payments)
     items = order |> active_order_items() |> group_items() |> apply_adjustments(order)
@@ -320,12 +320,6 @@ defmodule CozyCheckout.Pohoda do
       price_high_vat,
       Decimal.round(price_high_sum, 2)
     }
-  end
-
-  defp format_date(%DateTime{} = datetime) do
-    datetime
-    |> DateTime.to_date()
-    |> Date.to_iso8601()
   end
 
   defp escape_xml(text) when is_binary(text) do

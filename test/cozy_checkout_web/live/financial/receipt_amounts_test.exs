@@ -1,6 +1,7 @@
 defmodule CozyCheckoutWeb.ReceiptAmountsTest do
   use CozyCheckoutWeb.ConnCase, async: true
   @moduletag :financial
+  import Ecto.Query
   import Phoenix.LiveViewTest
   import CozyCheckout.SalesFixtures
   alias CozyCheckout.Sales
@@ -56,6 +57,43 @@ defmodule CozyCheckoutWeb.ReceiptAmountsTest do
     assert has_element?(view, ".receipt-section span", active_payment.invoice_number)
     refute has_element?(view, ".receipt-section span", removed_payment.invoice_number)
     assert_amount(receipt_tax_total(view), "100")
+  end
+
+  test "receipt reprints keep payment date and time and agree with ABRA", %{conn: conn} do
+    order = paid_order(%{})
+    order = Sales.get_order_for_abra_sync!(order.id)
+    [payment] = order.payments
+
+    CozyCheckout.Repo.update_all(
+      from(p in CozyCheckout.Sales.Payment, where: p.id == ^payment.id),
+      set: [payment_date: ~D[2026-07-12], inserted_at: ~U[2026-07-11 22:30:45Z]]
+    )
+
+    order = Sales.get_order_for_abra_sync!(order.id)
+    [invoice] = CozyCheckout.Abra.InvoiceBuilder.build(order)["winstrom"]["faktura-vydana"]
+
+    for key <- ~w(datVyst datSplat duzpPuv duzpUcto datUcto) do
+      assert invoice[key] == "2026-07-12"
+    end
+
+    assert invoice["hotovostni-uhrada"]["datumUhrady"] == "2026-07-12"
+
+    xml = CozyCheckout.Pohoda.export_orders([order.id])
+
+    for tag <- ~w(date dateTax dateAccounting dateDue) do
+      assert xml =~ "<inv:#{tag}>2026-07-12</inv:#{tag}>"
+    end
+
+    qr_order = %{order | payments: [%{hd(order.payments) | payment_method: "qr_code"}]}
+    [qr_invoice] = CozyCheckout.Abra.InvoiceBuilder.build(qr_order)["winstrom"]["faktura-vydana"]
+    assert qr_invoice["datVyst"] == "2026-07-12"
+    refute Map.has_key?(qr_invoice, "hotovostni-uhrada")
+
+    for _ <- 1..2 do
+      {:ok, view, _} = live(conn, "/pos/orders/#{order.id}/receipt")
+      assert render(view) =~ "12.07. 2026"
+      assert render(view) =~ "00:30:45"
+    end
   end
 
   defp paid_order(adjustments) do

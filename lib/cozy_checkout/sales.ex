@@ -717,6 +717,24 @@ defmodule CozyCheckout.Sales do
     end)
   end
 
+  @doc "Receipt date and time from the latest active payment; unpaid previews use order creation."
+  def receipt_dates(order, payments) do
+    payment =
+      payments
+      |> Enum.reject(& &1.deleted_at)
+      |> Enum.max_by(
+        &{Date.to_gregorian_days(&1.payment_date), DateTime.to_unix(&1.inserted_at), &1.id},
+        fn -> nil end
+      )
+
+    if payment do
+      %{date: payment.payment_date, time: CozyCheckout.LocalClock.datetime(payment.inserted_at)}
+    else
+      local = CozyCheckout.LocalClock.datetime(order.inserted_at)
+      %{date: NaiveDateTime.to_date(local), time: local}
+    end
+  end
+
   ## Payments
 
   @doc """
