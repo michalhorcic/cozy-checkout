@@ -677,7 +677,7 @@ defmodule CozyCheckoutWeb.PosLive.OrderManagement do
           "order_id" => socket.assigns.order_id,
           "amount" => Decimal.to_string(payment_amount),
           "payment_method" => "cash",
-          "payment_date" => Date.utc_today()
+          "payment_date" => CozyCheckout.LocalClock.today()
         }
 
         case Sales.create_payment_with_order_update(
@@ -703,7 +703,7 @@ defmodule CozyCheckoutWeb.PosLive.OrderManagement do
           "order_id" => socket.assigns.order_id,
           "amount" => Decimal.to_string(split_amount),
           "payment_method" => "cash",
-          "payment_date" => Date.utc_today()
+          "payment_date" => CozyCheckout.LocalClock.today()
         }
 
         case Sales.create_payment(payment_attrs) do
@@ -799,7 +799,7 @@ defmodule CozyCheckoutWeb.PosLive.OrderManagement do
         "order_id" => socket.assigns.order_id,
         "amount" => Decimal.to_string(amount),
         "payment_method" => "qr_code",
-        "payment_date" => Date.utc_today()
+        "payment_date" => CozyCheckout.LocalClock.today()
       }
 
       record_qr_payment(socket, amount, payment_attrs)

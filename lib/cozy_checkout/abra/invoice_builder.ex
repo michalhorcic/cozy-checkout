@@ -9,7 +9,7 @@ defmodule CozyCheckout.Abra.InvoiceBuilder do
   """
   def build(order) do
     cfg = Application.fetch_env!(:cozy_checkout, :abra)
-    date = format_date(order.inserted_at)
+    date = CozyCheckout.Sales.receipt_dates(order, order.payments).date |> Date.to_iso8601()
     items = order |> active_items() |> group_items() |> apply_adjustments(order)
     validate_order_total!(items, order)
     validate_order_payments!(order)
@@ -22,6 +22,7 @@ defmodule CozyCheckout.Abra.InvoiceBuilder do
         "id" => "ext:cozy-checkout:order:#{order.id}",
         "varSym" => sanitize_sym_var(order.order_number),
         "datVyst" => date,
+        "datSplat" => date,
         "duzpPuv" => date,
         "duzpUcto" => date,
         "datUcto" => date,
@@ -234,8 +235,6 @@ defmodule CozyCheckout.Abra.InvoiceBuilder do
         raise ArgumentError, "unsupported VAT rate for ABRA export: #{Decimal.to_string(rate)}"
     end
   end
-
-  defp format_date(%DateTime{} = dt), do: dt |> DateTime.to_date() |> Date.to_iso8601()
 
   # Strips non-digits and keeps the last 10 characters (matches QR variable symbol logic).
   defp sanitize_sym_var(value) when is_binary(value) do

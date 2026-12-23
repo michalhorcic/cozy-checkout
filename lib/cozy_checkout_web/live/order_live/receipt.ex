@@ -26,7 +26,7 @@ defmodule CozyCheckoutWeb.OrderLive.Receipt do
       |> assign(:grouped_items, grouped_items)
       |> assign(:vat_breakdown, vat_breakdown)
       |> assign(:total_paid, total_paid)
-      |> assign(:generated_at, DateTime.utc_now())
+      |> assign(:receipt_dates, Sales.receipt_dates(order, payments))
 
     {:ok, socket}
   end
