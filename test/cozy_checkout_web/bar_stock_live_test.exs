@@ -25,6 +25,51 @@ defmodule CozyCheckoutWeb.BarStockLiveTest do
     {:ok, conn: conn, product: product}
   end
 
+  test "variance report shows surplus, changes chart basis and drills into exact product movements",
+       %{conn: conn, product: product} do
+    Repo.insert!(
+      CozyCheckout.Catalog.Pricelist.changeset(%CozyCheckout.Catalog.Pricelist{}, %{
+        product_id: product.id,
+        price: "50",
+        vat_rate: 21,
+        valid_from: ~D[2020-01-01]
+      })
+    )
+
+    assert {:ok, _} = Inventory.count_bar_stock(product.id, "12")
+    assert {:ok, _} = Inventory.record_bar_stock_waste(product.id, "1", "breakage")
+    {:ok, view, _} = live(conn, "/admin/bar-stock")
+    view |> element("#bar-mode-loss_summary") |> render_click()
+    assert has_element?(view, "#bar-loss-summary", "Přehled ztrát a přebytků")
+
+    assert has_element?(
+             view,
+             "#bar-variance-totals",
+             CozyCheckoutWeb.CurrencyHelper.format_currency(Decimal.new(100))
+           )
+
+    assert has_element?(
+             view,
+             "#bar-variance-totals",
+             CozyCheckoutWeb.CurrencyHelper.format_currency(Decimal.new(50))
+           )
+
+    assert has_element?(view, "#bar-variance-timeline", "přebytky")
+
+    view
+    |> element("#bar-variance-#{product.id} button[phx-click='variance_product']")
+    |> render_click()
+
+    view |> form("#bar-chart-options", %{period: "week", basis: "quantity"}) |> render_change()
+    assert has_element?(view, "#bar-chart-options option[value='quantity'][selected]")
+    assert has_element?(view, "#bar-variance-timeline", "ks")
+    view |> element("button[phx-click='variance_movements']") |> render_click()
+    assert has_element?(view, "#bar-movement-product-filter", product.name)
+    assert has_element?(view, "#bar-movements", "uložená cena")
+    view |> element("button[phx-click='clear_movement_filter']") |> render_click()
+    refute has_element?(view, "#bar-movement-product-filter")
+  end
+
   test "one searchable category filter applies to every tab and can be cleared", %{
     conn: conn,
     product: product

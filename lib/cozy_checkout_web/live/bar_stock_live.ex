@@ -4,7 +4,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
   import CozyCheckoutWeb.KitchenComponents, only: [searchable_picker: 1]
 
   alias CozyCheckout.{Catalog, Inventory}
-  alias CozyCheckoutWeb.CurrencyHelper
+  alias CozyCheckoutWeb.{CurrencyHelper, BarStockReportComponents}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -27,8 +27,12 @@ defmodule CozyCheckoutWeb.BarStockLive do
      |> assign(:product_search_results, [])
      |> assign(:selected_product, nil)
      |> assign(:show_product_results, false)
+     |> assign(:variance_period, "month")
+     |> assign(:variance_basis, "value")
+     |> assign(:variance_product_id, "")
      |> assign(:loss_start_date, default_start_date)
      |> assign(:loss_end_date, default_end_date)
+     |> assign(:movement_product_id, "")
      |> assign(:movement_search, "")
      |> assign(:movement_type, "")
      |> assign(:movement_start_date, default_start_date)
@@ -61,7 +65,14 @@ defmodule CozyCheckoutWeb.BarStockLive do
     if Enum.any?(socket.assigns.category_options, &(&1.id == id)) do
       {:noreply,
        socket
-       |> assign(category_id: id, category_query: nil, category_open: false, movement_page: 1)
+       |> assign(
+         category_id: id,
+         category_query: nil,
+         category_open: false,
+         movement_page: 1,
+         movement_product_id: "",
+         variance_product_id: ""
+       )
        |> assign(
          product_search: "",
          product_search_results: [],
@@ -243,6 +254,58 @@ defmodule CozyCheckoutWeb.BarStockLive do
     end
   end
 
+  def handle_event("variance_chart_options", params, socket) do
+    {:noreply,
+     socket
+     |> assign(:variance_period, if(params["period"] == "week", do: "week", else: "month"))
+     |> assign(:variance_basis, if(params["basis"] == "quantity", do: "quantity", else: "value"))
+     |> load_stock()}
+  end
+
+  def handle_event("variance_product", %{"id" => id}, socket) do
+    if id == "" or Enum.any?(socket.assigns.variance_report.rows, &(&1.product.id == id)) do
+      {:noreply, socket |> assign(:variance_product_id, id) |> load_stock()}
+    else
+      {:noreply, socket}
+    end
+  end
+
+  def handle_event("variance_movements", %{"id" => id}, socket) do
+    case Enum.find(socket.assigns.variance_report.rows, &(&1.product.id == id)) do
+      nil ->
+        {:noreply, socket}
+
+      _row ->
+        {:noreply,
+         socket
+         |> assign(
+           stock_mode: "movements",
+           movement_product_id: id,
+           movement_search: "",
+           movement_type: "",
+           movement_page: 1,
+           movement_start_date: socket.assigns.loss_start_date,
+           movement_end_date: socket.assigns.loss_end_date
+         )
+         |> load_stock()}
+    end
+  end
+
+  def handle_event("bar_reference", %{"product_id" => id, "amount" => amount}, socket) do
+    with true <- Enum.any?(socket.assigns.variance_report.rows, &(&1.product.id == id)),
+         {:ok, _product} <- Inventory.update_bar_reference_amount(id, amount) do
+      {:noreply, socket |> put_flash(:info, "Referenční porce uložena") |> load_stock()}
+    else
+      _ ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "Zadej kladnou porci, pro kterou existuje cena v platném ceníku"
+         )}
+    end
+  end
+
   def handle_event("filter_loss_summary", params, socket) do
     {:noreply,
      socket
@@ -273,6 +336,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
   def handle_event("clear_movement_filter", _params, socket) do
     {:noreply,
      socket
+     |> assign(:movement_product_id, "")
      |> assign(:movement_search, "")
      |> assign(:movement_type, "")
      |> assign(:movement_start_date, "")
@@ -325,18 +389,23 @@ defmodule CozyCheckoutWeb.BarStockLive do
         page_size: movement_page_size
       )
     )
-    |> assign(:loss_summary, Inventory.get_bar_stock_loss_summary(loss_filters(socket)))
+    |> assign(:variance_report, Inventory.get_bar_stock_variance_report(loss_filters(socket)))
     |> assign(:waste_reasons, Inventory.bar_stock_waste_reasons())
   end
 
   defp loss_filters(socket) do
-    %{category_id: socket.assigns.category_id}
+    %{
+      category_id: socket.assigns.category_id,
+      period: socket.assigns.variance_period,
+      product_id: socket.assigns.variance_product_id
+    }
     |> maybe_put_filter(:start_date, parse_filter_date(socket.assigns[:loss_start_date]))
     |> maybe_put_filter(:end_date, parse_filter_date(socket.assigns[:loss_end_date]))
   end
 
   defp movement_filters(socket) do
     %{category_id: socket.assigns.category_id}
+    |> maybe_put_filter(:product_id, socket.assigns.movement_product_id)
     |> maybe_put_filter(:product_search, String.trim(socket.assigns[:movement_search] || ""))
     |> maybe_put_filter(:movement_type, socket.assigns[:movement_type] || "")
     |> maybe_put_filter(:start_date, parse_filter_date(socket.assigns[:movement_start_date]))
@@ -379,9 +448,6 @@ defmodule CozyCheckoutWeb.BarStockLive do
   defp format_quantity(quantity),
     do: CurrencyHelper.format_number(quantity, precision: 2, decimal_separator: ",")
 
-  defp format_percent(value),
-    do: CurrencyHelper.format_number(value, precision: 1, decimal_separator: ",")
-
   defp format_movement_quantity(quantity, product) do
     quantity =
       if product.unit in ["ml", "L", "cl"], do: Decimal.div(quantity, 1000), else: quantity
@@ -408,6 +474,22 @@ defmodule CozyCheckoutWeb.BarStockLive do
 
   defp movement_notes(%{movement_type: "waste", reason: reason}), do: waste_reason(reason)
   defp movement_notes(movement), do: String.replace(movement.notes || "", " pcs", " ks")
+
+  defp movement_valuation(%{valuation_status: "priced"} = movement) do
+    value =
+      movement.quantity
+      |> Decimal.abs()
+      |> Decimal.mult(movement.valuation_price)
+      |> Decimal.div(movement.valuation_amount)
+
+    "Potenciální tržba: #{CurrencyHelper.format_currency(value)}; reference #{format_quantity(movement.valuation_amount)} #{if movement.product.unit in ["ml", "L", "cl"], do: "ml", else: "ks"} za #{CurrencyHelper.format_currency(movement.valuation_price)} (uložená cena)"
+  end
+
+  defp movement_valuation(%{valuation_status: "unpriced"}),
+    do: "Neoceněno – při zápisu chyběla prodejní cena"
+
+  defp movement_valuation(_movement),
+    do: "Historický pohyb – ocenění v přehledu je dopočtené, je-li dostupný ceník"
 
   defp movement_label("opening"), do: "Počáteční stav"
   defp movement_label("restock"), do: "Příjem"
@@ -474,7 +556,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
               {label, mode} <- [
                 {"Příjem", "restock"},
                 {"Inventura", "count"},
-                {"Ztráty", "loss_summary"},
+                {"Ztráty a přebytky", "loss_summary"},
                 {"Pohyby", "movements"}
               ]
             }
@@ -720,7 +802,7 @@ defmodule CozyCheckoutWeb.BarStockLive do
         <section :if={@stock_mode == "loss_summary"} id="bar-loss-summary" class="mt-4 mb-6">
           <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
             <h2 class="text-lg font-semibold text-gray-900">
-              Přehled ztrát
+              Přehled ztrát a přebytků
               <span class="font-normal text-gray-500">
                 {if @loss_start_date == "" and @loss_end_date == "",
                   do: "(celé období)",
@@ -765,53 +847,25 @@ defmodule CozyCheckoutWeb.BarStockLive do
               </button>
             </form>
           </div>
-          <div class="bar-stock-history overflow-hidden rounded-xl border border-gray-200">
-            <table class="min-w-full divide-y divide-gray-200 text-sm">
-              <thead class="bg-gray-50 text-left text-xs font-semibold uppercase text-gray-500">
-                <tr>
-                  <th class="px-4 py-3">Produkt</th>
-                  <th class="whitespace-nowrap px-4 py-3">Prodáno</th>
-                  <th class="whitespace-nowrap px-4 py-3">Ztráta</th>
-                  <th class="whitespace-nowrap px-4 py-3">Podíl ztrát</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-gray-200 bg-white">
-                <%= for row <- @loss_summary do %>
-                  <tr class={Decimal.compare(row.loss_rate, 5) == :gt && "bg-rose-50"}>
-                    <td data-label="Produkt" class="px-4 py-3 font-medium text-gray-900">
-                      {row.product.name}
-                    </td>
-                    <td data-label="Prodáno" class="whitespace-nowrap px-4 py-3 text-gray-700">
-                      {format_quantity(row.sold)} {display_unit(row.display_unit)}
-                    </td>
-                    <td data-label="Ztráta" class="whitespace-nowrap px-4 py-3 text-gray-700">
-                      {format_quantity(row.loss)} {display_unit(row.display_unit)}
-                    </td>
-                    <td
-                      data-label="Podíl ztrát"
-                      class={[
-                        "whitespace-nowrap px-4 py-3 font-semibold",
-                        Decimal.compare(row.loss_rate, 5) == :gt && "text-rose-700"
-                      ]}
-                    >
-                      {format_percent(row.loss_rate)}%
-                    </td>
-                  </tr>
-                <% end %>
-                <%= if @loss_summary == [] do %>
-                  <tr>
-                    <td colspan="4" class="px-4 py-8 text-center text-gray-500">
-                      Pro zvolené filtry nebyly nalezeny žádné produkty.
-                    </td>
-                  </tr>
-                <% end %>
-              </tbody>
-            </table>
-          </div>
+          <BarStockReportComponents.overview
+            report={@variance_report}
+            period={@variance_period}
+            basis={@variance_basis}
+          />
         </section>
 
         <section :if={@stock_mode == "movements"} id="bar-movements" class="mt-4 mb-6">
           <h2 class="mb-3 text-lg font-semibold text-gray-900">Historie pohybů</h2>
+          <p
+            :if={@movement_product_id != ""}
+            id="bar-movement-product-filter"
+            class="mb-3 text-sm text-blue-700"
+          >
+            Vybraný produkt: {Enum.find_value(@variance_report.rows, "", fn row ->
+              if row.product.id == @movement_product_id, do: row.product.name
+            end)}.
+            Tlačítkem Vymazat zrušíš i výběr produktu.
+          </p>
 
           <.form
             for={%{}}
@@ -924,6 +978,12 @@ defmodule CozyCheckoutWeb.BarStockLive do
                         <% end %>
                       <% else %>
                         {movement_notes(movement)}
+                        <p
+                          :if={movement.movement_type in ["count_adjustment", "waste"]}
+                          class="mt-1 text-xs"
+                        >
+                          {movement_valuation(movement)}
+                        </p>
                       <% end %>
                     </td>
                   </tr>

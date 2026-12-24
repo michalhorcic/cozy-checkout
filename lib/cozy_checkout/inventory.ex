@@ -286,6 +286,26 @@ defmodule CozyCheckout.Inventory do
     |> Enum.sort_by(& &1.loss_rate, {:desc, Decimal})
   end
 
+  def get_bar_stock_variance_report(filters \\ %{}),
+    do: CozyCheckout.Inventory.BarStockReport.get(filters)
+
+  def update_bar_reference_amount(product_id, amount) do
+    with {:ok, amount} <- parse_stock_decimal(amount),
+         :ok <- validate_positive(amount),
+         %Product{} = product <- get_tracked_bar_product(product_id) do
+      changeset = Product.changeset(product, %{bar_reference_amount: amount})
+      candidate = Ecto.Changeset.apply_changes(changeset)
+
+      case CozyCheckout.Inventory.BarStockValuation.snapshot(candidate) do
+        %{valuation_status: "priced"} -> Repo.update(changeset)
+        _ -> {:error, :no_reference_price}
+      end
+    else
+      nil -> {:error, :not_tracked}
+      error -> error
+    end
+  end
+
   def add_product_to_bar(product_id, attrs) do
     with {:ok, initial_quantity} <- parse_stock_decimal(Map.get(attrs, "initial_quantity")),
          {:ok, threshold} <- parse_stock_decimal(Map.get(attrs, "threshold")),
@@ -366,12 +386,16 @@ defmodule CozyCheckout.Inventory do
           "Inventura: napočítáno #{Decimal.to_string(counted_quantity)} #{if product.unit in ["ml", "L", "cl"], do: "L", else: product.unit || "pcs"}; rozdíl #{Decimal.to_string(display_difference)}"
 
         case Repo.insert(
-               BarStockMovement.changeset(%BarStockMovement{}, %{
-                 product_id: product.id,
-                 quantity: difference,
-                 movement_type: "count_adjustment",
-                 notes: notes
-               })
+               BarStockMovement.changeset(
+                 %BarStockMovement{},
+                 %{
+                   product_id: product.id,
+                   quantity: difference,
+                   movement_type: "count_adjustment",
+                   notes: notes
+                 }
+                 |> Map.merge(CozyCheckout.Inventory.BarStockValuation.snapshot(product))
+               )
              ) do
           {:ok, _movement} -> {:ok, difference}
           error -> error
@@ -395,13 +419,17 @@ defmodule CozyCheckout.Inventory do
       base_quantity = to_base_stock(product, quantity)
 
       Repo.insert(
-        BarStockMovement.changeset(%BarStockMovement{}, %{
-          product_id: product.id,
-          quantity: Decimal.negate(base_quantity),
-          movement_type: "waste",
-          reason: reason,
-          notes: "Loss recorded during service"
-        })
+        BarStockMovement.changeset(
+          %BarStockMovement{},
+          %{
+            product_id: product.id,
+            quantity: Decimal.negate(base_quantity),
+            movement_type: "waste",
+            reason: reason,
+            notes: "Loss recorded during service"
+          }
+          |> Map.merge(CozyCheckout.Inventory.BarStockValuation.snapshot(product))
+        )
       )
     else
       nil -> {:error, :not_tracked}
@@ -478,6 +506,12 @@ defmodule CozyCheckout.Inventory do
     |> apply_movement_date_filter(filters)
     |> apply_movement_type_filter(filters)
     |> apply_product_search_filter(filters)
+    |> then(fn query ->
+      case filters[:product_id] do
+        id when id in [nil, ""] -> query
+        id -> where(query, [m], m.product_id == ^id)
+      end
+    end)
     |> apply_bar_category_filter(filters)
   end
 
@@ -621,8 +655,8 @@ defmodule CozyCheckout.Inventory do
   defp filter_movements_until(query, nil), do: query
 
   defp filter_movements_until(query, %Date{} = date) do
-    ends_at = DateTime.new!(date, ~T[23:59:59], "Etc/UTC")
-    where(query, [m], m.inserted_at <= ^ends_at)
+    ends_at = DateTime.new!(Date.add(date, 1), ~T[00:00:00], "Etc/UTC")
+    where(query, [m], m.inserted_at < ^ends_at)
   end
 
   defp insert_bar_movement!(attrs) do
