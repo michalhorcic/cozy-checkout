@@ -253,6 +253,12 @@
                 class="space-y-3 rounded border border-amber-300 bg-amber-50 p-3"
               >
                 <% cf = conversion_form(line, index) %>
+                <% conversion_result = UnitConversion.calculate(line, target) %>
+                <% conversion_error =
+                  case conversion_result do
+                    {:ok, _} -> nil
+                    {:error, reason} -> error(reason)
+                  end %>
                 <h3 class="font-bold">Převod jednotek</h3>
                 <p>{line["quantity"]} {line["unit"]} → {target}</p>
                 <p>{UnitConversion.description(line["conversion"])}</p>
@@ -300,10 +306,20 @@
                     <.input field={cf[:explanation]} label="Vysvětlení / doložení" />
                   </div>
                 </details>
-                <p :if={price}>
-                  Výsledek: {conversion_quantity(line, target)} {target} · {price}
+                <p :if={!conversion_error}>
+                  Výsledek: {conversion_quantity(line, target)} {target}<span :if={price}> · {price}</span>
                 </p>
-                <p :if={!price}>Doplňte platný převod a zkontrolujte balení.</p>
+                <p
+                  :if={conversion_error}
+                  id={"conversion-error-#{index}"}
+                  role="alert"
+                  class="text-amber-900"
+                >
+                  Převod nelze potvrdit: {conversion_error}
+                </p>
+                <p :if={!conversion_error && !price}>
+                  Převod můžete potvrdit. Pro uložení ceny doplňte platnou Cenu řádku s DPH v Kč s desetinnou tečkou.
+                </p>
                 <p :if={line["approval"]} class="font-semibold">
                   Převod schválen. Nyní můžete vybrat cenu k uložení.
                 </p>
@@ -312,7 +328,8 @@
                   class="btn"
                   phx-click="approve_conversion"
                   phx-value-id={line["id"]}
-                  disabled={!price}
+                  disabled={!!conversion_error}
+                  aria-describedby={conversion_error && "conversion-error-#{index}"}
                 >Potvrdit převod</button>
                 <button
                   type="button"
