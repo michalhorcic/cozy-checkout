@@ -77,4 +77,44 @@ defmodule CozyCheckout.KitchenUnitConversionTest do
 
     assert {:ok, _} = C.calculate(density, "l")
   end
+
+  test "calculation identifies the field preventing confirmation" do
+    valid = line("4", "ks", "piece_weight", "0.15")
+
+    for {path, value, field} <- [
+          {["quantity"], "0", :quantity},
+          {["conversion", "kind"], "density", :kind},
+          {["conversion", "measurement"], "", :measurement},
+          {["conversion", "explanation"], "   ", :explanation},
+          {["conversion", "explanation"], String.duplicate("x", 1001), :explanation},
+          {["conversion", "factor"], "", :factor},
+          {["conversion", "factor"], "0,15", :factor}
+        ] do
+      assert {:error, {:invalid_conversion, ^field}} =
+               C.calculate(put_in(valid, path, value), "kg")
+    end
+
+    total = put_in(valid, ["conversion", "kind"], "total")
+    assert {:error, {:invalid_conversion, :target_quantity}} = C.calculate(total, "kg")
+  end
+
+  test "packaging and range failures retain their specific reasons" do
+    valid = line("4", "ks", "piece_weight", "0.15")
+
+    assert {:error, :packaging_conflict} =
+             C.calculate(Map.put(valid, "package_count", "4"), "kg")
+
+    assert {:error, :packaging_conflict} =
+             C.calculate(
+               Map.merge(valid, %{
+                 "package_count" => "4",
+                 "package_quantity" => "250",
+                 "package_unit" => "g"
+               }),
+               "kg"
+             )
+
+    assert {:error, :conversion_range} =
+             C.calculate(line("999999999999", "ks", "piece_weight", "2"), "kg")
+  end
 end

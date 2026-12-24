@@ -31,21 +31,7 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     ingredient = ingredient_fixture(%{base_unit: "kg"})
     doc = price_import_fixture()
 
-    line =
-      price_line(ingredient, %{
-        "quantity" => "4",
-        "unit" => "ks",
-        "selected" => false,
-        "package_count" => nil,
-        "package_quantity" => nil,
-        "package_unit" => nil,
-        "conversion" => %{
-          "kind" => "piece_weight",
-          "factor" => "0.15",
-          "measurement" => "estimate",
-          "explanation" => "Odhad hmotnosti kusu"
-        }
-      })
+    line = conversion_line(ingredient)
 
     {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft([line]))
     {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
@@ -71,6 +57,104 @@ defmodule CozyCheckoutWeb.KitchenCostsLiveTest do
     assert Decimal.equal?(row.base_quantity, Decimal.new("0.75"))
     {:ok, history, _} = live(conn, "/admin/kitchen-costs/prices?ingredient=#{ingredient.id}")
     assert has_element?(history, "#ingredient-price-history", "množství odhadnuto")
+  end
+
+  test "a valid conversion can be approved before entering the receipt price", %{conn: conn} do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    doc = price_import_fixture()
+
+    line = conversion_line(ingredient, %{"line_total" => ""})
+    {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft([line]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+
+    assert has_element?(view, "#conversion-0", "Výsledek: 0,600000000000 kg")
+    assert has_element?(view, "#conversion-0", "Pro uložení ceny doplňte")
+    refute has_element?(view, "#conversion-error-0")
+
+    assert has_element?(
+             view,
+             "#conversion-0 button[phx-click='approve_conversion']:not([disabled])"
+           )
+
+    view |> element("#conversion-0 button[phx-click='approve_conversion']") |> render_click()
+    assert hd(PriceImports.get!(doc.id).draft["lines"])["approval"]
+    assert Repo.aggregate(PriceObservation, :count) == 0
+
+    view
+    |> form("#price-draft-form", price_draft: %{lines: %{"0" => %{selected: "true"}}})
+    |> render_submit()
+
+    assert Repo.aggregate(PriceObservation, :count) == 0
+  end
+
+  test "invalid factors and hidden packaging conflicts explain why approval is disabled", %{
+    conn: conn
+  } do
+    ingredient = ingredient_fixture(%{base_unit: "kg"})
+    doc = price_import_fixture()
+
+    line = conversion_line(ingredient)
+    line = put_in(line, ["conversion", "factor"], "0,15")
+    {:ok, doc} = PriceImports.save(doc.id, doc.revision, price_draft([line]))
+    {:ok, view, _} = live(conn, "/admin/kitchen-costs/imports/#{doc.id}")
+
+    assert has_element?(view, "#conversion-error-0[role='alert']", "doplňte kladný Faktor")
+
+    assert has_element?(
+             view,
+             "#conversion-0 button[phx-click='approve_conversion'][disabled][aria-describedby='conversion-error-0']"
+           )
+
+    # A direct event must retain server-side validation even if it bypasses the disabled button.
+    render_click(view, "approve_conversion", %{"id" => hd(doc.draft["lines"])["id"]})
+    refute hd(PriceImports.get!(doc.id).draft["lines"])["approval"]
+
+    view
+    |> form("#price-draft-form",
+      price_draft: %{
+        lines: %{"0" => %{conversion: %{factor: "0.15"}, package_count: "4"}}
+      }
+    )
+    |> render_change()
+
+    assert has_element?(view, "#conversion-error-0", "Balení a přiřazení")
+    assert has_element?(view, "#conversion-0 button[phx-click='approve_conversion'][disabled]")
+
+    view
+    |> form("#price-draft-form", price_draft: %{lines: %{"0" => %{package_count: ""}}})
+    |> render_change()
+
+    refute has_element?(view, "#conversion-error-0")
+
+    assert has_element?(
+             view,
+             "#conversion-0 button[phx-click='approve_conversion']:not([disabled])"
+           )
+
+    assert has_element?(view, "#conversion-0", "Výsledek: 0,600000000000 kg")
+  end
+
+  defp conversion_line(ingredient, attrs \\ %{}) do
+    price_line(
+      ingredient,
+      Map.merge(
+        %{
+          "quantity" => "4",
+          "unit" => "ks",
+          "selected" => false,
+          "package_count" => nil,
+          "package_quantity" => nil,
+          "package_unit" => nil,
+          "conversion" => %{
+            "kind" => "piece_weight",
+            "factor" => "0.15",
+            "measurement" => "estimate",
+            "explanation" => "Odhad hmotnosti kusu"
+          }
+        },
+        attrs
+      )
+    )
   end
 
   test "rejecting a conversion leaves the receipt editable and unselected", %{conn: conn} do

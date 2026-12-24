@@ -233,6 +233,7 @@ defmodule CozyCheckout.KitchenCosts.PriceImports do
                 "base_unit" => ingredient.base_unit
               })
             else
+              {:error, reason} -> Repo.rollback(reason)
               _ -> Repo.rollback(:invalid_conversion)
             end
           else

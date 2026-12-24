@@ -27,8 +27,15 @@ defmodule CozyCheckout.KitchenCosts.UnitConversion do
 
   def positive(_), do: {:error, :invalid_conversion}
 
+  defp positive(value, field) do
+    case positive(value) do
+      {:ok, number} -> {:ok, number}
+      {:error, _} -> {:error, {:invalid_conversion, field}}
+    end
+  end
+
   def calculate(line, target) do
-    with {:ok, quantity} <- positive(line["quantity"]) do
+    with {:ok, quantity} <- positive(line["quantity"], :quantity) do
       if Recipes.compatible?(line["unit"], target) do
         with {:ok, result} <- Recipes.to_base(quantity, line["unit"], target),
              do: quantize(result)
@@ -42,25 +49,38 @@ defmodule CozyCheckout.KitchenCosts.UnitConversion do
     conversion = line["conversion"] || %{}
     expected = kind(line["unit"], target)
 
-    with true <- not is_nil(expected),
-         true <- conversion["kind"] in [expected, "total"],
-         true <- conversion["measurement"] in ["measured", "estimate"],
-         explanation when is_binary(explanation) and explanation != "" <-
-           conversion["explanation"],
-         true <- String.trim(explanation) != "" and String.length(explanation) <= 1000,
+    with :ok <- validate_conversion(conversion, expected),
          {:ok, computed} <- convert(quantity, line["unit"], target, conversion),
          {:ok, result} <- quantize(computed),
          :ok <- packaging(line, target, result) do
       {:ok, result}
-    else
-      _ -> {:error, :invalid_conversion}
     end
   end
 
-  defp convert(_, _, _, %{"kind" => "total"} = c), do: positive(c["target_quantity"])
+  defp validate_conversion(conversion, expected) do
+    explanation = conversion["explanation"]
+
+    cond do
+      is_nil(expected) or conversion["kind"] not in [expected, "total"] ->
+        {:error, {:invalid_conversion, :kind}}
+
+      conversion["measurement"] not in ["measured", "estimate"] ->
+        {:error, {:invalid_conversion, :measurement}}
+
+      not is_binary(explanation) or String.trim(explanation) == "" or
+          String.length(explanation) > 1000 ->
+        {:error, {:invalid_conversion, :explanation}}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp convert(_, _, _, %{"kind" => "total"} = c),
+    do: positive(c["target_quantity"], :target_quantity)
 
   defp convert(quantity, unit, target, c) do
-    with {:ok, factor} <- positive(c["factor"]),
+    with {:ok, factor} <- positive(c["factor"], :factor),
          {:ok, normalized} <- Recipes.to_base(quantity, unit, dimension(unit)) do
       {:ok,
        if(target == "kg",
