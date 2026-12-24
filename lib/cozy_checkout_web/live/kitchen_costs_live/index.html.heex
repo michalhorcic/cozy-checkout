@@ -33,10 +33,10 @@
         <div id="price-photo-upload" phx-hook="KitchenPricePhoto">
           <.live_file_input upload={@uploads.receipt} />
           <label class="btn">
-            Vybrat fotky z telefonu
+            Vybrat PDF nebo fotky
             <input
               type="file"
-              accept="image/*,.heic,.heif"
+              accept="application/pdf,.pdf,image/*,.heic,.heif"
               multiple
               data-phone-photo
               class="sr-only"
