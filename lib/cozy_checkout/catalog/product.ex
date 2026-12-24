@@ -25,6 +25,7 @@ defmodule CozyCheckout.Catalog.Product do
     field :default_unit_amounts, :string
     field :low_stock_threshold, :integer, default: 0
     field :track_bar_stock, :boolean, default: false
+    field :bar_reference_amount, :decimal
     field :bar_stock_threshold, :decimal, default: Decimal.new("0")
     field :deleted_at, :utc_datetime
 
@@ -52,13 +53,15 @@ defmodule CozyCheckout.Catalog.Product do
       :default_unit_amounts,
       :low_stock_threshold,
       :track_bar_stock,
-      :bar_stock_threshold
+      :bar_stock_threshold,
+      :bar_reference_amount
     ])
     |> validate_length(:image_description, max: 2000)
     |> validate_required([:name])
     |> validate_inclusion(:unit, ["ml", "L", "pcs", nil], message: "must be ml, L, pcs, or empty")
     |> validate_number(:low_stock_threshold, greater_than_or_equal_to: 0)
     |> validate_number(:bar_stock_threshold, greater_than_or_equal_to: 0)
+    |> validate_number(:bar_reference_amount, greater_than: 0)
     |> validate_unit_amounts()
     |> foreign_key_constraint(:category_id)
   end
