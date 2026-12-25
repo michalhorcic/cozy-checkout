@@ -73,6 +73,7 @@ defmodule CozyCheckoutWeb.MealComponents do
 
   attr :id, :string, required: true
   attr :groups, :list, required: true
+  attr :portion_settings, :map, required: true
 
   def group_menus(assigns) do
     ~H"""
@@ -101,7 +102,7 @@ defmodule CozyCheckoutWeb.MealComponents do
             recipe_id={group.recipe_id}
             name={group.menu_text || "Chybí hlavní recept"}
             counts={group.counts}
-            factor={group.child_factor}
+            factor={recipe_child_factor(@portion_settings, group.meal_type)}
             context={CozyCheckoutWeb.FoodNavigation.for_booking(group.booking)}
           />
         </p>
@@ -110,7 +111,7 @@ defmodule CozyCheckoutWeb.MealComponents do
             recipe_id={recipe.id}
             name={recipe.name}
             counts={group.counts}
-            factor={group.child_factor}
+            factor={recipe_child_factor(@portion_settings, group.meal_type)}
             context={CozyCheckoutWeb.FoodNavigation.for_booking(group.booking)}
           />
         </p>
@@ -164,6 +165,9 @@ defmodule CozyCheckoutWeb.MealComponents do
     <span :if={is_nil(@recipe_id)}>{@name}</span>
     """
   end
+
+  defp recipe_child_factor(settings, "breakfast"), do: settings.breakfast_child_factor
+  defp recipe_child_factor(settings, _), do: settings.hot_child_factor
 
   attr :issues, :list, required: true
 

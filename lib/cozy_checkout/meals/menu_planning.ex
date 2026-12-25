@@ -641,8 +641,6 @@ defmodule CozyCheckout.Meals.MenuPlanning do
 
   @doc "Group-specific menus with live portions, plus missing/stale-menu warnings."
   def kitchen_for_range(start_date, end_date) do
-    settings = CozyCheckout.Recipes.settings()
-
     bookings =
       Repo.all(
         from b in Booking,
@@ -696,12 +694,7 @@ defmodule CozyCheckout.Meals.MenuPlanning do
           total: item.booking.meal_adults + item.booking.meal_children
         }
 
-        factor =
-          if item.meal_type == "breakfast",
-            do: settings.breakfast_child_factor,
-            else: settings.hot_child_factor
-
-        entry = item |> Map.put(:counts, counts) |> Map.put(:child_factor, factor)
+        entry = Map.put(item, :counts, counts)
         Map.update(acc, {item.date, item.meal_type}, [entry], &(&1 ++ [entry]))
       end)
 

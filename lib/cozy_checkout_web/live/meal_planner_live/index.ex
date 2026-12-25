@@ -149,6 +149,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Index do
 
     socket
     |> assign(:week_days, week_days)
+    |> assign(:portion_settings, CozyCheckout.Recipes.settings())
     |> assign(:menu_issues, kitchen.issues)
     |> assign(
       :incomplete_bookings,
