@@ -153,7 +153,15 @@
                 class="min-w-0 flex-1 break-words text-sm font-semibold leading-5"
                 title={recipe_name(@catalog, item["recipe_id"])}
               >
-                {recipe_name(@catalog, item["recipe_id"])}
+                <.menu_recipe_name
+                  :if={@mode == :stay}
+                  recipe_id={item["recipe_id"]}
+                  name={recipe_name(@catalog, item["recipe_id"])}
+                  counts={@recipe_portions.counts[item["date"]][item["meal_type"]]}
+                  factor={recipe_factor(@recipe_portions.settings, item["meal_type"])}
+                  context={@recipe_portions.context}
+                />
+                <span :if={@mode != :stay}>{recipe_name(@catalog, item["recipe_id"])}</span>
               </p>
               <.icon
                 :if={@catalog[item["recipe_id"]] && @catalog[item["recipe_id"]].archived_at}
@@ -251,9 +259,19 @@
               class="flex min-w-0 items-center gap-1 text-sm"
             >
               <.recipe_pictogram pictogram={@catalog[id] && @catalog[id].pictogram} />
-              <span class="min-w-0 flex-1 break-words leading-5" title={recipe_name(@catalog, id)}><span class="text-xs text-primary-400">{position +
-                1}.</span> {recipe_name(@catalog, id)}{if @catalog[id] && @catalog[id].archived_at,
-                do: " (archivovaný)"}</span>
+              <span class="min-w-0 flex-1 break-words leading-5" title={recipe_name(@catalog, id)}>
+                <span class="text-xs text-primary-400">{position + 1}.</span>
+                <.menu_recipe_name
+                  :if={@mode == :stay}
+                  recipe_id={id}
+                  name={recipe_name(@catalog, id)}
+                  counts={@recipe_portions.counts[item["date"]][item["meal_type"]]}
+                  factor={recipe_factor(@recipe_portions.settings, item["meal_type"])}
+                  context={@recipe_portions.context}
+                />
+                <span :if={@mode != :stay}>{recipe_name(@catalog, id)}</span>
+                {if @catalog[id] && @catalog[id].archived_at, do: " (archivovaný)"}
+              </span>
               <.icon_action
                 :if={@mode == :stay}
                 icon="hero-pencil-square"

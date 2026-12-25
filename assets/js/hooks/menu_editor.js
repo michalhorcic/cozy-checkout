@@ -11,6 +11,7 @@ export const MenuEditor = {
     }
     this.navigate = event => {
       const link = event.target.closest("a[href], [data-menu-replace]")
+      if (link?.matches('a[target="_blank"]')) return
       if (link && this.dirty() && !window.confirm("Zahodit neuložené změny menu?")) {
         event.preventDefault()
         event.stopImmediatePropagation()

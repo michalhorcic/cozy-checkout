@@ -719,6 +719,11 @@ defmodule CozyCheckout.Meals.MenuPlanning do
         id: item.id,
         date: item.date,
         meal_type: item.meal_type,
+        recipe_id: item.recipe_id,
+        supplement_recipes:
+          item.recipe_supplements
+          |> Enum.sort_by(&{&1.position, &1.recipe_id})
+          |> Enum.map(&%{id: &1.recipe_id, name: &1.recipe.name}),
         menu_text: MenuRecipes.display(item).main,
         supplements: MenuRecipes.display(item).supplements,
         note: item.note,

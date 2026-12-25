@@ -73,6 +73,7 @@ defmodule CozyCheckoutWeb.MealComponents do
 
   attr :id, :string, required: true
   attr :groups, :list, required: true
+  attr :portion_settings, :map, required: true
 
   def group_menus(assigns) do
     ~H"""
@@ -97,10 +98,22 @@ defmodule CozyCheckoutWeb.MealComponents do
         >{group.booking.guest.name}</.link>
         <.portion_count id={"#{@id}-portions-#{group.id}"} counts={group.counts} />
         <p class="whitespace-pre-line text-sm text-primary-500">
-          {group.menu_text || "Chybí hlavní recept"}
+          <.menu_recipe_name
+            recipe_id={group.recipe_id}
+            name={group.menu_text || "Chybí hlavní recept"}
+            counts={group.counts}
+            factor={recipe_child_factor(@portion_settings, group.meal_type)}
+            context={CozyCheckoutWeb.FoodNavigation.for_booking(group.booking)}
+          />
         </p>
-        <p :if={group.supplements} class="mt-1 whitespace-pre-line text-xs text-primary-400">
-          {group.supplements}
+        <p :for={recipe <- group.supplement_recipes} class="mt-1 text-xs text-primary-400">
+          <.menu_recipe_name
+            recipe_id={recipe.id}
+            name={recipe.name}
+            counts={group.counts}
+            factor={recipe_child_factor(@portion_settings, group.meal_type)}
+            context={CozyCheckoutWeb.FoodNavigation.for_booking(group.booking)}
+          />
         </p>
         <p :if={Map.get(group, :note)} class="mt-1 text-xs text-primary-400">
           Poznámka: {group.note}
@@ -132,6 +145,29 @@ defmodule CozyCheckoutWeb.MealComponents do
     </div>
     """
   end
+
+  attr :recipe_id, :string, default: nil
+  attr :name, :string, required: true
+  attr :counts, :map, required: true
+  attr :factor, :any, required: true
+  attr :context, :map, required: true
+
+  def menu_recipe_name(assigns) do
+    ~H"""
+    <.link
+      :if={@recipe_id}
+      href={CozyCheckoutWeb.FoodNavigation.recipe_path(@recipe_id, @counts, @factor, @context)}
+      target="_blank"
+      rel="noopener noreferrer"
+      title="Otevřít recept v nové záložce"
+      class="text-tertiary-700 underline hover:text-tertiary-900"
+    >{@name}</.link>
+    <span :if={is_nil(@recipe_id)}>{@name}</span>
+    """
+  end
+
+  defp recipe_child_factor(settings, "breakfast"), do: settings.breakfast_child_factor
+  defp recipe_child_factor(settings, _), do: settings.hot_child_factor
 
   attr :issues, :list, required: true
 
