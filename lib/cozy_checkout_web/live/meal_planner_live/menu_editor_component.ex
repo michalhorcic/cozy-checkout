@@ -51,6 +51,7 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
        socket
        |> assign(assigns)
        |> assign_new(:freezer, fn -> %{by_item: %{}} end)
+       |> assign(:recipe_portions, recipe_portions(assigns))
        |> assign(
          identity: identity,
          confirm_removed: false,
@@ -608,6 +609,24 @@ defmodule CozyCheckoutWeb.MealPlannerLive.MenuEditorComponent do
 
   defp recipe_name(catalog, id),
     do: if(catalog[id], do: catalog[id].name, else: "Chybí hlavní recept")
+
+  defp recipe_portions(%{mode: :stay, proposal: %{booking: booking}}) do
+    %{
+      counts:
+        CozyCheckout.Meals.PortionCounts.for_range(
+          [booking],
+          booking.check_in_date,
+          booking.check_out_date
+        ),
+      settings: Recipes.settings(),
+      context: CozyCheckoutWeb.FoodNavigation.for_booking(booking)
+    }
+  end
+
+  defp recipe_portions(_), do: nil
+
+  defp recipe_factor(settings, "breakfast"), do: settings.breakfast_child_factor
+  defp recipe_factor(settings, _), do: settings.hot_child_factor
 
   defp freezer_items(assigns, item) do
     original = legacy_source(assigns, item)

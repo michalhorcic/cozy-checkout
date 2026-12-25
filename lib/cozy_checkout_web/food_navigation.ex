@@ -96,6 +96,16 @@ defmodule CozyCheckoutWeb.FoodNavigation do
     })
   end
 
+  def recipe_path(id, counts, factor, context) do
+    query = %{
+      "adults" => counts.adults,
+      "children" => counts.children,
+      "percent" => Decimal.to_string(Decimal.mult(factor, 100), :normal)
+    }
+
+    with_context("/admin/recipes/#{id}?#{URI.encode_query(query)}", context)
+  end
+
   defp parse_date(value) when is_binary(value), do: Date.from_iso8601(value)
   defp parse_date(_), do: {:error, :invalid_format}
 

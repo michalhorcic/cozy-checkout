@@ -27,6 +27,103 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     |> render_submit()
   end
 
+  defp recipe_link(view, selector, recipe_id) do
+    view
+    |> element(
+      "#{selector} a[href*='/admin/recipes/#{recipe_id}?'][target='_blank'][rel='noopener noreferrer']"
+    )
+    |> render()
+    |> LazyHTML.from_fragment()
+    |> LazyHTML.attribute("href")
+    |> hd()
+  end
+
+  test "planner recipe names open individual recipes for the selected group and meal", %{
+    conn: conn
+  } do
+    week = Meals.start_of_week(Date.utc_today())
+    booking = menu_booking_fixture(%{check_in_date: week, check_out_date: Date.add(week, 2)})
+    menu = assign_variant(booking, variant_fixture())
+
+    other =
+      menu_booking_fixture(%{
+        check_in_date: week,
+        check_out_date: Date.add(week, 2),
+        meal_adults: 3,
+        meal_children: 0
+      })
+
+    other_menu = assign_variant(other, variant_fixture())
+
+    {:ok, _} =
+      CozyCheckout.Recipes.update_settings(CozyCheckout.Recipes.settings(), %{
+        hot_child_factor: "0.5",
+        breakfast_child_factor: "0.8"
+      })
+
+    lunch = Enum.find(menu.items, &(&1.meal_type == "lunch"))
+    breakfast = List.last(menu.items)
+    other_dinner = hd(other_menu.items)
+    {:ok, planner, _} = live(conn, "/admin/meal-planner?week=#{week}")
+
+    for prefix <- ["group-menus", "mobile-group-menus"],
+        {item, id, adults, children, percent, group_id} <- [
+          {lunch, lunch.recipe_id, "10", "5", "50.0", booking.id},
+          {lunch, hd(lunch.recipe_supplements).recipe_id, "10", "5", "50.0", booking.id},
+          {breakfast, breakfast.recipe_id, "10", "5", "80.0", booking.id},
+          {other_dinner, other_dinner.recipe_id, "3", "0", "50.0", other.id}
+        ] do
+      path = recipe_link(planner, "##{prefix}-#{item.date}-#{item.meal_type}-#{item.id}", id)
+      assert URI.parse(path).path == "/admin/recipes/#{id}"
+      params = URI.decode_query(URI.parse(path).query)
+      assert params["adults"] == adults
+      assert params["children"] == children
+      assert Decimal.equal?(Decimal.new(params["percent"]), Decimal.new(percent))
+      assert params["booking"] == group_id
+      {:ok, detail, _} = live(conn, path)
+      assert has_element?(detail, "input[name='calculator[adults]'][value='#{adults}']")
+      assert has_element?(detail, "input[name='calculator[children]'][value='#{children}']")
+
+      assert has_element?(
+               detail,
+               "#actual-portions",
+               "#{String.to_integer(adults) + String.to_integer(children)}"
+             )
+    end
+  end
+
+  test "unsaved group menu links use current recipe choices and retain the draft", %{conn: conn} do
+    booking = menu_booking_fixture()
+    recipe = CozyCheckout.RecipeFixtures.recipe_fixture()
+    extra = CozyCheckout.RecipeFixtures.recipe_fixture()
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
+    view |> element("#create-custom-menu") |> render_click()
+    refute has_element?(view, "#menu-slot-0 a[target='_blank']")
+
+    for {role, selected} <- [{"main", recipe}, {"extra", extra}] do
+      view |> element("#menu-slot-0 button[phx-value-role='#{role}']") |> render_click()
+      view |> form("#booking-stay-editor-search", recipe_search: selected.name) |> render_change()
+
+      view
+      |> element("#editor-recipe-#{selected.id} button[phx-click='select_recipe']")
+      |> render_click()
+
+      path = recipe_link(view, "#menu-slot-0", selected.id)
+      params = URI.decode_query(URI.parse(path).query)
+      assert params["adults"] == "10"
+      assert params["children"] == "5"
+      assert params["booking"] == booking.id
+      assert params["origin"] == "booking"
+      {:ok, detail, _} = live(conn, path)
+      assert has_element?(detail, "#actual-portions", "15")
+    end
+
+    assert has_element?(view, "#booking-stay-editor[data-dirty='true']")
+    assert has_element?(view, "#menu-slot-0", recipe.name)
+    assert has_element?(view, "#menu-slot-0", extra.name)
+    assert MenuPlanning.get_booking_menu(booking.id) == nil
+  end
+
   test "reviews, applies and manually edits a booking menu without changing the shared menu", %{
     conn: conn
   } do
@@ -255,11 +352,22 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     booking = menu_booking_fixture()
     menu = assign_variant(booking, variant_fixture())
     breakfast = Enum.find(menu.items, &(&1.meal_type == "breakfast"))
+
+    {:ok, _} =
+      CozyCheckout.Recipes.update_settings(CozyCheckout.Recipes.settings(), %{
+        breakfast_child_factor: "0.8"
+      })
+
     {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
     refute has_element?(view, "#menu-slot-1")
     refute has_element?(view, "textarea[name='editor[items][0][note]']")
     view |> element("#booking-stay-editor-toggle-breakfasts") |> render_click()
     assert has_element?(view, "#menu-slot-1")
+    path = recipe_link(view, "#menu-slot-1", breakfast.recipe_id)
+    params = URI.decode_query(URI.parse(path).query)
+    assert params["adults"] == "10"
+    assert params["children"] == "5"
+    assert Decimal.equal?(Decimal.new(params["percent"]), Decimal.new("80"))
 
     assert Enum.find(MenuPlanning.get_booking_menu(booking.id).items, &(&1.id == breakfast.id)).recipe_id ==
              breakfast.recipe_id
