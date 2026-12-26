@@ -3,6 +3,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
   alias CozyCheckout.Recipes
   alias CozyCheckout.Recipes.Consumption
   import CozyCheckoutWeb.KitchenComponents
+  import CozyCheckoutWeb.RecipePrintComponents
   @impl true
   def mount(_, _, socket), do: {:ok, socket}
   @impl true
@@ -25,7 +26,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
     values = Map.merge(defaults, Map.take(params, ["adults", "children", "percent"]))
 
     {values, adults, children, factor} =
-      case parse_calculator(values) do
+      case Consumption.parse_portions(values) do
         {:ok, a, c, f} -> {values, a, c, f}
         _ -> {defaults, String.to_integer(defaults["adults"]), 0, factor}
       end
@@ -50,7 +51,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
 
   @impl true
   def handle_event("calculate", %{"calculator" => params}, socket) do
-    with {:ok, adults, children, factor} <- parse_calculator(params) do
+    with {:ok, adults, children, factor} <- Consumption.parse_portions(params) do
       {:noreply,
        socket
        |> assign(:error, nil)
@@ -72,20 +73,6 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
            :error,
            "Zadejte celé nezáporné počty osob a velikost dětské porce od 0 do 100 %."
          )}
-    end
-  end
-
-  defp time_label(nil), do: "nezadaná"
-  defp time_label(seconds), do: "#{div(seconds, 60)} min #{rem(seconds, 60)} s"
-
-  defp parse_calculator(params) do
-    with {adults, ""} when adults >= 0 <- Integer.parse(params["adults"] || ""),
-         {children, ""} when children >= 0 <- Integer.parse(params["children"] || ""),
-         {percent, ""} <- Decimal.parse(String.replace(params["percent"] || "", ",", ".")),
-         true <- Decimal.compare(percent, 0) != :lt and Decimal.compare(percent, 100) != :gt do
-      {:ok, adults, children, Decimal.div(percent, 100)}
-    else
-      _ -> :error
     end
   end
 end

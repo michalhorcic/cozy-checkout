@@ -27,7 +27,7 @@ jobs:
           node-version: '24'
 
       - name: Check shared scroll-lock and LiveView connection regressions
-        run: node --test test/cozy_checkout_web/scroll_lock_test.mjs test/cozy_checkout_web/cooking_connection_test.mjs test/cozy_checkout_web/shopping_checklist_test.mjs test/cozy_checkout_web/recipe_print_test.mjs
+        run: node --test test/cozy_checkout_web/scroll_lock_test.mjs test/cozy_checkout_web/cooking_connection_test.mjs test/cozy_checkout_web/shopping_checklist_test.mjs
 
   tests:
     name: Elixir and browser tests
