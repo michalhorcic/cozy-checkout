@@ -869,3 +869,45 @@ h1, h2, h3, h4, h5, h6,
 .cooking-completion h2 { margin-top: 0.75rem; }
 .cooking-completion-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; margin-top: 1.5rem; }
 @media screen { [data-theme="noir"] .cooking-completion { border-radius: 0.5rem; } }
+
+/* Print the current recipe calculation and all methods without screen controls. */
+.recipe-print-only { display: none; }
+@page kitchen-recipe { size: A4; margin: 12mm; }
+@media print {
+  body:has(.recipe-detail) { page: kitchen-recipe; background: white; }
+  body:has(.recipe-detail) :is(#admin-brand-header, #recipe-information) { display: none !important; }
+  .recipe-detail {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    font-size: 11pt;
+    line-height: 1.35;
+    color: black;
+  }
+  .recipe-detail * { color: black !important; background: transparent !important; box-shadow: none !important; overflow-wrap: anywhere; }
+  .recipe-detail :is(button, header a, header img, .recipe-detail-portions, .recipe-missing-method a) { display: none !important; }
+  .recipe-detail > div > header { display: block; margin: 0 0 2mm; padding: 0; }
+  .recipe-detail h1 { font-size: 18pt; }
+  .recipe-detail header p { margin: 1mm 0; font-size: 10pt; }
+  .recipe-detail .recipe-print-only { display: block; margin: 1mm 0; }
+  .recipe-detail .recipe-print-notes { white-space: pre-line; }
+  .recipe-detail :is(.recipe-detail-layout, .recipe-detail-content) { display: block; }
+  .recipe-detail #consumption { position: static; overflow: visible; border: 0; border-radius: 0; margin: 3mm 0; }
+  .recipe-detail #consumption > div { padding: 1mm 0; gap: 2mm; }
+  .recipe-detail #consumption :is(p, span) { font-size: 10pt; line-height: 1.3; }
+  .recipe-detail #consumption th { padding: 1mm 2mm; font-size: 10pt; }
+  .recipe-detail #consumption td { padding: 1mm 2mm; font-size: 11pt; }
+  .recipe-detail #consumption > p { padding: 1mm 0; }
+  .recipe-detail thead { display: table-header-group; }
+  .recipe-detail tr { break-inside: avoid; }
+  .recipe-detail .recipe-directions { padding: 0; }
+  .recipe-detail .recipe-directions > h2 { margin: 3mm 0 1mm; font-size: 13pt; }
+  .recipe-detail .recipe-directions > section { margin: 2mm 0; padding: 0; }
+  .recipe-detail .recipe-directions > section > p { padding: 0; margin: 1mm 0; font-size: 10pt; }
+  .recipe-detail .recipe-direction { padding: 0 0 2mm 7mm; line-height: 1.35; orphans: 3; widows: 3; }
+  .recipe-detail .recipe-direction::before { top: 0; font-size: 10pt; color: black; }
+  .recipe-detail .recipe-direction strong { display: inline; font-size: 11pt; }
+  .recipe-detail :is(h1, h2, h3) { break-after: avoid; }
+  .recipe-detail .recipe-missing-method { padding: 2mm 0; text-align: left; }
+  .recipe-detail .recipe-missing-method svg { display: none; }
+}
