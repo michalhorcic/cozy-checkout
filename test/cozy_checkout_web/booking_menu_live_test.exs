@@ -124,6 +124,37 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
     assert MenuPlanning.get_booking_menu(booking.id) == nil
   end
 
+  test "compact print includes the whole saved group menu and keeps other groups out", %{
+    conn: conn
+  } do
+    booking = menu_booking_fixture()
+    other = menu_booking_fixture()
+    variant = variant_fixture()
+    {:ok, preview} = MenuPlanning.preview(booking.id, variant.id)
+    {:ok, _} = MenuPlanning.apply_variant(booking.id, variant.id, preview.token)
+
+    {:ok, view, _} = live(conn, "/admin/bookings/#{booking.id}/menu")
+    assert has_element?(view, "#compact-booking-menu-print[href*='booking=#{booking.id}']")
+
+    {:ok, print, _} = live(conn, "/admin/meal-planner/print?booking=#{booking.id}&compact=true")
+    assert has_element?(print, "#compact-menu-print", booking.guest.name)
+    assert has_element?(print, "#compact-menu-print", "Snídaně")
+    refute has_element?(print, "#compact-menu-print", other.guest.name)
+    refute has_element?(print, ".print-container")
+
+    {:ok, week, _} = live(conn, "/admin/meal-planner/print?week=2027-01-03&compact=true")
+    assert has_element?(week, "#compact-menu-print", booking.guest.name)
+    {:ok, standard, _} = live(conn, "/admin/meal-planner/print?week=2027-01-03")
+    assert has_element?(standard, ".print-container")
+    refute has_element?(standard, "#compact-menu-print")
+  end
+
+  test "compact group print reports an unassigned menu", %{conn: conn} do
+    booking = menu_booking_fixture()
+    {:ok, view, _} = live(conn, "/admin/meal-planner/print?booking=#{booking.id}")
+    assert has_element?(view, "#compact-menu-print", "Menu ještě není přiřazené")
+  end
+
   test "reviews, applies and manually edits a booking menu without changing the shared menu", %{
     conn: conn
   } do
