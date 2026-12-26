@@ -127,8 +127,8 @@ defmodule CozyCheckoutWeb.BookingMenuLiveTest do
   test "compact print includes the whole saved group menu and keeps other groups out", %{
     conn: conn
   } do
-    booking = menu_booking_fixture()
-    other = menu_booking_fixture()
+    booking = menu_booking_fixture() |> CozyCheckout.Repo.preload(:guest)
+    other = menu_booking_fixture() |> CozyCheckout.Repo.preload(:guest)
     variant = variant_fixture()
     {:ok, preview} = MenuPlanning.preview(booking.id, variant.id)
     {:ok, _} = MenuPlanning.apply_variant(booking.id, variant.id, preview.token)
