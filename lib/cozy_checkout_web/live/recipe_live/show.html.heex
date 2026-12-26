@@ -15,6 +15,13 @@
         subtitle={"Základní dávka: #{Decimal.to_string(Decimal.normalize(@recipe.base_servings),:normal)} porcí · #{length(@recipe.lines)} surovin"}
       >
         <:actions>
+          <button
+            id="print-recipe"
+            type="button"
+            class="btn"
+            disabled={@error != nil}
+            phx-click={JS.dispatch("kitchen:print")}
+          ><.icon name="hero-printer" class="h-5 w-5" />Vytisknout recept</button>
           <.link
             id="recipe-costs"
             navigate={
@@ -58,6 +65,13 @@
         Příloha:
         <.link navigate={~p"/admin/recipes/#{@recipe.recommended_side.id}"} class="underline">{@recipe.recommended_side.name}</.link>
       </p>
+      <p class="recipe-print-only recipe-print-portions">
+        {@result.adults} dospělých · {@result.children} dětí · dětská porce {Decimal.to_string(
+          Decimal.mult(@result.factor, 100),
+          :normal
+        )} %
+      </p>
+      <p :if={@recipe.notes} class="recipe-print-only recipe-print-notes">{@recipe.notes}</p>
       <div class="recipe-detail-layout">
         <aside class="recipe-detail-portions">
           <section
@@ -108,6 +122,15 @@
         </aside>
         <div class="recipe-detail-content">
           <.consumption_table result={@result} />
+          <div class="recipe-print-only">
+            <p
+              :for={line <- @recipe.lines}
+              :if={line.notes not in [nil, ""]}
+              class="recipe-print-notes"
+            >
+              <strong>{line.ingredient.name}:</strong> {line.notes}
+            </p>
+          </div>
           <section :if={@recipe.methods != []} class="recipe-directions">
             <h2 class="font-bold">Postup</h2>
             <section
