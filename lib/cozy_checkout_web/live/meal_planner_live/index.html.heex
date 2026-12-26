@@ -22,6 +22,12 @@
           target="_blank"
           class="inline-flex items-center gap-2 rounded-lg border border-secondary-300 bg-white px-4 py-2.5 text-sm text-primary-500"
         ><.icon name="hero-printer" class="h-4 w-4" />Tisk jídelníčku</.link>
+        <.link
+          id="compact-week-menu-print"
+          href={~p"/admin/meal-planner/print?week=#{Date.to_iso8601(@week_start)}&compact=true"}
+          target="_blank"
+          class="inline-flex items-center gap-2 rounded-lg border border-secondary-300 bg-white px-4 py-2.5 text-sm text-primary-500"
+        >Kompaktní tisk</.link>
       </:actions>
     </.kitchen_header>
 

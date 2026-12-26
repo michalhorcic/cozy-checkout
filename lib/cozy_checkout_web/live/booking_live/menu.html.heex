@@ -12,7 +12,16 @@
       subtitle={"#{Calendar.strftime(@booking.check_in_date, "%d.%m. %Y")} – #{if @booking.check_out_date, do: Calendar.strftime(@booking.check_out_date, "%d.%m. %Y"), else: "?"} · #{if @booking.check_out_date, do: Date.diff(@booking.check_out_date, @booking.check_in_date), else: "?"} nocí · #{meal_plan_label(@booking.meal_plan)} · #{if is_integer(@booking.meal_adults) and is_integer(@booking.meal_children), do: "#{@booking.meal_adults + @booking.meal_children} porcí", else: "Počty nevyplněné"}"}
       back={@return_to}
       back_label="Zpět"
-    />
+    >
+      <:actions>
+        <.link
+          id="compact-booking-menu-print"
+          href={~p"/admin/meal-planner/print?booking=#{@booking.id}&compact=true"}
+          target="_blank"
+          class="rounded-lg border border-secondary-300 bg-white px-4 py-2.5 text-sm text-primary-500"
+        >Kompaktní tisk menu</.link>
+      </:actions>
+    </.kitchen_header>
 
     <div :if={@menu} class="flex flex-wrap items-center justify-between gap-2 text-sm">
       <p>

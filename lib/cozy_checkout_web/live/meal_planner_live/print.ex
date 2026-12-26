@@ -7,6 +7,52 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Print do
   import CozyCheckoutWeb.MealComponents
 
   @impl true
+  def mount(%{"booking" => id}, _session, socket) do
+    booking = Bookings.get_booking!(id)
+    menu = MenuPlanning.get_booking_menu(id)
+    items = if menu, do: menu.items, else: []
+
+    counts =
+      case items do
+        [] ->
+          %{}
+
+        _ ->
+          dates = Enum.map(items, & &1.date)
+
+          CozyCheckout.Meals.PortionCounts.for_range(
+            [booking],
+            Enum.min(dates, Date),
+            Enum.max(dates, Date)
+          )
+      end
+
+    rows =
+      Enum.map(items, fn item ->
+        display = CozyCheckout.Meals.MenuRecipes.display(item)
+
+        %{
+          date: item.date,
+          meal_type: item.meal_type,
+          name: booking.guest.name,
+          menu_text: display.main,
+          supplements: display.supplements,
+          note: item.note,
+          legacy_text: display.original,
+          counts: counts[item.date][item.meal_type]
+        }
+      end)
+
+    {:ok,
+     assign(socket,
+       compact: true,
+       booking: booking,
+       compact_rows: rows,
+       stale_menu: MenuPlanning.stale?(menu, booking),
+       page_title: "Jídelníček skupiny"
+     )}
+  end
+
   def mount(%{"week" => week_string}, _session, socket) do
     week_start = Date.from_iso8601!(week_string)
 
@@ -32,8 +78,13 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Print do
   end
 
   @impl true
-  def handle_params(_params, _url, socket) do
-    {:noreply, socket}
+  def handle_params(params, _url, socket) do
+    {:noreply,
+     assign(
+       socket,
+       :compact,
+       not is_nil(socket.assigns[:booking]) or params["compact"] == "true"
+     )}
   end
 
   defp load_week_data(socket) do
@@ -64,7 +115,25 @@ defmodule CozyCheckoutWeb.MealPlannerLive.Print do
         }
       end)
 
+    compact_rows =
+      for day <- week_days,
+          type <- ["breakfast", "lunch", "dinner"],
+          group <- day.group_menus[type] do
+        %{
+          date: day.date,
+          meal_type: type,
+          name: group.booking.guest.name,
+          menu_text: group.menu_text,
+          supplements: group.supplements,
+          note: Map.get(group, :note),
+          legacy_text: Map.get(group, :legacy_text),
+          counts: group.counts
+        }
+      end
+
     socket
+    |> assign(:booking, nil)
+    |> assign(:compact_rows, compact_rows)
     |> assign(:week_days, week_days)
     |> assign(:portion_settings, CozyCheckout.Recipes.settings())
     |> assign(:menu_issues, kitchen.issues)
