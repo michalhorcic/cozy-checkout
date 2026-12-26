@@ -10,6 +10,7 @@ defmodule CozyCheckoutWeb.RecipePrintHTML do
     selection
     |> Map.put(:__changed__, nil)
     |> Map.put(:styles, @styles)
+    |> Map.put(:print_notes, CozyCheckout.Recipes.Print.notes_for_print(selection.recipe.notes))
     |> page()
     |> Phoenix.HTML.Safe.to_iodata()
     |> IO.iodata_to_binary()
@@ -34,7 +35,7 @@ defmodule CozyCheckoutWeb.RecipePrintHTML do
             )} %
           </p>
           <p>Základní dávka: {Decimal.to_string(@recipe.base_servings, :normal)} porcí</p>
-          <p :if={@recipe.notes} class="notes">{@recipe.notes}</p>
+          <p :if={@print_notes} class="notes">{@print_notes}</p>
         </header>
         <main class="recipe-columns">
           <.consumption_table result={@result} />

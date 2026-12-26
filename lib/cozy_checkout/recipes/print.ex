@@ -26,6 +26,20 @@ defmodule CozyCheckout.Recipes.Print do
     end
   end
 
+  @doc "Omit the imported shared operating appendix from printed recipe notes."
+  def notes_for_print(nil), do: nil
+
+  def notes_for_print(notes) do
+    notes
+    |> String.split(~r/^[\t ]*Společné provozní předpoklady:[\t ]*\r?$/m, parts: 2)
+    |> hd()
+    |> String.trim()
+    |> case do
+      "" -> nil
+      text -> text
+    end
+  end
+
   def pdf(html) do
     with {:ok, encoded} <-
            CozyCheckout.Billing.PdfBrowser.print_on(

@@ -6,7 +6,11 @@ defmodule CozyCheckoutWeb.RecipePrintControllerTest do
   alias CozyCheckoutWeb.{AdminAuth, RecipePrintHTML}
 
   setup %{conn: conn} do
-    recipe = recipe_fixture(ingredient_fixture(), %{notes: "Poznámka <script> pro tisk"})
+    recipe =
+      recipe_fixture(ingredient_fixture(), %{
+        notes:
+          "Poznámka <script> pro tisk\n\nSpolečné provozní předpoklady:\n- Sdílená provozní pravidla pro všechny recepty."
+      })
 
     step =
       Map.merge(Procedure.step(), %{
@@ -42,6 +46,9 @@ defmodule CozyCheckoutWeb.RecipePrintControllerTest do
     assert document =~ "Průběžně kontrolovat"
     assert document =~ "&lt;script&gt;"
     assert document =~ "Promíchat suroviny"
+    refute document =~ "Společné provozní předpoklady"
+    refute document =~ "Sdílená provozní pravidla"
+    assert selection.recipe.notes =~ "Společné provozní předpoklady"
     refute document =~ "<script>"
     refute document =~ "<link"
   end
