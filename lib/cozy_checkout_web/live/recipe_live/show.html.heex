@@ -20,7 +20,7 @@
             type="button"
             class="btn"
             disabled={@error != nil}
-            phx-click={JS.dispatch("kitchen:print")}
+            phx-hook="RecipePrint"
           ><.icon name="hero-printer" class="h-5 w-5" />Vytisknout recept</button>
           <.link
             id="recipe-costs"
