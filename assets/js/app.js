@@ -49,6 +49,7 @@ import {AdventureHelp} from "./adventure/help_dialog"
 import {AdventureContext} from "./adventure/context_panel"
 import {AdventureHero} from "./adventure/hero_preference"
 import {ProductIllustration} from "./hooks/product_illustration"
+import {RecipePrint} from "./hooks/recipe_print"
 import {DesignSwitcher} from "./design_theme"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -72,6 +73,7 @@ function liveViewStorage(name) {
 
 // Custom hooks
 const Hooks = {
+  RecipePrint,
   CookingWorkspace,
   ProcedureOrder,
   ProductIllustration,

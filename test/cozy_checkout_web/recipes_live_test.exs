@@ -152,7 +152,7 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
     |> form("#recipe-calculator", calculator: %{adults: "10", children: "5", percent: "70"})
     |> render_change()
 
-    assert has_element?(detail, "#print-recipe[phx-click]", "Vytisknout recept")
+    assert has_element?(detail, "#print-recipe[phx-hook='RecipePrint']", "Vytisknout recept")
     assert has_element?(detail, ".recipe-print-portions", "10 dospělých · 5 dětí")
     assert has_element?(detail, "#actual-portions", "15")
     assert has_element?(detail, "#consumption-#{ingredient.id}", "2,7 kg")
