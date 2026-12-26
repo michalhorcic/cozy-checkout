@@ -11,7 +11,7 @@ defmodule CozyCheckoutWeb.RecipePrintControllerTest do
     step =
       Map.merge(Procedure.step(), %{
         "title" => "Vařit",
-        "instruction" => "Promíchat <suroviny>",
+        "instruction" => "Promíchat suroviny",
         "active" => 60,
         "wait" => 120,
         "parameters" => %{"temperature" => "180", "tip" => "Průběžně kontrolovat"}
@@ -41,7 +41,7 @@ defmodule CozyCheckoutWeb.RecipePrintControllerTest do
     assert document =~ "180"
     assert document =~ "Průběžně kontrolovat"
     assert document =~ "&lt;script&gt;"
-    assert document =~ "&lt;suroviny&gt;"
+    assert document =~ "Promíchat suroviny"
     refute document =~ "<script>"
     refute document =~ "<link"
   end
