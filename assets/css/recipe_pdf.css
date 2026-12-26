@@ -1,0 +1,32 @@
+/* Self-contained, server-rendered paper layout, independent of client print CSS. */
+@page { size: A4; margin: 12mm; }
+* { box-sizing: border-box; }
+body { margin: 0; color: black; font: 11pt/1.35 'DejaVu Sans', sans-serif; }
+header { margin-bottom: 3mm; }
+h1 { margin: 0 0 2mm; font-size: 18pt; }
+h2 { margin: 2mm 0 1mm; font-size: 13pt; }
+h3 { margin: 0; font-size: 11pt; }
+p { margin: 1mm 0; }
+a, svg { display: none; }
+.notes { white-space: pre-line; }
+.recipe-columns { columns: 2; column-gap: 7mm; column-fill: auto; }
+h1, h2, h3 { break-after: avoid; }
+#consumption { margin: 0 0 2mm; }
+#consumption > div:first-child { break-inside: avoid; break-after: avoid; }
+#consumption > div:first-child h2 { margin-top: 0; }
+#consumption > div:first-child p { font-size: 10pt; }
+#consumption > p, #consumption > div:first-child > span { display: none; }
+#consumption-warnings { margin: 2mm 0; padding: 1mm; border: .2mm solid #888; font-size: 10pt; }
+table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+th { text-align: left; font-size: 10pt; }
+th, td { padding: .6mm 1mm; border-bottom: .2mm solid #ccc; }
+th:last-child, td:last-child { text-align: right; white-space: nowrap; }
+tr { break-inside: avoid; }
+.ingredient-note { font-size: 10pt; }
+.recipe-directions > section { margin: 2mm 0; }
+.recipe-directions > section > p { font-size: 10pt; break-after: avoid; }
+.recipe-direction-list { counter-reset: recipe-step; }
+.recipe-direction { position: relative; margin: 0; padding: 0 0 1.5mm 6mm; counter-increment: recipe-step; orphans: 3; widows: 3; }
+.recipe-direction::before { content: counter(recipe-step, decimal-leading-zero); position: absolute; left: 0; font-size: 10pt; font-weight: bold; }
+.recipe-direction .block { display: block; }

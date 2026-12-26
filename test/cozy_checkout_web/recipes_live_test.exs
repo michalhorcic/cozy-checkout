@@ -152,7 +152,12 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
     |> form("#recipe-calculator", calculator: %{adults: "10", children: "5", percent: "70"})
     |> render_change()
 
-    assert has_element?(detail, "#print-recipe[phx-hook='RecipePrint']", "Vytisknout recept")
+    assert has_element?(detail, "#print-recipe[href*='/pdf?']", "Vytisknout recept")
+
+    for value <- ["adults=10", "children=5", "percent=70"] do
+      assert has_element?(detail, "#print-recipe[href*='#{value}']")
+    end
+
     assert has_element?(detail, ".recipe-print-portions", "10 dospělých · 5 dětí")
     assert has_element?(detail, "#actual-portions", "15")
     assert has_element?(detail, "#consumption-#{ingredient.id}", "2,7 kg")
@@ -162,7 +167,7 @@ defmodule CozyCheckoutWeb.RecipesLiveTest do
     |> render_change()
 
     assert has_element?(detail, "#calculator-error")
-    assert has_element?(detail, "#print-recipe[disabled]")
+    refute has_element?(detail, "#print-recipe")
   end
 
   test "recipe creation, nested line removal and editing preserve entered values", %{conn: conn} do

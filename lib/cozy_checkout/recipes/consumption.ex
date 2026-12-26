@@ -128,4 +128,16 @@ defmodule CozyCheckout.Recipes.Consumption do
         {:ok, Map.merge(result, %{item: item, recipes: recipes, issues: issues})}
     end
   end
+
+  def parse_portions(params) do
+    with true <- Enum.all?(["adults", "children", "percent"], &is_binary(params[&1])),
+         {adults, ""} when adults >= 0 <- Integer.parse(params["adults"]),
+         {children, ""} when children >= 0 <- Integer.parse(params["children"] || ""),
+         {percent, ""} <- Decimal.parse(String.replace(params["percent"] || "", ",", ".")),
+         true <- Decimal.compare(percent, 0) != :lt and Decimal.compare(percent, 100) != :gt do
+      {:ok, adults, children, Decimal.div(percent, 100)}
+    else
+      _ -> :error
+    end
+  end
 end
