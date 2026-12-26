@@ -37,6 +37,7 @@ defmodule CozyCheckoutWeb.RecipeLive.Show do
      |> assign(:back_label, CozyCheckoutWeb.FoodNavigation.back_label(params, "Zpět na recepty"))
      |> assign(:page_title, recipe.name)
      |> assign(:recipe, recipe)
+     |> assign(:print_notes, CozyCheckout.Recipes.Print.notes_for_print(recipe.notes))
      |> assign(:timings, Map.new(recipe.methods, &{&1.id, Recipes.method_timing(&1)}))
      |> assign(:error, nil)
      |> assign(
