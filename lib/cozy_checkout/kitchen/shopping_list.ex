@@ -24,6 +24,99 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
     end
   end
 
+  @doc "Calculates a whole saved menu without creating or reading any booking."
+  def generate_variant(id, adults, children) do
+    with {:ok, id} <- Ecto.UUID.cast(id),
+         {:ok, adults} <- portion_count(adults),
+         {:ok, children} <- portion_count(children),
+         true <- adults + children > 0,
+         variant when not is_nil(variant) <-
+           Repo.one(
+             from v in CozyCheckout.Meals.MenuVariant,
+               where: v.id == ^id and is_nil(v.deleted_at),
+               preload: [
+                 items: [
+                   recipe: [lines: [ingredient: ^Recipes.ingredient_query()]],
+                   recipe_supplements: [
+                     recipe: [lines: [ingredient: ^Recipes.ingredient_query()]]
+                   ]
+                 ]
+               ]
+           ) do
+      settings = Recipes.settings()
+
+      initial = %{
+        totals: %{},
+        issues: [],
+        services: 0,
+        covered_services: 0,
+        portions: 0,
+        meal_services: [],
+        booking_summaries: [],
+        buffet?: false
+      }
+
+      items = Map.new(variant.items, &{{&1.day_number, &1.meal_type}, &1})
+      counts = %{adults: adults, children: children, total: adults + children}
+
+      result =
+        Enum.reduce(CozyCheckout.Meals.MenuVariant.slots(variant), initial, fn {day, type}, acc ->
+          acc = %{acc | services: acc.services + 1, portions: acc.portions + counts.total}
+
+          case items[{day, type}] do
+            nil ->
+              add_issue(acc, nil, nil, "V menu chybí den #{day}: #{label(type)}")
+
+            item ->
+              add_service(
+                acc,
+                nil,
+                %{date: nil, type: type, counts: counts},
+                item,
+                settings
+              )
+          end
+        end)
+
+      {:ok,
+       finish(result, [], [], nil, nil)
+       |> Map.put(:variant, variant)
+       |> Map.put(:adults, adults)
+       |> Map.put(:children, children)}
+    else
+      _ -> {:error, :invalid_variant}
+    end
+  end
+
+  def from_params(%{"variant" => id} = params) when id != "" do
+    generate_variant(id, params["adults"], params["children"])
+  end
+
+  def from_params(params) do
+    with {:ok, first} <- Date.from_iso8601(params["from"] || ""),
+         {:ok, last} <- Date.from_iso8601(params["to"] || "") do
+      generate(first, last, params["booking"])
+    else
+      _ -> {:error, :invalid_range}
+    end
+  end
+
+  defp portion_count(value) when is_integer(value) and value >= 0, do: {:ok, value}
+
+  defp portion_count(value) when is_binary(value) do
+    case Integer.parse(value) do
+      {number, ""} when number >= 0 -> {:ok, number}
+      _ -> :error
+    end
+  end
+
+  defp portion_count(_), do: :error
+
+  def period_label(%{variant: variant}), do: "#{variant.days} dnů menu"
+
+  def period_label(result),
+    do: "#{date_label(result.start_date)} – #{date_label(result.end_date)}"
+
   @doc "The same visible rows and category boundaries for the checklist and its print export."
   def visible_rows(result, filters) do
     rows =
@@ -207,6 +300,10 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
         end
       end)
 
+    finish(result, bookings, options, first, last)
+  end
+
+  defp finish(result, bookings, options, first, last) do
     rows =
       result.totals
       |> Map.values()
@@ -248,7 +345,7 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
       Enum.reject([item.recipe | Enum.map(item.recipe_supplements, & &1.recipe)], &is_nil/1)
       |> Enum.uniq_by(& &1.id)
 
-    issues = CozyCheckout.Meals.MenuRecipes.issues(item)
+    issues = CozyCheckout.Meals.MenuRecipes.issues(item, is_nil(booking))
 
     factor =
       if service.type == "breakfast",
@@ -366,8 +463,9 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
        row.buy_quantity, row.ingredient.purchase_mode, row.ingredient.package_size,
        Enum.map(
          row.sources,
-         &{&1.recipe.id, &1.recipe.name, &1.booking.id, &1.date, &1.meal_type, &1.quantity,
-          &1.adults, &1.children, &1.factor}
+         &{&1.recipe.id, &1.recipe.name, &1.booking && &1.booking.id, &1.item.id,
+          item_date_label(&1.item), &1.date, &1.meal_type, &1.quantity, &1.adults, &1.children,
+          &1.factor}
        )
        |> Enum.sort()}
 
@@ -377,5 +475,7 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
   def label("breakfast"), do: "Snídaně"
   def label("lunch"), do: "Oběd"
   def label("dinner"), do: "Večeře"
+  def item_date_label(%{day_number: day}), do: "Den #{day}"
+  def item_date_label(%{date: date}), do: date_label(date)
   def date_label(date), do: Calendar.strftime(date, "%d.%m. %Y")
 end

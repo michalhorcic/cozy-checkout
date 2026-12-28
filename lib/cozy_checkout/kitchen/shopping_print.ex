@@ -15,9 +15,12 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
     today = Date.utc_today()
     monday = Date.add(today, 1 - Date.day_of_week(today))
 
-    with {:ok, first} <- Date.from_iso8601(params["from"] || Date.to_iso8601(Date.add(monday, 4))),
-         {:ok, last} <- Date.from_iso8601(params["to"] || Date.to_iso8601(Date.add(monday, 6))),
-         {:ok, original} <- ShoppingList.generate(first, last, params["booking"]) do
+    params =
+      params
+      |> Map.put_new("from", Date.to_iso8601(Date.add(monday, 4)))
+      |> Map.put_new("to", Date.to_iso8601(Date.add(monday, 6)))
+
+    with {:ok, original} <- ShoppingList.from_params(params) do
       excluded = decode(params["excluded"], [])
       excluded = if is_list(excluded), do: Enum.filter(excluded, &is_binary/1), else: []
       checked = decode(params["checked"], %{})
@@ -46,7 +49,11 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
          result: result,
          rows: ShoppingList.visible_rows(result, filters),
          filters: filters,
-         booking_label: if(booking, do: booking.guest.name, else: "Všechny skupiny"),
+         booking_label:
+           if(Map.has_key?(original, :variant),
+             do: original.variant.name,
+             else: if(booking, do: booking.guest.name, else: "Všechny skupiny")
+           ),
          excluded_names: excluded_names
        }}
     else
@@ -123,7 +130,7 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
 
     """
     <!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Nákup pro kuchyň</title><style>#{@styles}</style></head><body>
-    <header><h1>#{escape(Map.get(selection, :title, "Nákup pro kuchyň"))}</h1><p>#{ShoppingList.date_label(result.start_date)} – #{ShoppingList.date_label(result.end_date)} · #{escape(selection.booking_label)}</p>
+    <header><h1>#{escape(Map.get(selection, :title, "Nákup pro kuchyň"))}</h1><p>#{ShoppingList.period_label(result)} · #{escape(selection.booking_label)}</p>
     <p>#{escape(filter_labels)}</p>#{excluded}</header>
     #{warnings(result.issues)}#{buffet}#{empty}#{groups}
     <footer>#{if Map.has_key?(selection, :title), do: "Uložený seznam", else: "Bez rezervy a odečtení zásob · Průběžně = spotřeba za celé období."}</footer>
@@ -175,7 +182,7 @@ defmodule CozyCheckout.Kitchen.ShoppingPrint do
           if(issue.booking, do: issue.booking.guest.name),
           if(issue.item,
             do:
-              "#{ShoppingList.date_label(issue.item.date)} · #{ShoppingList.label(issue.item.meal_type)}"
+              "#{ShoppingList.item_date_label(issue.item)} · #{ShoppingList.label(issue.item.meal_type)}"
           ),
           if(issue.ingredient, do: issue.ingredient.name),
           issue.message

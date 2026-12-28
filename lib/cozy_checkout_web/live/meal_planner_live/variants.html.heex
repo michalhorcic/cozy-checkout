@@ -110,6 +110,11 @@
                 }
                 class="inline-flex min-h-8 items-center underline"
               >Upravit</.link>
+              <.link
+                id={"menu-shopping-#{variant.id}"}
+                navigate={~p"/admin/kitchen-shopping?#{%{variant: variant.id}}"}
+                class="inline-flex min-h-8 items-center underline"
+              >Nákupní seznam</.link>
               <button
                 type="button"
                 phx-click="assign"

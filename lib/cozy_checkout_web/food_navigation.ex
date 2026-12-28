@@ -40,13 +40,36 @@ defmodule CozyCheckoutWeb.FoodNavigation do
     |> put_uuid("booking", params["booking"])
     |> put_uuid("variant", params["variant"])
     |> then(fn ctx ->
+      if Map.has_key?(ctx, "variant") do
+        Enum.reduce(["adults", "children"], ctx, fn key, acc ->
+          case params[key] do
+            value when is_binary(value) ->
+              case Integer.parse(value) do
+                {number, ""} when number >= 0 -> Map.put(acc, key, Integer.to_string(number))
+                _ -> acc
+              end
+
+            _ ->
+              acc
+          end
+        end)
+      else
+        ctx
+      end
+    end)
+    |> then(fn ctx ->
       if params["origin"] in ["shopping", "planner", "booking", "variant"],
         do: Map.put(ctx, "origin", params["origin"]),
         else: ctx
     end)
   end
 
-  def path(section, params \\ %{}),
+  def path(section, params \\ %{})
+
+  def path(:shopping, params),
+    do: with_context(Map.fetch!(@paths, :shopping), Map.delete(context(params), "origin"))
+
+  def path(section, params),
     do:
       with_context(Map.fetch!(@paths, section), Map.drop(context(params), ["origin", "variant"]))
 
