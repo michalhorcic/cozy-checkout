@@ -39,6 +39,85 @@ defmodule CozyCheckoutWeb.ShoppingListsLiveTest do
      ingredient: ingredient}
   end
 
+  test "a menu calculation saves hidden rows and checks and can be reopened without dates", %{
+    conn: conn
+  } do
+    {ingredient, recipe} = shopping_recipe()
+    {extra_ingredient, extra} = shopping_recipe()
+    variant = shopping_variant(recipe, %{}, extra)
+    {:ok, result} = ShoppingList.generate_variant(variant.id, 12, 3)
+    row = Enum.find(result.rows, &(&1.id == ingredient.id))
+
+    path =
+      "/admin/kitchen-shopping?" <>
+        URI.encode_query(%{variant: variant.id, adults: 12, children: 3})
+
+    {:ok, view, _} = live(conn, path)
+    assert has_element?(view, "#save-shopping-list")
+
+    render_change(view, "filter", %{
+      "filter" => %{"search" => "hidden", "category" => "", "mode" => ""}
+    })
+
+    render_hook(view, "save_list", %{checks: %{ingredient.id => row.fingerprint}})
+    {saved_path, _} = assert_redirect(view)
+    id = saved_path |> String.split("/") |> List.last()
+    {:ok, list} = ShoppingLists.get(id)
+    assert length(list.items) == 2
+    assert Enum.find(list.items, &(&1.ingredient_id == ingredient.id)).checked_at
+    {:ok, detail, html} = live(conn, saved_path)
+    assert html =~ variant.name
+    assert html =~ "12 dospělých + 3 dětí"
+    assert html =~ "Den 1"
+    assert render(detail) =~ extra_ingredient.name
+    refute render(detail) =~ ingredient.name
+    render_change(detail, "filter", %{"view" => "all", "search" => ""})
+    assert render(detail) =~ ingredient.name
+
+    [href] =
+      detail
+      |> element("a", "Aktuální výpočet")
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.attribute("href")
+
+    assert URI.decode_query(URI.parse(href).query) == %{
+             "variant" => variant.id,
+             "adults" => "12",
+             "children" => "3"
+           }
+
+    assert {:ok, _, _} = live(conn, href)
+    {:ok, overview, _} = live(conn, "/admin/kitchen-shopping/lists")
+    assert has_element?(overview, "a[href='#{saved_path}']", "3 dnů menu")
+    response = get(conn, saved_path <> "/pdf?all=true")
+    assert response.status == 200
+    assert response.resp_body =~ "%PDF-"
+  end
+
+  test "changed menu sources refresh before saving and archived menus clear the old result", %{
+    conn: conn
+  } do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+
+    {:ok, view, _} =
+      live(
+        conn,
+        "/admin/kitchen-shopping?" <>
+          URI.encode_query(%{variant: variant.id, adults: 10, children: 5})
+      )
+
+    {:ok, _} = CozyCheckout.Recipes.update_recipe(recipe, %{base_servings: "20"})
+    render_hook(view, "save_list", %{checks: %{}})
+    assert render(view) =~ "Podklady se změnily"
+    refute_redirected(view)
+    {:ok, _} = CozyCheckout.Meals.MenuPlanning.delete_variant(variant)
+    render_hook(view, "save_list", %{checks: %{}})
+    assert has_element?(view, "#shopping-range-error")
+    refute has_element?(view, "#save-shopping-list")
+  end
+
   test "current calculation link encodes ISO dates and preserves the saved booking scope", %{
     conn: conn,
     list: list,

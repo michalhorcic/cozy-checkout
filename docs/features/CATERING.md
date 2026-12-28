@@ -202,7 +202,13 @@ a zvolte **Zobrazit nákup**. Výpočet zahrne všechny dny, hlavní recepty i d
 menu se stávajícími dětskými koeficienty. Nevyžaduje termín a nezakládá rezervaci;
 použití surovin ukazuje jako **Den 1**, **Den 2** atd. K dispozici jsou stejné
 filtry, vyřazení receptů, balení, dočasné odškrtávání i PDF tisk. Odkaz zachovává
-menu a počty osob. Tento samostatný výpočet se neukládá mezi uložené seznamy.
+menu a počty osob. Tlačítkem **Uložit seznam** jej uložíte mezi ostatní nákupy,
+včetně platného odškrtnutí a vyřazených receptů. Uložený seznam uchová název menu,
+počty osob a dny menu bez termínu či vazby na pobyt. Lze jej později upravovat,
+přidávat položky a poznámky, sdílet, tisknout a archivovat stejně jako nákup z pobytů.
+Změny menu a receptů uložený obsah nepřepisují; **Aktuální výpočet** otevře nový
+přepočet původního menu pro uložené počty osob. Pokud se podklady změní ještě před
+uložením, aplikace požádá o kontrolu nového výpočtu.
 
 Seznam sčítá aktuální recepty hlavních chodů i doplňků všech skutečně podávaných
 jídel. Respektuje příjezd, odjezd, penzi a samostatné dětské koeficienty pro

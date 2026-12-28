@@ -90,9 +90,6 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     end
   end
 
-  def handle_event("save_list", _, %{assigns: %{variant_id: id}} = socket) when id != "",
-    do: {:noreply, socket}
-
   def handle_event("save_list", _, %{assigns: %{result: nil}} = socket), do: {:noreply, socket}
 
   def handle_event("save_list", %{"checks" => checks} = params, socket) when is_map(checks) do
@@ -121,8 +118,11 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
 
         socket =
           case ShoppingList.from_params(p) do
-            {:ok, result} -> assign_result(socket, result, p["booking"])
-            _ -> socket
+            {:ok, result} ->
+              assign_result(socket, result, p["booking"])
+
+            {:error, reason} ->
+              socket |> assign(:result, nil) |> assign(:range_error, error_message(reason))
           end
 
         {:noreply,

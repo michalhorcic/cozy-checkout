@@ -318,6 +318,10 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Show do
   defp amount(nil, _), do: "Doplnit množství"
   defp amount(q, unit), do: Recipes.format_quantity(q, unit)
 
+  defp current_path(%{snapshot: %{"menu" => menu}}) when is_map(menu),
+    do:
+      ~p"/admin/kitchen-shopping?#{%{variant: menu["id"], adults: menu["adults"], children: menu["children"]}}"
+
   defp current_path(list),
     do:
       ~p"/admin/kitchen-shopping?#{%{from: Date.to_iso8601(list.start_date), to: Date.to_iso8601(list.end_date), booking: list.snapshot["booking_id"] || list.booking_id || ""}}"

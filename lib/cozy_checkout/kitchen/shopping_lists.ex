@@ -53,15 +53,17 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
 
         nil ->
           original =
-            case ShoppingList.generate(result.start_date, result.end_date, booking_id) do
+            case recalculate(result, booking_id) do
               {:ok, value} -> value
+              {:error, :invalid_variant} -> Repo.rollback(:changed_sources)
               {:error, reason} -> Repo.rollback(reason)
             end
 
           current = ShoppingList.exclude_recipes(original, excluded)
           if signature(current) != expected_signature, do: Repo.rollback(:changed_sources)
+          booking_id = if Map.has_key?(original, :variant), do: nil, else: booking_id
           booking = Enum.find(original.booking_options, &(&1.id == booking_id))
-          label = if booking, do: booking.guest.name, else: "Všechny skupiny"
+          label = source_label(original, booking)
           recipes = original.meal_services |> Enum.flat_map(& &1.recipes) |> Enum.uniq_by(& &1.id)
 
           data =
@@ -79,7 +81,7 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
               List.changeset(%List{}, %{
                 name:
                   String.slice(
-                    "Nákup #{ShoppingList.date_label(current.start_date)} – #{ShoppingList.date_label(current.end_date)} · #{label}",
+                    "Nákup #{ShoppingList.period_label(current)} · #{label}",
                     0,
                     200
                   ),
@@ -109,6 +111,28 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
       end
     end)
   end
+
+  defp recalculate(%{variant: variant, adults: adults, children: children}, _booking_id),
+    do: ShoppingList.generate_variant(variant.id, adults, children)
+
+  defp recalculate(result, booking_id),
+    do: ShoppingList.generate(result.start_date, result.end_date, booking_id)
+
+  defp source_label(%{variant: variant, adults: adults, children: children}, _booking),
+    do: "#{variant.name} · #{adults} dospělých + #{children} dětí"
+
+  defp source_label(_, booking),
+    do: if(booking, do: booking.guest.name, else: "Všechny skupiny")
+
+  def period_label(%{snapshot: %{"menu" => %{"days" => days}}}), do: "#{days} dnů menu"
+  def period_label(list), do: ShoppingList.period_label(list)
+
+  def source_date_label(%{"day_number" => day}) when is_integer(day), do: "Den #{day}"
+
+  def source_date_label(%{"date" => date}) when is_binary(date),
+    do: date |> Date.from_iso8601!() |> ShoppingList.date_label()
+
+  def source_date_label(_), do: nil
 
   def update_list(list, attrs) do
     Repo.transaction(fn ->
@@ -258,6 +282,8 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
   defp unwrap({:ok, value}), do: value
   defp unwrap({:error, error}), do: Repo.rollback(error)
   defp now, do: DateTime.utc_now() |> DateTime.truncate(:second)
+  defp iso_date(nil), do: nil
+  defp iso_date(date), do: Date.to_iso8601(date)
   defp decimal(nil), do: nil
   defp decimal(value), do: Decimal.to_string(value, :normal)
 
@@ -280,10 +306,11 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
             %{
               "recipe_id" => s.recipe.id,
               "recipe" => s.recipe.name,
-              "booking_id" => s.booking.id,
+              "booking_id" => s.booking && s.booking.id,
               "menu_item_id" => s.item.id,
-              "booking" => s.booking.guest.name,
-              "date" => Date.to_iso8601(s.date),
+              "booking" => s.booking && s.booking.guest.name,
+              "date" => iso_date(s.date),
+              "day_number" => Map.get(s.item, :day_number),
               "meal_type" => s.meal_type,
               "quantity" => decimal(s.quantity),
               "adults" => s.adults,
@@ -299,8 +326,9 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
   defp snapshot(result) do
     %{
       "version" => 1,
-      "from" => Date.to_iso8601(result.start_date),
-      "to" => Date.to_iso8601(result.end_date),
+      "from" => iso_date(result.start_date),
+      "to" => iso_date(result.end_date),
+      "menu" => menu_snapshot(result),
       "buffet" => result.buffet?,
       "services" => result.services,
       "covered_services" => result.covered_services,
@@ -313,12 +341,25 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
             "message" => issue.message,
             "booking" => if(issue.booking, do: issue.booking.guest.name),
             "ingredient" => if(issue.ingredient, do: issue.ingredient.name),
-            "date" => if(issue.item, do: Date.to_iso8601(issue.item.date)),
+            "date" => if(issue.item, do: iso_date(Map.get(issue.item, :date))),
+            "day_number" => if(issue.item, do: Map.get(issue.item, :day_number)),
             "meal_type" => if(issue.item, do: issue.item.meal_type)
           }
         end)
     }
   end
+
+  defp menu_snapshot(%{variant: variant, adults: adults, children: children}) do
+    %{
+      "id" => variant.id,
+      "name" => variant.name,
+      "days" => variant.days,
+      "adults" => adults,
+      "children" => children
+    }
+  end
+
+  defp menu_snapshot(_), do: nil
 
   def print_selection(list, all \\ false) do
     rows =
@@ -339,7 +380,12 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
           message:
             Enum.join(
               Enum.reject(
-                [issue["booking"], issue["date"], issue["ingredient"], issue["message"]],
+                [
+                  issue["booking"],
+                  source_date_label(issue),
+                  issue["ingredient"],
+                  issue["message"]
+                ],
                 &is_nil/1
               ),
               ": "
@@ -353,6 +399,7 @@ defmodule CozyCheckout.Kitchen.ShoppingLists do
     %{
       title: list.name,
       result: %{
+        period_label: period_label(list),
         start_date: list.start_date,
         end_date: list.end_date,
         buffet?: list.snapshot["buffet"],

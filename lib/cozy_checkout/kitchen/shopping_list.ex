@@ -112,6 +112,7 @@ defmodule CozyCheckout.Kitchen.ShoppingList do
 
   defp portion_count(_), do: :error
 
+  def period_label(%{period_label: label}), do: label
   def period_label(%{variant: variant}), do: "#{variant.days} dnů menu"
 
   def period_label(result),
