@@ -59,7 +59,7 @@ defmodule CozyCheckoutWeb.ShoppingListsLive.Index do
         class="mb-3 block rounded-lg border border-secondary-200 bg-white p-4"
       >
         <strong>{list.name}</strong>
-        <p class="mt-1 text-sm">{list.start_date} – {list.end_date} · K nákupu: {remaining}</p>
+        <p class="mt-1 text-sm">{ShoppingLists.period_label(list)} · K nákupu: {remaining}</p>
       </.link>
     </Layouts.app>
     """

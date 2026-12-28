@@ -27,7 +27,7 @@ defmodule CozyCheckout.Kitchen.ShoppingLists.List do
       :creation_token,
       :archived_at
     ])
-    |> validate_required([:name, :start_date, :end_date, :snapshot, :creation_token])
+    |> validate_required([:name, :snapshot, :creation_token])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_range()
     |> check_constraint(:end_date, name: :shopping_list_range)
@@ -36,6 +36,17 @@ defmodule CozyCheckout.Kitchen.ShoppingLists.List do
   end
 
   defp validate_range(cs) do
+    menu = (get_field(cs, :snapshot) || %{})["menu"]
+
+    if is_map(menu) and is_nil(get_field(cs, :start_date)) and
+         is_nil(get_field(cs, :end_date)) and is_nil(get_field(cs, :booking_id)) do
+      cs
+    else
+      cs |> validate_required([:start_date, :end_date]) |> validate_dated_range()
+    end
+  end
+
+  defp validate_dated_range(cs) do
     case CozyCheckout.Kitchen.ShoppingList.validate_range(
            get_field(cs, :start_date),
            get_field(cs, :end_date)

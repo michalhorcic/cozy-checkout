@@ -30,6 +30,149 @@ defmodule CozyCheckout.Kitchen.ShoppingListsTest do
     {list, hd(list.items), ingredient}
   end
 
+  test "saving a menu preserves an undated snapshot, valid checks, exclusions and retry token" do
+    {ingredient, recipe} = shopping_recipe()
+    {_, extra} = shopping_recipe()
+    variant = shopping_variant(recipe, %{}, extra)
+    {:ok, original} = ShoppingList.generate_variant(variant.id, 12, 3)
+    result = ShoppingList.exclude_recipes(original, [extra.id])
+    [row] = result.rows
+    token = Ecto.UUID.generate()
+    bookings = Repo.aggregate(CozyCheckout.Bookings.Booking, :count)
+    menus = Repo.aggregate(CozyCheckout.Meals.BookingMenu, :count)
+    opts = [token: token, excluded: [extra.id], checks: %{row.id => row.fingerprint}]
+    assert {:ok, list} = save(result, opts)
+    assert {:ok, retry} = save(result, opts)
+    assert retry.id == list.id
+    assert {:ok, list} = ShoppingLists.get(list.id)
+    assert list.start_date == nil
+    assert list.end_date == nil
+    assert list.booking_id == nil
+    assert list.snapshot["booking_id"] == nil
+
+    assert list.snapshot["menu"] == %{
+             "id" => variant.id,
+             "name" => variant.name,
+             "days" => 3,
+             "adults" => 12,
+             "children" => 3
+           }
+
+    assert list.snapshot["excluded_recipes"] == [%{"id" => extra.id, "name" => extra.name}]
+    [item] = list.items
+    assert item.ingredient_id == ingredient.id
+    assert item.checked_at
+    assert item.quantity == row.buy_quantity
+    assert Enum.all?(item.snapshot["sources"], &is_nil(&1["booking_id"]))
+
+    assert Enum.map(item.snapshot["sources"], & &1["day_number"]) |> Enum.uniq() |> Enum.sort() ==
+             [1, 2, 3]
+
+    assert ShoppingLists.print_selection(list).rows == []
+    html = ShoppingPrint.html(ShoppingLists.print_selection(list, true))
+    assert html =~ variant.name
+    assert html =~ "12 dospělých + 3 dětí"
+    assert html =~ "3 dnů menu"
+    assert Repo.aggregate(CozyCheckout.Bookings.Booking, :count) == bookings
+    assert Repo.aggregate(CozyCheckout.Meals.BookingMenu, :count) == menus
+
+    {:ok, _} = Recipes.update_recipe(recipe, %{name: "Nový název", base_servings: "20"})
+    assert {:error, :changed_sources} = save(result, excluded: [extra.id])
+    {:ok, _} = CozyCheckout.Meals.MenuPlanning.delete_variant(variant)
+    assert {:error, :changed_sources} = save(result, excluded: [extra.id])
+    {:ok, unchanged} = ShoppingLists.get(list.id)
+    assert unchanged.items == list.items
+    assert ShoppingPrint.html(ShoppingLists.print_selection(unchanged, true)) == html
+    assert length(ShoppingLists.list()) == 1
+    assert {:ok, same} = save(result, opts)
+    assert same.id == list.id
+  end
+
+  test "saved menu lists support item edits, additions, renaming and archival" do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    {:ok, result} = ShoppingList.generate_variant(variant.id, 4, 2)
+    {:ok, list} = save(result)
+    {:ok, list} = ShoppingLists.get(list.id)
+    [item] = list.items
+
+    assert {:ok, _} =
+             ShoppingLists.edit_item(list.id, item, %{
+               "quantity" => "1,5",
+               "unit" => "kg",
+               "notes" => "Obchod a poznámka"
+             })
+
+    ingredient = ingredient_fixture()
+
+    assert {:ok, _} =
+             ShoppingLists.add_item(list.id, %{
+               "ingredient_id" => ingredient.id,
+               "quantity" => "1",
+               "unit" => "kg"
+             })
+
+    {:ok, latest} = ShoppingLists.get(list.id)
+    assert {:ok, renamed} = ShoppingLists.update_list(latest, %{name: "Můj nákup z menu"})
+
+    assert {:ok, archived} =
+             ShoppingLists.update_list(renamed, %{
+               archived_at: DateTime.utc_now() |> DateTime.truncate(:second)
+             })
+
+    {:ok, saved} = ShoppingLists.get(archived.id)
+    assert length(saved.items) == 2
+    assert saved.name == "Můj nákup z menu"
+    assert saved.start_date == nil
+    assert saved.end_date == nil
+    assert saved.archived_at
+    assert ShoppingPrint.html(ShoppingLists.print_selection(saved, true)) =~ "Obchod a poznámka"
+    assert {:ok, _} = ShoppingLists.update_list(saved, %{archived_at: nil})
+  end
+
+  test "menu name changes invalidate a pending save even when quantities are unchanged" do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    {:ok, result} = ShoppingList.generate_variant(variant.id, 10, 5)
+    Repo.update!(Ecto.Changeset.change(variant, name: "Přejmenované menu"))
+    assert {:error, :changed_sources} = save(result)
+    assert ShoppingLists.list() == []
+  end
+
+  test "a partial menu can be saved and printed with relative day warnings" do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    [item | _] = variant.items
+
+    {:ok, _} =
+      CozyCheckout.Recipes.Links.save(
+        "variant",
+        item.id,
+        nil,
+        [],
+        CozyCheckout.Recipes.Links.version(item)
+      )
+
+    {:ok, result} = ShoppingList.generate_variant(variant.id, 2, 1)
+    assert {:ok, list} = save(result)
+    {:ok, list} = ShoppingLists.get(list.id)
+    assert list.snapshot["issues"] != []
+    assert hd(list.snapshot["issues"])["day_number"] == item.day_number
+
+    assert ShoppingPrint.html(ShoppingLists.print_selection(list, true)) =~
+             "Den #{item.day_number}"
+  end
+
+  test "ordinary lists still require both dates and menu lists reject half a range" do
+    alias CozyCheckout.Kitchen.ShoppingLists.List
+    attrs = %{name: "Nákup", snapshot: %{"version" => 1}, creation_token: Ecto.UUID.generate()}
+    refute List.changeset(%List{}, attrs).valid?
+    attrs = %{attrs | snapshot: %{"menu" => %{"id" => Ecto.UUID.generate()}}}
+    assert List.changeset(%List{}, attrs).valid?
+    refute List.changeset(%List{}, Map.put(attrs, :start_date, ~D[2027-01-08])).valid?
+    refute List.changeset(%List{}, Map.put(attrs, :booking_id, Ecto.UUID.generate())).valid?
+  end
+
   test "every item write advances the header version even within the same timestamp second" do
     {list, item, _} = saved()
     quantity = Decimal.to_string(item.quantity, :normal)

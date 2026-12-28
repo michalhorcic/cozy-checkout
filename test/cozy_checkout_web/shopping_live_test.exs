@@ -51,7 +51,7 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
     assert has_element?(view, "#range_adults[value='10']")
     refute has_element?(view, "#range_from")
     refute has_element?(view, "#range_booking")
-    refute has_element?(view, "#save-shopping-list")
+    assert has_element?(view, "#save-shopping-list")
     view |> element("#shopping-sources-#{ingredient.id} button") |> render_click()
     assert has_element?(view, "#shopping-sources-#{ingredient.id}", "Den 1")
     assert has_element?(view, "a[href*='/recipes/menu/variant/']")
