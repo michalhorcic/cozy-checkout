@@ -7,6 +7,69 @@ defmodule CozyCheckout.Kitchen.ShoppingListTest do
   alias CozyCheckout.Kitchen.ShoppingList
   alias CozyCheckout.Recipes.{Links, Recipe}
 
+  test "a standalone variant totals all days and supplements without bookings" do
+    {ingredient, recipe} = shopping_recipe()
+    extra = recipe_fixture(ingredient)
+    variant = shopping_variant(recipe, %{}, extra)
+
+    {:ok, _} =
+      Recipes.update_settings(Recipes.settings(), %{
+        hot_child_factor: "0.5",
+        breakfast_child_factor: "0.8"
+      })
+
+    bookings_before = Repo.aggregate(CozyCheckout.Bookings.Booking, :count)
+    menus_before = Repo.aggregate(CozyCheckout.Meals.BookingMenu, :count)
+    assert {:ok, result} = ShoppingList.generate_variant(variant.id, "10", "5")
+    assert result.services == 5
+    assert result.covered_services == 5
+    assert result.portions == 75
+    assert result.groups == 0
+    assert result.booking_options == []
+    assert result.start_date == nil
+    assert result.end_date == nil
+    assert result.issues == []
+    [row] = result.rows
+    assert Decimal.equal?(row.quantity, "26.2")
+    assert Decimal.equal?(row.packages, "27")
+    assert length(row.sources) == 10
+    assert Enum.all?(row.sources, &is_nil(&1.booking))
+    assert Enum.sort(Enum.uniq(Enum.map(row.sources, & &1.item.day_number))) == [1, 2, 3]
+    assert Repo.aggregate(CozyCheckout.Bookings.Booking, :count) == bookings_before
+    assert Repo.aggregate(CozyCheckout.Meals.BookingMenu, :count) == menus_before
+    {:ok, changed} = ShoppingList.generate_variant(variant.id, 11, 5)
+    refute hd(changed.rows).fingerprint == row.fingerprint
+    assert ShoppingList.exclude_recipes(result, [recipe.id, extra.id]).rows == []
+  end
+
+  test "standalone variants validate counts and unavailable menus" do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+
+    for {adults, children} <- [{0, 0}, {-1, 2}, {"1.5", "0"}, {"", "2"}, {nil, 2}] do
+      assert {:error, :invalid_variant} =
+               ShoppingList.generate_variant(variant.id, adults, children)
+    end
+
+    assert {:error, :invalid_variant} = ShoppingList.generate_variant("bad-id", 1, 0)
+    assert {:error, :invalid_variant} = ShoppingList.generate_variant(Ecto.UUID.generate(), 1, 0)
+    {:ok, _} = CozyCheckout.Meals.MenuPlanning.delete_variant(variant)
+    assert {:error, :invalid_variant} = ShoppingList.generate_variant(variant.id, 1, 0)
+  end
+
+  test "standalone partial menus report missing recipes and slots" do
+    {_, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    [first, second | _] = variant.items
+    {:ok, _} = Links.save("variant", first.id, nil, [], Links.version(first))
+    Repo.delete!(second)
+    {:ok, result} = ShoppingList.generate_variant(variant.id, 2, 0)
+    assert result.services == 5
+    assert result.covered_services == 3
+    assert length(result.issues) == 2
+    assert Enum.any?(result.issues, &String.contains?(&1.message, "V menu chybí"))
+  end
+
   test "a custom stay menu supplies all dinner courses but counts one service and fifteen diners" do
     booking =
       menu_booking_fixture(%{

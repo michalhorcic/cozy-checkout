@@ -17,6 +17,16 @@ defmodule CozyCheckoutWeb.FoodNavigationTest do
              "/admin/recipes"
   end
 
+  test "standalone menu and counts survive the return from a recipe to shopping" do
+    id = Ecto.UUID.generate()
+    params = %{"variant" => id, "adults" => "12", "children" => "3", "origin" => "shopping"}
+    path = FoodNavigation.back_path(params, "/admin/recipes")
+    query = path |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+    assert query == Map.delete(params, "origin")
+    refute Map.has_key?(FoodNavigation.context(%{"adults" => "12"}), "adults")
+    refute Map.has_key?(FoodNavigation.context(%{"variant" => id, "adults" => "-1"}), "adults")
+  end
+
   test "recipe calculation parameters survive adding a safe planning context" do
     booking = Ecto.UUID.generate()
 

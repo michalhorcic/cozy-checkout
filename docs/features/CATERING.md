@@ -196,6 +196,14 @@ rezervace. Výchozí období je nejbližší pátek až neděle. Nastavte první
 den (včetně) a vyberte jednu skupinu nebo všechny skupiny. Období může mít až 366 dnů.
 Odkaz zachovává období i skupinu a lze ho uložit do záložek.
 
+Pro nákup bez pobytu otevřete **Menu z receptů → Nákupní seznam** u uloženého menu.
+Zadejte společný počet dospělých a dětí (nezáporná celá čísla, alespoň jedna osoba)
+a zvolte **Zobrazit nákup**. Výpočet zahrne všechny dny, hlavní recepty i doplňky
+menu se stávajícími dětskými koeficienty. Nevyžaduje termín a nezakládá rezervaci;
+použití surovin ukazuje jako **Den 1**, **Den 2** atd. K dispozici jsou stejné
+filtry, vyřazení receptů, balení, dočasné odškrtávání i PDF tisk. Odkaz zachovává
+menu a počty osob. Tento samostatný výpočet se neukládá mezi uložené seznamy.
+
 Seznam sčítá aktuální recepty hlavních chodů i doplňků všech skutečně podávaných
 jídel. Respektuje příjezd, odjezd, penzi a samostatné dětské koeficienty pro
 teplá jídla a snídaně. **Na co surovinu potřebujete?** rozbalí množství podle

@@ -24,6 +24,34 @@ defmodule CozyCheckoutWeb.ShoppingPrintControllerTest do
   defp params, do: %{"from" => "2027-01-08", "to" => "2027-01-10"}
   defp path(params), do: "/admin/kitchen-shopping/pdf?" <> URI.encode_query(params)
 
+  test "standalone menu print shares totals, filters and checkbox fingerprints", %{conn: conn} do
+    {ingredient, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    p = %{"variant" => variant.id, "adults" => "10", "children" => "5"}
+    {:ok, selection} = ShoppingPrint.selection(p)
+    assert selection.booking_label == variant.name
+    assert ShoppingPrint.html(selection) =~ variant.name
+    assert ShoppingPrint.html(selection) =~ "3 dnů menu"
+    [row] = selection.rows
+    assert row.id == ingredient.id
+    assert Decimal.equal?(row.buy_quantity, "14")
+
+    checked =
+      Map.merge(p, %{
+        "unchecked" => "true",
+        "checked" => Jason.encode!(%{row.id => row.fingerprint})
+      })
+
+    {:ok, empty} = ShoppingPrint.selection(checked)
+    assert empty.rows == []
+    {:ok, changed} = ShoppingPrint.selection(Map.put(checked, "adults", "11"))
+    assert length(changed.rows) == 1
+    response = get(conn, path(p))
+    assert response.status == 200
+    assert response.resp_body =~ "%PDF-"
+    assert get(conn, path(Map.put(p, "adults", "-1"))).status == 400
+  end
+
   test "exports an inline real PDF with the selected group and incomplete warnings", %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()
     {booking, _} = shopping_booking(recipe)

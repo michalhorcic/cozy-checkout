@@ -36,6 +36,41 @@ defmodule CozyCheckoutWeb.ShoppingLiveTest do
   # The PDF endpoint and its actual contents are covered by ShoppingPrintControllerTest.
   defp print_snapshot(conn, url), do: live(conn, String.replace(url, "/pdf?", "/print?"))
 
+  test "menu shopping accepts counts and keeps them in printing and refresh", %{conn: conn} do
+    {ingredient, recipe} = shopping_recipe()
+    variant = shopping_variant(recipe)
+    {:ok, overview, _} = live(conn, "/admin/meal-planner/variants")
+    assert has_element?(overview, "#menu-shopping-#{variant.id}")
+
+    url =
+      "/admin/kitchen-shopping?" <>
+        URI.encode_query(%{variant: variant.id, adults: 10, children: 5})
+
+    {:ok, view, _} = live(conn, url)
+    assert has_element?(view, "#shopping-buy-#{ingredient.id}", "14 kg")
+    assert has_element?(view, "#range_adults[value='10']")
+    refute has_element?(view, "#range_from")
+    refute has_element?(view, "#range_booking")
+    refute has_element?(view, "#save-shopping-list")
+    view |> element("#shopping-sources-#{ingredient.id} button") |> render_click()
+    assert has_element?(view, "#shopping-sources-#{ingredient.id}", "Den 1")
+    assert has_element?(view, "a[href*='/recipes/menu/variant/']")
+    href = view |> element("#print-shopping-list") |> link_href()
+    query = href |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+    assert query["variant"] == variant.id
+    assert query["adults"] == "10"
+    assert query["children"] == "5"
+    {:ok, printed, _} = print_snapshot(conn, href)
+    assert has_element?(printed, ".shopping-print-header", variant.name)
+    view |> form("#shopping-range-form", range: %{adults: "2", children: "0"}) |> render_submit()
+    assert has_element?(view, "#shopping-buy-#{ingredient.id}", "2 kg")
+    render_click(view, "refresh")
+    assert has_element?(view, "#shopping-buy-#{ingredient.id}", "2 kg")
+    view |> form("#shopping-range-form", range: %{adults: "0", children: "0"}) |> render_submit()
+    assert has_element?(view, "#shopping-range-error")
+    refute has_element?(view, "#shopping-checklist")
+  end
+
   test "recipe exclusions can be restored, toggled and kept after refresh", %{conn: conn} do
     {ingredient, recipe} = shopping_recipe()
     shopping_booking(recipe)

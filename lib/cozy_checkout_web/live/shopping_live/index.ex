@@ -30,9 +30,20 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     first = params["from"] || Date.to_iso8601(first)
     last = params["to"] || Date.to_iso8601(last)
     booking_id = params["booking"] || ""
+    variant_id = params["variant"] || ""
+
+    selection = %{
+      "from" => first,
+      "to" => last,
+      "booking" => booking_id,
+      "variant" => variant_id,
+      "adults" => params["adults"] || "1",
+      "children" => params["children"] || "0"
+    }
 
     socket =
       socket
+      |> assign(:variant_id, variant_id)
       |> assign(:page_title, "Nákup pro kuchyň")
       |> assign(
         :print_unchecked,
@@ -44,12 +55,12 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
       |> assign(:mode, Map.get(params, "mode", socket.assigns.mode))
       |> assign(
         :range_form,
-        to_form(%{"from" => first, "to" => last, "booking" => booking_id}, as: :range)
+        to_form(selection, as: :range)
       )
       |> assign(:expanded, MapSet.new())
       |> assign(:edit_ingredient, nil)
 
-    case load(first, last, booking_id) do
+    case ShoppingList.from_params(selection) do
       {:ok, result} ->
         {:noreply, assign_result(socket, result, booking_id)}
 
@@ -66,7 +77,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
 
   @impl true
   def handle_event("apply_range", %{"range" => p}, socket) do
-    case load(p["from"], p["to"], p["booking"]) do
+    case ShoppingList.from_params(p) do
       {:ok, _} ->
         {:noreply, push_patch(socket, to: shopping_path(socket.assigns.live_action, p))}
 
@@ -78,6 +89,9 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
          |> assign(:result, nil)}
     end
   end
+
+  def handle_event("save_list", _, %{assigns: %{variant_id: id}} = socket) when id != "",
+    do: {:noreply, socket}
 
   def handle_event("save_list", _, %{assigns: %{result: nil}} = socket), do: {:noreply, socket}
 
@@ -106,7 +120,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
         p = a.range_form.params
 
         socket =
-          case load(p["from"], p["to"], p["booking"]) do
+          case ShoppingList.from_params(p) do
             {:ok, result} -> assign_result(socket, result, p["booking"])
             _ -> socket
           end
@@ -175,7 +189,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   def handle_event("refresh", _, socket) do
     p = socket.assigns.range_form.params
 
-    case load(p["from"], p["to"], p["booking"]) do
+    case ShoppingList.from_params(p) do
       {:ok, result} ->
         {:noreply, assign_result(socket, result, p["booking"])}
 
@@ -213,7 +227,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
       {:ok, _} ->
         p = socket.assigns.range_form.params
 
-        case load(p["from"], p["to"], p["booking"]) do
+        case ShoppingList.from_params(p) do
           {:ok, result} ->
             {:noreply,
              socket
@@ -268,14 +282,22 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     |> assign(
       :food_context,
       CozyCheckoutWeb.FoodNavigation.context(%{
-        "from" => Date.to_iso8601(result.start_date),
-        "to" => Date.to_iso8601(result.end_date),
-        "booking" => booking_id
+        "from" => if(result.start_date, do: Date.to_iso8601(result.start_date)),
+        "to" => if(result.end_date, do: Date.to_iso8601(result.end_date)),
+        "booking" => booking_id,
+        "variant" => socket.assigns.variant_id,
+        "adults" => socket.assigns.range_form.params["adults"],
+        "children" => socket.assigns.range_form.params["children"]
       })
     )
     |> assign(
       :freezer,
-      CozyCheckout.Kitchen.Freezer.presentation(Enum.map(result.meal_services, & &1.item))
+      CozyCheckout.Kitchen.Freezer.presentation(
+        if(socket.assigns.variant_id == "",
+          do: Enum.map(result.meal_services, & &1.item),
+          else: []
+        )
+      )
     )
     |> assign(:result, result)
     |> assign(:range_error, nil)
@@ -283,7 +305,10 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     |> assign(:booking_options, options)
     |> assign(:categories, result.rows |> Enum.map(& &1.ingredient.category.name) |> Enum.uniq())
     |> assign(:signatures, Map.new(result.rows, &{&1.id, &1.fingerprint}) |> Jason.encode!())
-    |> assign(:checklist_scope, "#{result.start_date}:#{result.end_date}:#{booking_id}")
+    |> assign(
+      :checklist_scope,
+      "#{result.start_date}:#{result.end_date}:#{booking_id}:#{socket.assigns.variant_id}:#{Map.get(result, :adults)}:#{Map.get(result, :children)}"
+    )
     |> assign(:buffet_recipe, Repo.get_by(Recipe, source_key: "kitchen:breakfast-buffet:v1"))
     |> filter_rows()
   end
@@ -311,15 +336,6 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     |> stream(:rows, rows, reset: true)
   end
 
-  defp load(first, last, booking_id) do
-    with {:ok, first} <- Date.from_iso8601(first || ""),
-         {:ok, last} <- Date.from_iso8601(last || "") do
-      ShoppingList.generate(first, last, booking_id)
-    else
-      _ -> {:error, :invalid_range}
-    end
-  end
-
   defp decode_checks(value) when is_binary(value) do
     case Jason.decode(value) do
       {:ok, checks} when is_map(checks) -> checks
@@ -341,7 +357,7 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
   defp shopping_path(action, p, filters \\ %{}) do
     params =
       Map.merge(
-        %{from: p["from"], to: p["to"], booking: p["booking"] || ""},
+        Map.take(p, ["from", "to", "booking", "variant", "adults", "children"]),
         Map.reject(filters, fn {_key, value} -> value == "" end)
       )
 
@@ -358,6 +374,10 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
     {Date.add(monday, 4), Date.add(monday, 6)}
   end
 
+  defp error_message(:invalid_variant),
+    do:
+      "Menu není dostupné nebo počty nejsou platné. Zadejte nezáporné celé počty a alespoň jednu osobu."
+
   defp error_message(:booking_unavailable),
     do: "Vybraná rezervace v období není dostupná. Vyberte jinou skupinu nebo všechny skupiny."
 
@@ -368,6 +388,9 @@ defmodule CozyCheckoutWeb.ShoppingLive.Index do
 
   defp number(value),
     do: value |> Decimal.normalize() |> Decimal.to_string(:normal) |> String.replace(".", ",")
+
+  defp menu_item_path(item, ""), do: ~p"/admin/recipes/menu/booking/#{item.id}"
+  defp menu_item_path(item, _variant), do: ~p"/admin/recipes/menu/variant/#{item.id}"
 
   defp recipe_path(source, range) do
     ~p"/admin/recipes/#{source.recipe.id}?#{Map.merge(CozyCheckoutWeb.FoodNavigation.context(range), %{"origin" => "shopping", "adults" => source.adults, "children" => source.children, "percent" => Decimal.to_string(Decimal.mult(source.factor, 100), :normal)})}"
